@@ -12,8 +12,8 @@
         </template>
       </div>
       <div class="p-3 d-flex flex-column flex-grow-1">
+        <!-- Sem o agrupamento (família etc.) desde 2026-11-30: no cartão parecia dizer algo do pacote em si. -->
         <div class="d-flex align-items-center gap-2 mb-1 small">
-          <span class="badge rounded-pill text-bg-light border">{{ f.sourceLabel(pkg.source) }}</span>
           <StatusBadge v-if="pkg.status !== 'active'" :status="pkg.status" />
           <span class="text-secondary mr-mono ms-auto" :title="t('catalog.packageId')">#{{ pkg.number }}</span>
         </div>
