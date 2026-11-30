@@ -34,6 +34,15 @@
         </select>
       </div>
       <div>
+        <label class="form-label">{{ t('seller.fields.responsible') }}</label>
+        <select v-model="filters.responsible" class="form-select form-select-sm">
+          <option value="">{{ t('common.all') }} ({{ respFacet.all }})</option>
+          <option value="me">{{ t('seller.responsibleMine') }} ({{ respFacet.mine }})</option>
+          <option value="none">{{ t('seller.fields.responsibleNone') }} ({{ respFacet.none }})</option>
+          <option v-for="u in responsibleOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.count }})</option>
+        </select>
+      </div>
+      <div>
         <label class="form-label">{{ t('common.search') }}</label>
         <input v-model="filters.q" type="search" class="form-control form-control-sm" />
       </div>
@@ -45,14 +54,33 @@
           :label="t('catalog.status')"
           :model-value="filters.status"
           :all-label="t('common.all')"
-          :all-count="statusView.facet.all"
+          :all-count="statusView.statusFacet.all"
           :options="statusOptions"
           @update:model-value="filters.status = $event"
         />
       </div>
     </template>
+    <!-- Seleção para definir o responsável de vários pacotes de uma vez. -->
+    <template #toolbar>
+      <div v-if="selected.length" class="d-flex flex-wrap align-items-center gap-2 small">
+        <span class="fw-semibold">{{ t('seller.selectedCount', { n: selected.length }, selected.length) }}</span>
+        <select v-model="bulk.responsibleId" class="form-select form-select-sm w-auto" :aria-label="t('seller.bulkResponsible')">
+          <option value="">{{ t('seller.bulkResponsible') }}…</option>
+          <option v-for="u in team" :key="u.id" :value="u.id">{{ u.name }}</option>
+          <option value="none">{{ t('seller.bulkRemoveResponsible') }}</option>
+        </select>
+        <button type="button" class="btn btn-accent btn-sm" :disabled="!bulk.responsibleId || bulk.busy" @click="applyBulk">{{ t('seller.bulkApply') }}</button>
+        <button type="button" class="btn btn-link btn-sm" @click="selected = []">{{ t('seller.clearSelection') }}</button>
+      </div>
+      <button v-if="allOnPage && selected.length < sorted.length" type="button" class="btn btn-link btn-sm" @click="selectAllFiltered">
+        {{ t('seller.selectAllFiltered', { n: sorted.length }) }}
+      </button>
+    </template>
     <template #head>
       <tr>
+        <th style="width: 2.5rem" @click.stop>
+          <input class="form-check-input" type="checkbox" :checked="allOnPage" :aria-label="t('seller.selectPage')" @change="togglePage" />
+        </th>
         <!-- Larguras: ID e Site encolhem até o conteúdo (width 1%); o nome fica com a maior parte. -->
         <SortHeader v-model="sort" field="number" :label="t('seller.fields.number')" class="text-nowrap pe-0 mr-col-id" style="width: 1%" />
         <th class="ps-2"></th>
@@ -60,12 +88,16 @@
         <SortHeader v-model="sort" field="source" :label="t('seller.level')" />
         <th style="width: 1%">{{ t('seller.site') }}</th>
         <SortHeader v-model="sort" field="status" :label="t('catalog.status')" />
+        <SortHeader v-model="sort" field="responsibleName" :label="t('seller.fields.responsible')" />
         <SortHeader v-model="sort" field="lotCount" :label="t('seller.lotCount')" first-order="desc" />
         <SortHeader v-model="sort" field="attachmentCount" :label="t('seller.attachmentCount')" first-order="desc" />
         <SortHeader v-model="sort" field="updatedAt" :label="t('seller.updated')" first-order="desc" />
       </tr>
     </template>
-    <tr v-for="p in pageItems" :key="p.id" @click="open(p)">
+    <tr v-for="p in pageItems" :key="p.id" :class="{ 'table-active': selected.includes(p.id) }" @click="open(p)">
+      <td @click.stop>
+        <input class="form-check-input" type="checkbox" :checked="selected.includes(p.id)" :aria-label="String(p.number)" @change="toggle(p.id)" />
+      </td>
       <td class="mr-number fw-normal text-nowrap pe-0">{{ p.number }}</td>
       <td class="ps-2" style="width: 64px">
         <img v-if="p.coverUrl" :src="p.coverUrl" alt="" style="width: 56px; height: 42px; object-fit: cover" class="rounded" loading="lazy" />
@@ -78,6 +110,10 @@
       <td class="small text-nowrap">{{ f.sourceLabel(p.source) }}</td>
       <td class="small" style="min-width: 9rem">{{ (p.sites || []).join(' · ') }}</td>
       <td><StatusBadge :status="p.status" /></td>
+      <td class="small text-nowrap">
+        <template v-if="p.responsible">{{ p.responsible.name }}<i v-if="!p.responsible.active" class="bi bi-person-slash text-secondary ms-1" :title="t('seller.fields.responsibleInactive')"></i></template>
+        <span v-else class="text-secondary">—</span>
+      </td>
       <td class="text-nowrap">
         {{ p.lotCount }}
         <div v-if="p.soldCount" class="small text-secondary">{{ t('seller.soldOf', { sold: p.soldCount, total: p.lotCount }) }}</div>
@@ -102,7 +138,7 @@ import { computed, reactive, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useFormat, SOURCES, STATUSES } from '../../composables/useFormat.js'
-import { EMPTY_SELLER_FILTERS, sellerFiltersFromQuery, sellerFiltersToQuery, applyStatus } from '../../composables/sellerPackageFilters.js'
+import { EMPTY_SELLER_FILTERS, sellerFiltersFromQuery, sellerFiltersToQuery, applyLocalFilters } from '../../composables/sellerPackageFilters.js'
 import { api } from '../../services/api.js'
 import StatusBadge from '../../components/StatusBadge.vue'
 import ChipGroup from '../../components/ChipGroup.vue'
@@ -110,6 +146,8 @@ import DataTableCard from '../../components/table/DataTableCard.vue'
 import SortHeader from '../../components/table/SortHeader.vue'
 import { PAGE_SIZES, slicePage, sortItems } from '../../utils/pagination.js'
 import ModalDialog from '../../components/ModalDialog.vue'
+import { notify } from '../../composables/useDialog.js'
+import { useSession } from '../../stores/session.js'
 import PackageForm from '../../components/seller/PackageForm.vue'
 import { SHOW_ORIGIN } from '../../utils/features.js'
 
@@ -142,9 +180,23 @@ const draft = ref({})
 let timer = null
 let seq = 0
 
-// A situação é filtrada na tela (ver applyStatus); os outros filtros vão para a API.
-const statusView = computed(() => applyStatus(items.value, filters.status, STATUSES))
+// Situação e responsável são filtrados na tela (ver applyLocalFilters); os outros filtros vão para a API.
+const session = useSession()
+const myId = computed(() => session.state.user?.id || null)
+const statusView = computed(() => applyLocalFilters(items.value, filters, STATUSES, myId.value))
 const shown = computed(() => statusView.value.items)
+const respFacet = computed(() => statusView.value.responsibleFacet)
+// Opções do filtro Responsável: a equipe ativa, mais quem ainda é responsável por algum pacote (ex.: inativo).
+const team = ref([])
+api
+  .team()
+  .then((list) => (team.value = list))
+  .catch(() => {})
+const responsibleOptions = computed(() => {
+  const names = new Map(team.value.map((u) => [u.id, u.name]))
+  for (const p of items.value) if (p.responsible && !names.has(p.responsible.id)) names.set(p.responsible.id, p.responsible.name)
+  return [...names].map(([id, name]) => ({ id, name, count: respFacet.value.byUser.get(id) || 0 }))
+})
 // Ordenação e paginação em memória (são poucas dezenas de pacotes). Padrão: nome.
 const { locale } = useI18n()
 const sort = ref({ field: 'name', order: 'asc' })
@@ -152,8 +204,8 @@ const page = ref(1)
 const pageSize = ref(PAGE_SIZES[1])
 const sorted = computed(() => sortItems(shown.value, sort.value, locale.value))
 const pageItems = computed(() => slicePage(sorted.value, page.value, pageSize.value))
-watch([() => filters.status, sort], () => (page.value = 1))
-const statusOptions = computed(() => statusView.value.facet.options.map((o) => ({ ...o, label: f.statusLabel(o.value) })))
+watch([() => filters.status, () => filters.responsible, sort], () => (page.value = 1))
+const statusOptions = computed(() => statusView.value.statusFacet.options.map((o) => ({ ...o, label: f.statusLabel(o.value) })))
 const activeCount = computed(() => Object.keys(sellerFiltersToQuery(filters)).length)
 
 async function load() {
@@ -162,7 +214,8 @@ async function load() {
   error.value = ''
   try {
     const list = await api.sellerPackages(serverKey())
-    if (mine === seq) items.value = list
+    // Nome do responsável num campo próprio, para ordenar.
+    if (mine === seq) items.value = list.map((p) => ({ ...p, responsibleName: p.responsible?.name || '' }))
   } catch (err) {
     if (mine === seq) error.value = f.errorMessage(err)
   } finally {
@@ -176,7 +229,7 @@ function reset() {
 
 function openCreate() {
   const next = items.value.reduce((m, p) => Math.max(m, p.number), 0) + 1
-  draft.value = { number: next, name: '', category: 'other', originId: '', description: '' }
+  draft.value = { number: next, name: '', category: 'other', originId: '', responsibleId: '', description: '' }
   createError.value = ''
   creating.value = true
 }
@@ -192,6 +245,46 @@ async function create() {
     createError.value = f.errorMessage(err)
   } finally {
     busy.value = false
+  }
+}
+
+// ---------- Seleção e responsável em massa ----------
+// A seleção vale para o que está filtrado: mudar um filtro limpa a seleção (nada escondido muda sem ser visto).
+const selected = ref([])
+const bulk = reactive({ responsibleId: '', busy: false })
+const allOnPage = computed(() => pageItems.value.length > 0 && pageItems.value.every((p) => selected.value.includes(p.id)))
+watch(
+  () => JSON.stringify(sellerFiltersToQuery(filters)),
+  () => (selected.value = [])
+)
+
+function toggle(id) {
+  selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id]
+}
+
+function togglePage() {
+  const ids = pageItems.value.map((p) => p.id)
+  selected.value = allOnPage.value ? selected.value.filter((x) => !ids.includes(x)) : [...new Set([...selected.value, ...ids])]
+}
+
+function selectAllFiltered() {
+  selected.value = sorted.value.map((p) => p.id)
+}
+
+async function applyBulk() {
+  bulk.busy = true
+  error.value = ''
+  try {
+    const responsibleId = bulk.responsibleId === 'none' ? null : bulk.responsibleId
+    const { updated } = await api.setPackagesResponsible(selected.value, responsibleId)
+    notify(t('seller.bulkDone', { n: updated }, updated))
+    selected.value = []
+    bulk.responsibleId = ''
+    await load()
+  } catch (err) {
+    error.value = f.errorMessage(err)
+  } finally {
+    bulk.busy = false
   }
 }
 

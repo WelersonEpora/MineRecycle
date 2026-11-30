@@ -19,7 +19,8 @@ O site é em inglês (com português como opção, pela bandeirinha na barra sup
 | Importação de lotes | `.xlsx`/`.xlsm`/`.xls` com a aba "Matriz de lotes": prévia do que muda (lotes novos, alterados, retirados, situação, pacotes automáticos) e confirmação. Colunas de preço nunca são lidas. Reimportar atualiza os lotes; lote que sai da planilha fica retirado, nunca é apagado. |
 | Link do comprador | O vendedor gera um link com validade e escopo de pacotes. Por ele o comprador vê os anexos restritos e a proposta. Cada acesso fica registrado. O link pode ser editado ou revogado na hora. |
 | Pedidos de informação | Na página do pacote, o comprador envia um pedido (formulário) ou chama a equipe por e-mail ou WhatsApp. Os pedidos chegam na aba Pedidos da área do vendedor, com responsável, situação e nota interna. |
-| Configuração (admin) | Origens dos pacotes e contato comercial da equipe (e-mail e WhatsApp). |
+| Responsável pelo pacote | Cada pacote pode ter um responsável da equipe (individual ou em massa, na lista de pacotes). A página do pacote mostra o contato público dele (Minha conta); sem responsável ou sem contato, o da equipe. O pedido do formulário já chega atribuído a ele. |
+| Configuração (admin) | Origens dos pacotes e contato comercial da equipe (e-mail e WhatsApp), que é o contato padrão dos pacotes sem responsável. |
 | Usuários (admin) | Vendedores com login próprio. Todos editam todos os pacotes (uma equipe só). |
 
 ### Regras de visibilidade

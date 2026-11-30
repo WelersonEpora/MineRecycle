@@ -76,7 +76,7 @@
       </div>
 
       <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-2 mt-3">
-        <button v-if="i.assignee?.id !== myId" class="btn btn-accent btn-sm" :disabled="busyId === i.id" @click="patch(i, { assignedTo: 'me' })">
+        <button v-if="i.assignee?.id !== myId || i.status === 'new'" class="btn btn-accent btn-sm" :disabled="busyId === i.id" @click="patch(i, { assignedTo: 'me' })">
           <i class="bi bi-person-check"></i> {{ t('inquiries.take') }}
         </button>
         <label class="small text-secondary" :for="`mr-inq-a-${i.id}`">{{ t('inquiries.assignee') }}</label>

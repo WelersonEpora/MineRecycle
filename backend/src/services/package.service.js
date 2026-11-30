@@ -1,7 +1,7 @@
 "use strict";
 
 const { Op } = require("sequelize");
-const { sequelize, Package, Origin, Lot, PackageLot, Attachment, AccessLinkPackage, LotSale } = require("../models");
+const { sequelize, Package, Origin, Lot, PackageLot, Attachment, AccessLinkPackage, LotSale, User } = require("../models");
 const { NotFoundError, ConflictError, ValidationError } = require("../shared/errors");
 const { oneOf, positiveInt, uuid, isUuid, pagination } = require("../shared/validate");
 const { parsePackageInput } = require("../domain/package-input");
@@ -9,8 +9,10 @@ const { PACKAGE_STATUSES, PUBLIC_STATUSES, PACKAGE_SOURCES } = require("../domai
 const { parseCatalogQuery, filterCatalog } = require("../domain/catalog-filter");
 const { packageAccess, isEffectivelyRestricted, attachmentVisibleTo, canSendInquiry, lotVisibleTo } = require("../domain/access-policy");
 const { saleSummary } = require("../domain/package-sale");
+const { packageContact, isAvailableResponsible } = require("../domain/package-contact");
 const { storage, keys } = require("../storage");
 const originService = require("./origin.service");
+const contactService = require("./contact.service");
 const accessLog = require("./access-log.service");
 const packageLots = require("./package-lots");
 const { lotOrder } = require("./lot.service");
@@ -25,6 +27,8 @@ const PACKAGE_ORDER = [
   ["number", "ASC"]
 ];
 const ORIGIN_INCLUDE = { model: Origin, as: "origin", attributes: ["id", "name", "code", "active"] };
+// Responsável (2026-11-26), com o contato público (a página do pacote mostra o dele ou, na falta, o da equipe).
+const RESPONSIBLE_INCLUDE = { model: User, as: "responsible", attributes: ["id", "name", "active", "deletedAt", "contactEmail", "contactWhatsapp"] };
 const ATTACHMENT_COUNT = [sequelize.literal(`(SELECT count(*) FROM attachment a WHERE a.package_id = "Package"."id")::int`), "attachmentCount"];
 // Todos os lotes ligados (o vendedor vê também os retirados e os fora da venda).
 const ALL_LOT_COUNT = [sequelize.literal(`(SELECT count(*) FROM package_lot pl WHERE pl.package_id = "Package"."id")::int`), "allLotCount"];
@@ -93,7 +97,7 @@ async function listPublic(query = {}) {
 
 async function findAccessible(number, viewer) {
   const n = positiveInt(number, "number");
-  const pkg = await Package.findOne({ where: { number: n }, attributes: { include: packageLots.CARD_STATS }, include: [ORIGIN_INCLUDE] });
+  const pkg = await Package.findOne({ where: { number: n }, attributes: { include: packageLots.CARD_STATS }, include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE] });
   const access = packageAccess(pkg, viewer);
   // Pacote inexistente e pacote fora do alcance dão a mesma resposta.
   if (!access) throw new NotFoundError("Package not found.");
@@ -119,6 +123,8 @@ async function getForViewer(number, viewer, req) {
     restrictedCount: full ? undefined : restrictedCount,
     // Formulário de pedido: visitante e comprador; nunca pacote vendido ou sem lote disponível.
     canInquire: canSendInquiry(pkg, access, summary),
+    // Contato da página: o do responsável pelo pacote ou, na falta, o da equipe (domain/package-contact.js).
+    contact: packageContact(pkg.responsible, await contactService.get()),
     buyerLink: access === "buyer" ? { label: viewer.link.label, expiresAt: viewer.link.expiresAt } : undefined
   };
 }
@@ -215,6 +221,26 @@ async function nextNumber(transaction) {
   return ((await Package.max("number", { transaction })) || 0) + 1;
 }
 
+// Campos do responsável que a área do vendedor recebe (o público só recebe o contato da página). `shown`: a página do
+// pacote mostra o contato dele (ativo e com contato preenchido); senão, mostra o da equipe.
+function responsibleExtra(p) {
+  const r = p.responsible;
+  if (!r) return { responsibleId: p.responsibleId ?? null, responsible: null };
+  const shown = packageContact(r, null).source === "responsible";
+  return { responsibleId: p.responsibleId, responsible: { id: r.id, name: r.name, active: isAvailableResponsible(r), shown } };
+}
+
+// Responsável escolhido na tela: vazio = sem responsável; senão, usuário ativo. `current`: o atual continua aceito mesmo
+// inativo (salvar o pacote sem mexer no campo não pode falhar).
+async function resolveResponsible(value, current = null) {
+  if (value === null || value === "" || value === undefined) return null;
+  const id = uuid(value, "responsibleId");
+  if (id === current) return id;
+  const user = await User.findOne({ where: { id, active: true, deletedAt: null }, attributes: ["id"] });
+  if (!user) throw new ValidationError("Choose an active user.", { field: "responsibleId", code: "invalid" }, "RESPONSIBLE_INVALID");
+  return id;
+}
+
 function sellerWhere(query) {
   const conditions = [];
   if (PACKAGE_STATUSES.includes(query.status)) conditions.push({ status: query.status });
@@ -235,13 +261,14 @@ async function listForSeller(query = {}) {
   const packages = await Package.findAll({
     where: sellerWhere(query),
     attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT] },
-    include: [ORIGIN_INCLUDE],
+    include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE],
     order: PACKAGE_ORDER
   });
   const covers = await coverThumbs(packages.map((p) => p.id));
   return packages.map((p) =>
     packageDto(p, {
       ...packageLots.cardExtra(p),
+      ...responsibleExtra(p),
       allLotCount: p.get("allLotCount"),
       attachmentCount: p.get("attachmentCount"),
       coverUrl: covers.get(p.id) || null
@@ -250,10 +277,14 @@ async function listForSeller(query = {}) {
 }
 
 async function getForSeller(id) {
-  const pkg = await findPackage(id, { attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT] }, include: [ORIGIN_INCLUDE] });
+  const pkg = await findPackage(id, {
+    attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT] },
+    include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE]
+  });
   const linkCount = await AccessLinkPackage.count({ where: { packageId: pkg.id } });
   return packageDto(pkg, {
     ...packageLots.cardExtra(pkg),
+    ...responsibleExtra(pkg),
     allLotCount: pkg.get("allLotCount"),
     attachmentCount: pkg.get("attachmentCount"),
     linkCount
@@ -274,6 +305,7 @@ async function resolveOrigin(value, current = null) {
 async function create(body, userId) {
   const data = parsePackageInput(body, { partial: false });
   data.originId = await resolveOrigin(body.originId);
+  data.responsibleId = await resolveResponsible(body.responsibleId);
   const lotIds = body.lotIds === undefined ? [] : await parseLotIds(body.lotIds);
   const id = await sequelize.transaction(async (transaction) => {
     if (data.number === undefined) data.number = await nextNumber(transaction);
@@ -296,6 +328,7 @@ async function update(id, body, userId) {
   const pkg = await findPackage(id);
   const data = parsePackageInput(body, { partial: true });
   if (body.originId !== undefined) data.originId = await resolveOrigin(body.originId, pkg.originId);
+  if (body.responsibleId !== undefined) data.responsibleId = await resolveResponsible(body.responsibleId, pkg.responsibleId);
   // O ID (nº do catálogo) é fixo depois de criado: é o endereço da página pública. Reenviar o mesmo número é aceito.
   if (data.number !== undefined && data.number !== pkg.number) {
     throw new ValidationError("The package ID cannot be changed.", { field: "number" }, "NUMBER_LOCKED");
@@ -328,6 +361,23 @@ async function setStatus(id, body, userId) {
     await pkg.update({ status, updatedBy: userId }, { transaction });
   });
   return { ...(await getForSeller(id)), sale };
+}
+
+// Responsável de vários pacotes de uma vez (lista do vendedor). Vale para qualquer situação, inclusive vendido.
+// `responsibleId` vazio tira o responsável. Devolve quantos pacotes mudaram.
+async function setResponsible(body, userId) {
+  const value = body?.packageIds;
+  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one package.", { field: "packageIds", code: "required" });
+  if (value.length > 5000) throw new ValidationError("Too many packages.", { field: "packageIds", code: "too_long" });
+  const ids = [...new Set(value.map((v) => uuid(v, "packageIds")))];
+  if ((await Package.count({ where: { id: ids } })) !== ids.length) {
+    throw new ValidationError("Package not found.", { field: "packageIds", code: "invalid" });
+  }
+  const responsibleId = await resolveResponsible(body.responsibleId);
+  // Só os que mudam de fato (a contagem diz quantos mudaram).
+  const changes = responsibleId ? { [Op.or]: [{ responsibleId: { [Op.ne]: responsibleId } }, { responsibleId: null }] } : { responsibleId: { [Op.ne]: null } };
+  const [updated] = await Package.update({ responsibleId, updatedBy: userId }, { where: { id: ids, ...changes } });
+  return { updated };
 }
 
 async function parseLotIds(value) {
@@ -410,6 +460,7 @@ module.exports = {
   create,
   createFromLot,
   update,
+  setResponsible,
   setStatus,
   addLots,
   removeLots,

@@ -15,6 +15,9 @@ const User = sequelize.define(
     role: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "seller" },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     lastLoginAt: { type: DataTypes.DATE },
+    // Contato público (2026-11-26): mostrado na página dos pacotes de que é responsável. Separado do e-mail de login.
+    contactEmail: { type: DataTypes.STRING(255) },
+    contactWhatsapp: { type: DataTypes.STRING(20) },
     // Exclusão lógica: preenchido = excluído (e inativo). Ver user.service.js.
     deletedAt: { type: DataTypes.DATE }
   },
@@ -46,6 +49,8 @@ const Package = sequelize.define(
     source: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "manual" },
     sourceValue: { type: DataTypes.STRING(200) },
     status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "draft" },
+    // Responsável pelo pacote (2026-11-26, opcional): o contato dele aparece na página do pacote.
+    responsibleId: { type: DataTypes.UUID },
     createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },
@@ -200,6 +205,7 @@ const Inquiry = sequelize.define(
 );
 
 Package.belongsTo(Origin, { foreignKey: "originId", as: "origin" });
+Package.belongsTo(User, { foreignKey: "responsibleId", as: "responsible" });
 Origin.hasMany(Package, { foreignKey: "originId", as: "packages" });
 Package.belongsToMany(Lot, { through: PackageLot, foreignKey: "packageId", otherKey: "lotId", as: "lots" });
 Lot.belongsToMany(Package, { through: PackageLot, foreignKey: "lotId", otherKey: "packageId", as: "packages" });

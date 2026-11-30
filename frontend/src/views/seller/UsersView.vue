@@ -8,6 +8,7 @@
         <tr>
           <th>{{ t('users.name') }}</th>
           <th>{{ t('users.email') }}</th>
+          <th>{{ t('users.publicContact') }}</th>
           <th>{{ t('users.role') }}</th>
           <th>{{ t('users.active') }}</th>
           <th>{{ t('users.lastLogin') }}</th>
@@ -17,6 +18,11 @@
         <tr v-for="u in users" :key="u.id" :class="{ 'text-secondary': !u.active }">
           <td>{{ u.name }}</td>
           <td>{{ u.email }}</td>
+          <td class="small">
+            <div v-if="u.contactEmail"><i class="bi bi-envelope"></i> {{ u.contactEmail }}</div>
+            <div v-if="u.contactWhatsapp"><i class="bi bi-whatsapp"></i> {{ whatsappLabel(u.contactWhatsapp) }}</div>
+            <span v-if="!u.contactEmail && !u.contactWhatsapp" class="text-secondary">—</span>
+          </td>
           <td>{{ t(`enums.role.${u.role}`) }}</td>
           <td>{{ u.active ? t('common.yes') : t('common.no') }}</td>
           <td class="small">{{ f.dateTime(u.lastLoginAt) }}</td>
@@ -39,6 +45,15 @@
         <label class="form-label small">{{ t('users.email') }}</label>
         <input v-model="form.email" type="email" class="form-control" :disabled="!!form.id" />
       </div>
+      <div class="col-sm-6">
+        <label class="form-label small">{{ t('account.contactEmail') }}</label>
+        <input v-model="form.contactEmail" type="email" class="form-control" maxlength="255" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label small">{{ t('account.contactWhatsapp') }}</label>
+        <input v-model="form.contactWhatsapp" type="tel" class="form-control" maxlength="40" placeholder="+55 11 98765-4321" />
+      </div>
+      <div class="col-12 form-text mt-1">{{ t('users.contactHint') }}</div>
       <div class="col-6">
         <label class="form-label small">{{ t('users.role') }}</label>
         <select v-model="form.role" class="form-select">
@@ -74,6 +89,7 @@ import DataTableCard from '../../components/table/DataTableCard.vue'
 import ModalDialog from '../../components/ModalDialog.vue'
 import { confirmDialog, notify } from '../../composables/useDialog.js'
 import { useSession } from '../../stores/session.js'
+import { whatsappLabel } from '../../utils/contact.js'
 
 const f = useFormat()
 const t = f.t
@@ -81,7 +97,7 @@ const session = useSession()
 const myId = computed(() => session.state.user?.id)
 const users = ref([])
 const error = ref('')
-const form = reactive({ show: false, id: null, name: '', email: '', role: 'seller', active: true, password: '', error: '', busy: false })
+const form = reactive({ show: false, id: null, name: '', email: '', role: 'seller', active: true, password: '', contactEmail: '', contactWhatsapp: '', error: '', busy: false })
 
 async function load() {
   try {
@@ -100,6 +116,8 @@ function openForm(u) {
     role: u?.role || 'seller',
     active: u ? u.active : true,
     password: '',
+    contactEmail: u?.contactEmail || '',
+    contactWhatsapp: u?.contactWhatsapp ? `+${u.contactWhatsapp}` : '',
     error: ''
   })
 }
@@ -109,11 +127,18 @@ async function save() {
   form.error = ''
   try {
     if (form.id) {
-      const body = { name: form.name, role: form.role, active: form.active }
+      const body = { name: form.name, role: form.role, active: form.active, contactEmail: form.contactEmail, contactWhatsapp: form.contactWhatsapp }
       if (form.password) body.password = form.password
       await api.updateUser(form.id, body)
     } else {
-      const created = await api.createUser({ name: form.name, email: form.email, role: form.role, password: form.password })
+      const created = await api.createUser({
+        name: form.name,
+        email: form.email,
+        role: form.role,
+        password: form.password,
+        contactEmail: form.contactEmail,
+        contactWhatsapp: form.contactWhatsapp
+      })
       if (created.reactivated) notify(t('users.reactivated'), 'info', 8000)
     }
     form.show = false

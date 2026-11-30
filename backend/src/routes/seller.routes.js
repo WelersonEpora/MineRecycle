@@ -59,6 +59,8 @@ router.delete("/lot-imports/:importId", async (req, res) => {
 // ---------- Pacotes ----------
 router.get("/packages", async (req, res) => res.json(await packageService.listForSeller(req.query)));
 router.post("/packages", async (req, res) => res.status(201).json(await packageService.create(req.body || {}, userId(req))));
+// Responsável de vários pacotes de uma vez: { packageIds, responsibleId } (vazio tira o responsável).
+router.post("/packages/responsible", async (req, res) => res.json(await packageService.setResponsible(req.body || {}, userId(req))));
 router.get("/packages/:id", async (req, res) => res.json(await packageService.getForSeller(req.params.id)));
 router.patch("/packages/:id", async (req, res) => res.json(await packageService.update(req.params.id, req.body || {}, userId(req))));
 // Situação. Para "vendido": { status, confirm } (confirm quando há lotes já vendidos em outro lugar).
@@ -107,6 +109,11 @@ router.delete("/inquiries/:inquiryId", async (req, res) => {
 });
 
 // ---------- Conta ----------
+router.get("/me", async (req, res) => res.json(await userService.getOwn(userId(req))));
+// Contato público próprio (aparece nos pacotes de que é responsável).
+router.put("/me/contact", async (req, res) => res.json(await userService.updateOwnContact(userId(req), req.body || {})));
+// Equipe para o campo Responsável (todos os vendedores leem; a lista completa de usuários é só do admin).
+router.get("/team", async (_req, res) => res.json(await userService.team()));
 router.put("/me/password", async (req, res) => {
   await authService.changeOwnPassword(userId(req), req.body?.currentPassword, req.body?.newPassword);
   res.status(204).end();

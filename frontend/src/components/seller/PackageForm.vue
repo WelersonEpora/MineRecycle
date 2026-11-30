@@ -17,6 +17,13 @@
         <option v-for="o in originChoices" :key="o.id" :value="o.id">{{ o.name }} ({{ o.code }}){{ o.active ? '' : ` · ${t('origins.inactive')}` }}</option>
       </select>
     </div>
+    <div class="col-6">
+      <label class="form-label small" for="mr-pkg-responsible">{{ t('seller.fields.responsible') }}<HelpTip :text="t('seller.fields.responsibleHint')" :label="t('seller.fields.help', { field: t('seller.fields.responsible') })" /></label>
+      <select id="mr-pkg-responsible" v-model="model.responsibleId" class="form-select">
+        <option value="">{{ t('seller.fields.responsibleNone') }}</option>
+        <option v-for="u in responsibleChoices" :key="u.id" :value="u.id">{{ u.name }}{{ u.inactive ? ` · ${t('seller.fields.responsibleInactive')}` : '' }}</option>
+      </select>
+    </div>
     <div class="col-12">
       <label class="form-label small" for="mr-pkg-desc">{{ t('seller.fields.description') }}</label>
       <textarea id="mr-pkg-desc" v-model="model.description" rows="5" class="form-control"></textarea>
@@ -39,13 +46,29 @@ import { useFormat, CATEGORIES } from '../../composables/useFormat.js'
 // STOR saíram; os locais vêm dos sites dos lotes). Origem é opcional.
 const model = defineModel({ type: Object, required: true })
 // Na edição o ID (nº do catálogo) é só leitura: fixo depois de criado (endereço público).
-defineProps({ numberLocked: { type: Boolean, default: false } })
+// responsible: o responsável gravado ({ id, name, active }), para não sumir do campo se tiver ficado inativo.
+const props = defineProps({ numberLocked: { type: Boolean, default: false }, responsible: { type: Object, default: null } })
 const f = useFormat()
 const t = f.t
 
 // Origens: só as ativas, mais a atual do pacote (mesmo inativa, para não sumir do campo).
 const origins = ref([])
 const originChoices = computed(() => origins.value.filter((o) => o.active || o.id === model.value.originId))
+// Responsável: usuários ativos da equipe, mais o atual do pacote (mesmo inativo).
+const team = ref([])
+const responsibleChoices = computed(() => {
+  const r = props.responsible
+  const list = team.value.map((u) => ({ ...u, inactive: false }))
+  if (r && r.id === model.value.responsibleId && !list.some((u) => u.id === r.id)) list.push({ id: r.id, name: r.name, inactive: true })
+  return list
+})
+onMounted(async () => {
+  try {
+    team.value = await api.team()
+  } catch {
+    team.value = []
+  }
+})
 onMounted(async () => {
   if (!SHOW_ORIGIN) return
   try {

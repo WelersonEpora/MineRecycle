@@ -55,6 +55,12 @@
         <dd>{{ f.categoryLabel(pkg.category) }}</dd>
         <dt v-if="SHOW_ORIGIN">{{ t('seller.fields.origin') }}</dt>
         <dd v-if="SHOW_ORIGIN">{{ pkg.origin ? `${pkg.origin.name} (${pkg.origin.code})` : '—' }}</dd>
+        <dt>{{ t('seller.fields.responsible') }}</dt>
+        <dd>
+          <template v-if="pkg.responsible">{{ pkg.responsible.name }}<span v-if="!pkg.responsible.active" class="text-secondary"> · {{ t('seller.fields.responsibleInactive') }}</span></template>
+          <span v-else class="text-secondary">{{ t('seller.fields.responsibleNone') }}</span>
+          <div class="small text-secondary">{{ t(pkg.responsible?.shown ? 'seller.fields.responsibleShown' : pkg.responsible?.active ? 'seller.fields.responsibleNoContact' : 'seller.fields.responsibleTeamShown') }}</div>
+        </dd>
         <dt>{{ t('seller.site') }}</dt>
         <dd>{{ pkg.sites?.length ? pkg.sites.join(' · ') : '—' }}</dd>
         <dt>{{ t('seller.fields.description') }}</dt>
@@ -79,7 +85,7 @@
 
     <!-- Edição dos detalhes. Persistente: clique fora e Esc não fecham, para não perder o que foi digitado. -->
     <ModalDialog v-model:show="editing" :title="t('seller.editDetails')" size="lg" persistent scrollable>
-      <PackageForm v-model="form" number-locked />
+      <PackageForm v-model="form" number-locked :responsible="pkg.responsible" />
       <div v-if="editError" class="alert alert-danger py-2 small mt-3">{{ editError }}</div>
       <template #footer>
         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="editing = false">{{ t('common.cancel') }}</button>
@@ -146,7 +152,7 @@ async function reload() {
 // Cada abertura parte do que está gravado: Cancelar descarta de fato.
 function openEdit() {
   const p = pkg.value
-  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', description: p.description || '' }
+  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', responsibleId: p.responsibleId || '', description: p.description || '' }
   editError.value = ''
   editing.value = true
 }

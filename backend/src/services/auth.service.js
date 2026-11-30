@@ -13,7 +13,16 @@ const MIN_PASSWORD_LENGTH = 9;
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
 function userDto(user) {
-  return { id: user.id, email: user.email, name: user.name, role: user.role, active: user.active, lastLoginAt: user.lastLoginAt };
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    active: user.active,
+    lastLoginAt: user.lastLoginAt,
+    contactEmail: user.contactEmail ?? null,
+    contactWhatsapp: user.contactWhatsapp ?? null
+  };
 }
 
 async function login(email, password) {

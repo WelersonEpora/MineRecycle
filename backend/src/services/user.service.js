@@ -5,8 +5,18 @@ const { ValidationError, NotFoundError, ConflictError } = require("../shared/err
 const { requiredString, oneOf, uuid } = require("../shared/validate");
 const { USER_ROLES } = require("../domain/constants");
 const { hashPassword, userDto } = require("./auth.service");
+const { parseEmail, parseWhatsapp } = require("./contact.service");
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Contato público do usuário (2026-11-26): aparece na página dos pacotes de que ele é responsável. Separado do e-mail
+// de login; os dois campos são opcionais. Só os enviados mudam.
+function parseContact(body) {
+  const out = {};
+  if (body.contactEmail !== undefined) out.contactEmail = parseEmail(body.contactEmail, "contactEmail");
+  if (body.contactWhatsapp !== undefined) out.contactWhatsapp = parseWhatsapp(body.contactWhatsapp, "contactWhatsapp");
+  return out;
+}
 
 // Usuários excluídos (deleted_at) não aparecem e não podem ser editados; só voltam por uma nova inclusão do e-mail.
 async function list() {
@@ -25,16 +35,17 @@ async function create(body) {
   if (!EMAIL_RE.test(email)) throw new ValidationError("Invalid email.", { field: "email", code: "invalid" });
   const name = requiredString(body.name, "name", { max: 120 });
   const role = oneOf(body.role || "seller", "role", USER_ROLES);
+  const contact = parseContact(body);
   const passwordHash = await hashPassword(body.password);
   const existing = await User.findOne({ where: { email } });
   if (existing && !existing.deletedAt) throw new ConflictError("A user with this email already exists.", { field: "email" }, "EMAIL_TAKEN");
   if (existing) {
     // E-mail de usuário excluído: reativa o mesmo registro, com os dados informados agora (o histórico continua ligado).
-    Object.assign(existing, { name, role, passwordHash, active: true, deletedAt: null });
+    Object.assign(existing, { name, role, passwordHash, active: true, deletedAt: null, contactEmail: null, contactWhatsapp: null, ...contact });
     await existing.save();
     return { ...userDto(existing), reactivated: true };
   }
-  const user = await User.create({ email, name, role, passwordHash, active: true });
+  const user = await User.create({ email, name, role, passwordHash, active: true, ...contact });
   return userDto(user);
 }
 
@@ -63,9 +74,28 @@ async function update(id, body, actingUserId) {
     if (isSelf && !body.active) throw new ValidationError("You cannot deactivate yourself.", { field: "active", code: "self" });
     user.active = body.active;
   }
+  Object.assign(user, parseContact(body));
   if (body.password) user.passwordHash = await hashPassword(body.password);
   await user.save();
   return userDto(user);
 }
 
-module.exports = { list, create, update, remove };
+// Minha conta: os próprios dados e o próprio contato público.
+async function getOwn(userId) {
+  return userDto(await findExisting(userId));
+}
+
+async function updateOwnContact(userId, body) {
+  const user = await findExisting(userId);
+  Object.assign(user, parseContact({ contactEmail: body.contactEmail ?? null, contactWhatsapp: body.contactWhatsapp ?? null }));
+  await user.save();
+  return userDto(user);
+}
+
+// Equipe para os campos "Responsável" (a lista de usuários completa é só do admin): usuários ativos, só id e nome.
+async function team() {
+  const users = await User.findAll({ where: { active: true, deletedAt: null }, attributes: ["id", "name"], order: [["name", "ASC"]] });
+  return users.map((u) => ({ id: u.id, name: u.name }));
+}
+
+module.exports = { list, create, update, remove, getOwn, updateOwnContact, team };

@@ -16,12 +16,12 @@ function parseEmail(value, field) {
 }
 
 // WhatsApp: só dígitos, com o código do país (o wa.me exige assim). Aceita "+55 (11) 99999-9999".
-function parseWhatsapp(value) {
-  const raw = optionalString(value, "whatsapp", { max: 40 });
+function parseWhatsapp(value, field = "whatsapp") {
+  const raw = optionalString(value, field, { max: 40 });
   if (!raw) return null;
   const digits = raw.replace(/\D/g, "");
   if (digits.length < 10 || digits.length > 15) {
-    throw new ValidationError("Use the full number with country code.", { field: "whatsapp", code: "invalid" }, "WHATSAPP_INVALID");
+    throw new ValidationError("Use the full number with country code.", { field, code: "invalid" }, "WHATSAPP_INVALID");
   }
   return digits;
 }
@@ -37,4 +37,4 @@ async function set(body, userId) {
   return value;
 }
 
-module.exports = { get, set, parseEmail };
+module.exports = { get, set, parseEmail, parseWhatsapp };

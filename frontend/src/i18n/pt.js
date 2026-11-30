@@ -185,6 +185,13 @@ export default {
       origin: 'Origem',
       originChoose: 'Escolha a origem',
       originNone: 'Sem origem',
+      responsible: 'Responsável',
+      responsibleHint: 'Pessoa da equipe que cuida do pacote. A página do pacote mostra o contato dela (e-mail e WhatsApp, em Minha conta) e os pedidos do formulário chegam já com ela. Sem responsável, ou com um sem contato, a página mostra o contato da equipe.',
+      responsibleNone: 'Sem responsável',
+      responsibleInactive: 'inativo',
+      responsibleShown: 'A página do pacote mostra o contato dele.',
+      responsibleNoContact: 'Sem contato preenchido em Minha conta: a página do pacote mostra o contato da equipe.',
+      responsibleTeamShown: 'A página do pacote mostra o contato da equipe.',
       originHint: 'De onde vieram os ativos (opcional). É diferente do site, que diz onde os lotes estão hoje.',
       categoryHint: 'Define a cor e o ícone do cartão no catálogo quando o pacote não tem foto.',
       location: 'Locais',
@@ -204,6 +211,15 @@ export default {
       inactive: 'Desativar',
       draft: 'Voltar para rascunho'
     },
+    responsibleMine: 'Meus pacotes',
+    selectPage: 'Selecionar os pacotes desta página',
+    selectAllFiltered: 'Selecionar os {n} pacotes filtrados',
+    selectedCount: '{n} pacote selecionado | {n} pacotes selecionados',
+    bulkResponsible: 'Definir responsável',
+    bulkRemoveResponsible: 'Remover responsável',
+    bulkApply: 'Aplicar',
+    clearSelection: 'Limpar seleção',
+    bulkDone: 'Nenhum pacote mudou. | {n} pacote alterado. | {n} pacotes alterados.',
     deletePackage: 'Excluir pacote',
     deletePackageTitle: 'Excluir pacote',
     deletePackageConfirm: 'O pacote “{name}” será excluído com as fotos e os arquivos dele. Os lotes continuam no sistema. Não dá para desfazer.',
@@ -376,7 +392,8 @@ export default {
   inquiry: {
     title: 'Interessado neste pacote?',
     intro: 'Peça mais informações à nossa equipe comercial. Respondemos por e-mail ou telefone.',
-    sellerHint: 'O comprador vê aqui o formulário de pedido e o contato da equipe. Os pedidos chegam em Pedidos.',
+    sellerHint: 'O comprador vê aqui o formulário de pedido e o contato do responsável pelo pacote (ou o da equipe, quando não há responsável). Os pedidos chegam em Pedidos.',
+    yourContact: 'Seu contato:',
     open: 'Pedir informações',
     email: 'Enviar e-mail',
     whatsapp: 'WhatsApp',
@@ -433,7 +450,7 @@ export default {
   },
   contact: {
     title: 'Contato comercial',
-    help: 'Aparece na página de cada pacote, ao lado do formulário de pedido, com o nome do pacote já preenchido.',
+    help: 'Contato padrão: aparece na página do pacote, ao lado do formulário de pedido, quando o pacote não tem responsável ou o responsável não preencheu o contato em Minha conta. O nome do pacote já vai preenchido.',
     email: 'E-mail da equipe',
     whatsapp: 'WhatsApp da equipe',
     whatsappHint: 'Número completo, com o código do país.',
@@ -500,7 +517,8 @@ export default {
           a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília, com os lotes desse valor. Depois de criado, o vendedor mexe nos lotes como num pacote manual.',
           b: 'O vendedor monta pacotes manuais com os lotes que quiser ("Novo pacote" e a aba Lotes do pacote).',
           c: 'Pacote de um lote só: "Criar pacote deste lote", na página do lote.',
-          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar.'
+          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar.',
+          e: 'Defina o responsável de cada pacote (Editar, ou vários de uma vez, marcando-os na lista): a página do pacote mostra o contato dele.'
         },
         where: 'Pacotes e Lotes'
       },
@@ -543,8 +561,8 @@ export default {
       ask: {
         title: 'Comprador pede informações',
         items: {
-          a: 'Formulário na página do pacote: vira um pedido Novo na aba Pedidos.',
-          b: 'E-mail ou WhatsApp da equipe, com o pacote já no texto: a conversa acontece fora do sistema.',
+          a: 'Formulário na página do pacote: vira um pedido Novo na aba Pedidos, já com o responsável pelo pacote (se houver).',
+          b: 'E-mail ou WhatsApp do responsável pelo pacote (ou da equipe, quando não há responsável), com o pacote já no texto: a conversa acontece fora do sistema.',
           c: 'Pacote vendido, ou com todos os lotes já vendidos, não recebe pedido.'
         },
         where: 'Página do pacote → "Interessado neste pacote?"'
@@ -560,7 +578,7 @@ export default {
       take: {
         title: 'Assumir o pedido',
         items: {
-          a: '"Assumir" torna você o responsável e passa o pedido para Em atendimento.',
+          a: '"Assumir" torna você o responsável e passa o pedido para Em atendimento. Pedido que já chegou com você (responsável pelo pacote) também mostra "Assumir" enquanto estiver Novo.',
           b: 'O responsável é um usuário do sistema e pode ser trocado. A nota interna registra o que foi feito.'
         },
         where: 'Pedidos'
@@ -656,13 +674,21 @@ export default {
     deleteTitle: 'Excluir usuário',
     deleteConfirm: '“{name}” sai da lista e perde o acesso na hora. O histórico dele fica guardado. Para voltar, inclua de novo o mesmo e-mail.',
     deleted: 'Usuário excluído.',
-    reactivated: 'Este e-mail pertencia a um usuário excluído. Ele foi reativado com os dados informados.'
+    reactivated: 'Este e-mail pertencia a um usuário excluído. Ele foi reativado com os dados informados.',
+    publicContact: 'Contato público',
+    contactHint: 'Contato público (opcional): aparece na página dos pacotes de que o usuário é responsável. O e-mail de login nunca aparece.'
   },
   account: {
     changePassword: 'Trocar senha',
     currentPassword: 'Senha atual',
     newPassword: 'Nova senha',
-    changed: 'Senha trocada.'
+    changed: 'Senha trocada.',
+    contactTitle: 'Meu contato público',
+    contactHelp: 'Aparece para o comprador na página dos pacotes de que você é responsável. Deixe os dois em branco para usar o contato da equipe.',
+    contactEmail: 'E-mail de contato',
+    contactEmailHint: 'Pode ser diferente do seu e-mail de login, que nunca aparece.',
+    contactWhatsapp: 'WhatsApp',
+    contactSaved: 'Contato salvo.'
   },
   // Ajuda da área do vendedor (HelpView.vue). Sem chaves, arroba nem barra vertical: são sintaxe do vue-i18n.
   guide: {
@@ -719,7 +745,11 @@ export default {
           },
           manual: { term: 'Manual', text: 'Montado pelo vendedor com os lotes que quiser: na aba Lotes do pacote, Adicionar lotes e Tirar do pacote (enquanto o pacote não estiver vendido). Inclui o pacote de um lote só ("Criar pacote deste lote").' },
           id: { term: 'ID', text: 'Número do pacote, gerado ao criar e fixo depois. É o endereço público ("#12") e aparece para todos.' },
-          name: { term: 'Nome e descrição', text: 'O que o comprador vê. Em inglês, como o resto do site.' }
+          name: { term: 'Nome e descrição', text: 'O que o comprador vê. Em inglês, como o resto do site.' },
+          responsible: {
+            term: 'Responsável',
+            text: 'Pessoa da equipe que cuida do pacote (opcional), definida em Editar, ou para vários pacotes de uma vez, marcando-os na lista de Pacotes. A página do pacote mostra o nome e o contato do responsável (e-mail e WhatsApp de Minha conta) e os pedidos do formulário chegam já com ele. Sem responsável, com um inativo ou sem contato, a página mostra o contato da equipe, de Configuração. A lista tem coluna e filtro de Responsável, com Meus pacotes.'
+          }
         },
         items: {
           a: 'Pacote sem lotes não aparece no catálogo. Pacote automático excluído volta na próxima importação, se o valor ainda estiver na planilha.',
@@ -769,7 +799,7 @@ export default {
       inquiries: {
         title: 'Pedidos dos compradores',
         intro:
-          'O comprador pede informações na página do pacote: pelo formulário de pedido, por e-mail ou por WhatsApp. O e-mail e o WhatsApp são os da equipe, definidos em Configuração.',
+          'O comprador pede informações na página do pacote: pelo formulário de pedido, por e-mail ou por WhatsApp. O e-mail e o WhatsApp são os do responsável pelo pacote; sem responsável (ou com um sem contato), os da equipe, definidos em Configuração.',
         rows: {
           form: {
             term: 'Formulário de pedido',
@@ -781,7 +811,7 @@ export default {
           },
           panel: {
             term: 'Aba Pedidos',
-            text: 'Todo pedido cai lá, com um contador de novos na aba. Ainda não há aviso por e-mail: confira a aba todo dia.'
+            text: 'Todo pedido cai lá, com um contador de novos na aba. Pedido do formulário de um pacote com responsável já chega com ele, ainda Novo. Ainda não há aviso por e-mail: confira a aba todo dia.'
           },
           take: {
             term: 'Assumir',
@@ -797,7 +827,7 @@ export default {
           },
           status: {
             term: 'Situação',
-            text: 'Novo (ninguém assumiu), Em atendimento, Concluído (respondido) ou Descartado (spam ou sem sentido). A nota interna registra o que foi feito; a última alteração mostra quem e quando.'
+            text: 'Novo (ninguém assumiu ainda, mesmo que tenha chegado com o responsável pelo pacote), Em atendimento, Concluído (respondido) ou Descartado (spam ou sem sentido). A nota interna registra o que foi feito; a última alteração mostra quem e quando.'
           }
         },
         items: {
@@ -882,6 +912,7 @@ export default {
     INQUIRY_NOT_ALLOWED: 'Este pacote não recebe mais pedidos.',
     EMAIL_INVALID: 'Confira o endereço de e-mail.',
     WHATSAPP_INVALID: 'Informe o número completo do WhatsApp, com o código do país.',
+    RESPONSIBLE_INVALID: 'Escolha um usuário ativo como responsável.',
     generic: 'Algo deu errado. Tente de novo.',
     network: 'Não foi possível falar com o servidor.',
     INVALID_CREDENTIALS: 'E-mail ou senha inválidos.',

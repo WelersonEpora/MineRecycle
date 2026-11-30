@@ -185,6 +185,13 @@ export default {
       origin: 'Origin',
       originChoose: 'Choose the origin',
       originNone: 'No origin',
+      responsible: 'Responsible',
+      responsibleHint: 'Team member in charge of the package. The package page shows their contact (email and WhatsApp, set in My account) and the requests sent with the form go to them. With no responsible, or one without contact, the page shows the team contact.',
+      responsibleNone: 'No responsible',
+      responsibleInactive: 'inactive',
+      responsibleShown: 'The package page shows their contact.',
+      responsibleNoContact: 'No contact filled in My account: the package page shows the team contact.',
+      responsibleTeamShown: 'The package page shows the team contact.',
       originHint: 'Where the assets came from (optional). Not the same as the site, which says where the lots are now.',
       categoryHint: 'Sets the color and icon of the catalog card when the package has no photo.',
       location: 'Locations',
@@ -204,6 +211,15 @@ export default {
       inactive: 'Deactivate',
       draft: 'Back to draft'
     },
+    responsibleMine: 'My packages',
+    selectPage: 'Select the packages on this page',
+    selectAllFiltered: 'Select all {n} filtered packages',
+    selectedCount: '{n} package selected | {n} packages selected',
+    bulkResponsible: 'Set responsible',
+    bulkRemoveResponsible: 'Remove responsible',
+    bulkApply: 'Apply',
+    clearSelection: 'Clear selection',
+    bulkDone: 'No package changed. | {n} package changed. | {n} packages changed.',
     deletePackage: 'Delete package',
     deletePackageTitle: 'Delete package',
     deletePackageConfirm: 'The package “{name}” will be deleted with its photos and files. The lots stay in the system. This cannot be undone.',
@@ -376,7 +392,8 @@ export default {
   inquiry: {
     title: 'Interested in this package?',
     intro: 'Ask our sales team for more information. We answer by email or phone.',
-    sellerHint: 'Buyers see the request form and the team contact here. Requests arrive under Requests.',
+    sellerHint: 'Buyers see the request form here, and the contact of the package responsible (or the team contact, when there is none). Requests arrive under Requests.',
+    yourContact: 'Your contact:',
     open: 'Request information',
     email: 'Email us',
     whatsapp: 'WhatsApp',
@@ -433,7 +450,7 @@ export default {
   },
   contact: {
     title: 'Sales contact',
-    help: 'Shown on every package page, next to the request form, with the package name already filled in.',
+    help: 'Default contact: shown on the package page, next to the request form, when the package has no responsible or the responsible has no contact in My account. The package name is already filled in.',
     email: 'Team email',
     whatsapp: 'Team WhatsApp',
     whatsappHint: 'Full number with country code.',
@@ -500,7 +517,8 @@ export default {
           a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, sellers change its lots as in a manual package.',
           b: 'Sellers build manual packages with any lots they want ("New package" and the package Lots tab).',
           c: 'Single-lot package: "Create a package from this lot", on the lot page.',
-          d: 'Check the name, description and category of each package before publishing.'
+          d: 'Check the name, description and category of each package before publishing.',
+          e: 'Set the responsible of each package (Edit, or several at once by selecting them in the list): the package page shows their contact.'
         },
         where: 'Packages and Lots'
       },
@@ -543,8 +561,8 @@ export default {
       ask: {
         title: 'The buyer asks for information',
         items: {
-          a: 'Form on the package page: it becomes a New request in the Requests tab.',
-          b: 'Team email or WhatsApp, with the package already in the text: the conversation happens outside the system.',
+          a: 'Form on the package page: it becomes a New request in the Requests tab, already assigned to the package responsible (if any).',
+          b: 'Email or WhatsApp of the package responsible (or of the team, when there is none), with the package already in the text: the conversation happens outside the system.',
           c: 'A sold package, or one whose lots are all sold, takes no requests.'
         },
         where: 'Package page → "Interested in this package?"'
@@ -560,7 +578,7 @@ export default {
       take: {
         title: 'Take the request',
         items: {
-          a: '"Take" makes you the owner and moves the request to In progress.',
+          a: '"Take" makes you the owner and moves the request to In progress. A request already assigned to you (you are the package responsible) also shows "Take" while it is New.',
           b: 'The owner is a system user and can be changed. The internal note records what was done.'
         },
         where: 'Requests'
@@ -656,13 +674,21 @@ export default {
     deleteTitle: 'Delete user',
     deleteConfirm: '“{name}” leaves the list and loses access immediately. Their history is kept. To bring them back, add the same email again.',
     deleted: 'User deleted.',
-    reactivated: 'This email belonged to a deleted user, who was reactivated with the data you entered.'
+    reactivated: 'This email belonged to a deleted user, who was reactivated with the data you entered.',
+    publicContact: 'Public contact',
+    contactHint: 'Public contact (optional): shown on the pages of the packages this user is responsible for. The login email is never shown.'
   },
   account: {
     changePassword: 'Change password',
     currentPassword: 'Current password',
     newPassword: 'New password',
-    changed: 'Password changed.'
+    changed: 'Password changed.',
+    contactTitle: 'My public contact',
+    contactHelp: 'Shown to buyers on the pages of the packages you are responsible for. Leave both empty to use the team contact.',
+    contactEmail: 'Contact email',
+    contactEmailHint: 'It may differ from your login email, which is never shown.',
+    contactWhatsapp: 'WhatsApp',
+    contactSaved: 'Contact saved.'
   },
   // Seller area help (HelpView.vue). No braces, at signs or vertical bars: they are vue-i18n syntax.
   guide: {
@@ -719,7 +745,11 @@ export default {
           },
           manual: { term: 'Manual', text: 'Built by a seller with any lots: on the package Lots tab, Add lots and Remove from package (while the package is not sold). Includes the single-lot package ("Create a package from this lot").' },
           id: { term: 'ID', text: 'Package number, generated on creation and fixed afterwards. It is the public address ("#12") and everyone sees it.' },
-          name: { term: 'Name and description', text: 'What the buyer sees. In English, like the rest of the site.' }
+          name: { term: 'Name and description', text: 'What the buyer sees. In English, like the rest of the site.' },
+          responsible: {
+            term: 'Responsible',
+            text: 'Optional team member in charge of the package, set in Edit, or for several packages at once by selecting them in the Packages list. The package page shows the name and contact of the responsible (email and WhatsApp from My account) and form requests go to them. With no responsible, an inactive one or one without contact, the page shows the team contact from Settings. The list has a Responsible column and filter, with My packages.'
+          }
         },
         items: {
           a: 'A package with no lots does not show in the catalog. A deleted automatic package comes back on the next import if its value is still in the spreadsheet.',
@@ -769,7 +799,7 @@ export default {
       inquiries: {
         title: 'Buyer requests',
         intro:
-          'Buyers ask for information on the package page: with the request form, by email or by WhatsApp. The email and WhatsApp are the team ones, set in Settings.',
+          'Buyers ask for information on the package page: with the request form, by email or by WhatsApp. The email and WhatsApp are those of the package responsible; with no responsible (or one without contact), those of the team, set in Settings.',
         rows: {
           form: {
             term: 'Request form',
@@ -781,7 +811,7 @@ export default {
           },
           panel: {
             term: 'Requests tab',
-            text: 'Every request lands there, with a counter of new ones on the tab. There is no email notice yet: check the tab every day.'
+            text: 'Every request lands there, with a counter of new ones on the tab. A form request on a package with a responsible already comes assigned to them, still New. There is no email notice yet: check the tab every day.'
           },
           take: {
             term: 'Take',
@@ -797,7 +827,7 @@ export default {
           },
           status: {
             term: 'Status',
-            text: 'New (nobody took it), In progress, Done (answered) or Discarded (spam or nonsense). The internal note records what was done; the last change shows who and when.'
+            text: 'New (nobody took it yet, even if it came assigned to the package responsible), In progress, Done (answered) or Discarded (spam or nonsense). The internal note records what was done; the last change shows who and when.'
           }
         },
         items: {
@@ -882,6 +912,7 @@ export default {
     INQUIRY_NOT_ALLOWED: 'This package no longer takes requests.',
     EMAIL_INVALID: 'Check the email address.',
     WHATSAPP_INVALID: 'Enter the full WhatsApp number with country code.',
+    RESPONSIBLE_INVALID: 'Choose an active user as responsible.',
     generic: 'Something went wrong. Please try again.',
     network: 'Could not reach the server.',
     INVALID_CREDENTIALS: 'Invalid email or password.',

@@ -15,7 +15,10 @@
         <i class="bi bi-whatsapp"></i> {{ t('inquiry.whatsapp') }}
       </a>
     </div>
-    <p v-if="contact.email || contact.whatsapp" class="small text-secondary mt-2 mb-0">
+    <p v-if="contact.name && (contact.email || contact.whatsapp)" class="small mt-3 mb-1">
+      <i class="bi bi-person"></i> {{ t('inquiry.yourContact') }} <span class="fw-semibold">{{ contact.name }}</span>
+    </p>
+    <p v-if="contact.email || contact.whatsapp" class="small text-secondary mb-0" :class="{ 'mt-2': !contact.name }">
       <span v-if="contact.email" class="me-3"><i class="bi bi-envelope"></i> {{ contact.email }}</span>
       <span v-if="contact.whatsapp"><i class="bi bi-whatsapp"></i> {{ whatsappLabel(contact.whatsapp) }}</span>
     </p>
@@ -78,7 +81,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../composables/useFormat.js'
 import { api } from '../services/api.js'
@@ -88,13 +91,15 @@ import ModalDialog from './ModalDialog.vue'
 const props = defineProps({
   pkg: { type: Object, required: true },
   access: { type: String, required: true },
-  canInquire: { type: Boolean, default: false }
+  canInquire: { type: Boolean, default: false },
+  // Contato da página (API): o do responsável pelo pacote, com o nome, ou o da equipe (2026-11-26).
+  contact: { type: Object, default: () => ({ name: null, email: null, whatsapp: null }) }
 })
 
 const f = useFormat()
 const t = f.t
 const { locale } = useI18n()
-const contact = ref({ email: null, whatsapp: null })
+const contact = computed(() => props.contact || { name: null, email: null, whatsapp: null })
 const isSeller = computed(() => props.access === 'seller')
 const empty = { name: '', company: '', email: '', phone: '', country: '', message: '', website: '' }
 const form = reactive({ show: false, sent: false, busy: false, error: '', ...empty })
@@ -128,14 +133,6 @@ async function send() {
     form.busy = false
   }
 }
-
-onMounted(async () => {
-  try {
-    contact.value = await api.contact()
-  } catch {
-    // Sem contato configurado (ou falha de rede): fica só o formulário.
-  }
-})
 </script>
 
 <style scoped>

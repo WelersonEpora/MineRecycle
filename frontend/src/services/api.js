@@ -40,6 +40,10 @@ export const api = {
   sellerPackage: (id) => data(http.get(`/seller/packages/${id}`)),
   createPackage: (body) => data(http.post('/seller/packages', body)),
   updatePackage: (id, body) => data(http.patch(`/seller/packages/${id}`, body)),
+  // Responsável de vários pacotes de uma vez (responsibleId null tira). Devolve { updated }.
+  setPackagesResponsible: (packageIds, responsibleId) => data(http.post('/seller/packages/responsible', { packageIds, responsibleId })),
+  // Equipe (usuários ativos, id e nome) para os campos Responsável.
+  team: () => data(http.get('/seller/team')),
   // Situação. confirm: vender mesmo com lotes já vendidos em outro pacote (erro PACKAGE_SALE_CONFIRM).
   setStatus: (id, status, confirm = false) => data(http.put(`/seller/packages/${id}/status`, { status, confirm })),
   deletePackage: (id) => http.delete(`/seller/packages/${id}`),
@@ -100,5 +104,7 @@ export const api = {
   createUser: (body) => data(http.post('/seller/users', body)),
   updateUser: (userId, body) => data(http.patch(`/seller/users/${userId}`, body)),
   deleteUser: (userId) => http.delete(`/seller/users/${userId}`),
-  changePassword: (currentPassword, newPassword) => http.put('/seller/me/password', { currentPassword, newPassword })
+  changePassword: (currentPassword, newPassword) => http.put('/seller/me/password', { currentPassword, newPassword }),
+  myAccount: () => data(http.get('/seller/me')),
+  setMyContact: (body) => data(http.put('/seller/me/contact', body))
 }

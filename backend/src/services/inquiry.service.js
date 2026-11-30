@@ -7,6 +7,7 @@ const { optionalString, oneOf, uuid, isUuid, pagination } = require("../shared/v
 const { packageAccess, canSendInquiry } = require("../domain/access-policy");
 const { INQUIRY_STATUSES, INQUIRY_CHANNELS, INQUIRY_OUTCOMES } = require("../domain/constants");
 const { nextInquiryState } = require("../domain/inquiry-state");
+const { isAvailableResponsible } = require("../domain/package-contact");
 const { parseEmail } = require("./contact.service");
 
 // Pedido de informação do comprador (decisão de 2026-11-17). Um pacote por pedido. Nenhum campo é obrigatório
@@ -35,7 +36,10 @@ function parseCreate(body) {
 // mesmo 404 de pacote inexistente.
 async function create(number, body, viewer) {
   const n = Number(number);
-  const pkg = Number.isInteger(n) && n > 0 ? await Package.findOne({ where: { number: n } }) : null;
+  const pkg =
+    Number.isInteger(n) && n > 0
+      ? await Package.findOne({ where: { number: n }, include: [{ model: User, as: "responsible", attributes: ["id", "active", "deletedAt"] }] })
+      : null;
   const access = packageAccess(pkg, viewer);
   if (!access) throw new NotFoundError("Package not found.");
   const { summaryOf } = require("./package-lots");
@@ -43,8 +47,10 @@ async function create(number, body, viewer) {
     throw new ValidationError("This package does not take requests.", null, "INQUIRY_NOT_ALLOWED");
   }
   const data = parseCreate(body || {});
+  // Pacote com responsável ativo: o pedido já nasce com ele (2026-11-26), mas continua "novo" até ele assumir.
   await Inquiry.create({
     ...data,
+    assignedTo: isAvailableResponsible(pkg.responsible) ? pkg.responsibleId : null,
     packageId: pkg.id,
     packageName: pkg.name,
     accessLinkId: access === "buyer" ? viewer.link.id : null
