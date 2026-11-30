@@ -66,14 +66,17 @@ test("re-import updates sheet fields, keeps the seller description and counts un
 
 test("optional Storage column: compared and written when present, untouched when absent", () => {
   const withColumn = { columns: { storage: 22 } };
-  const lots = [existing("1", { storage: "Stock" }), existing("2", { storage: "Erect" }), existing("3", { storage: null })];
+  const sheetSaid = (storage) => ({ storage, sheetStorage: storage });
+  const lots = [existing("1", sheetSaid("Stock")), existing("2", sheetSaid("Erect")), existing("3", sheetSaid(null))];
   const p = plan([row("1", { storage: "Stock" }), row("2", { storage: null }), row("3", { storage: "Removable" }), row("4", { storage: "Stock" })], lots, [], withColumn);
   assert.deepEqual(p.errors, []);
   assert.deepEqual(p.lots.update.map((u) => [u.lotNumber, u.changes]), [
-    ["2", { storage: { from: "Erect", to: null } }],
-    ["3", { storage: { from: null, to: "Removable" } }]
+    ["2", { storage: { from: "Erect", to: null }, sheetStorage: { from: "Erect", to: null } }],
+    ["3", { storage: { from: null, to: "Removable" }, sheetStorage: { from: null, to: "Removable" } }]
   ]);
   assert.equal(p.lots.create[0].data.storage, "Stock");
+  assert.equal(p.lots.create[0].data.sheetStorage, "Stock");
+  assert.deepEqual(p.storageCleared, []);
 
   // Sem a coluna: nada muda e o campo nem entra no que é gravado.
   const q = plan([row("1"), row("2"), row("4")], lots.slice(0, 2));
@@ -83,6 +86,25 @@ test("optional Storage column: compared and written when present, untouched when
 
   const long = plan([row("1", { storage: "x".repeat(61) })], [], [], withColumn);
   assert.deepEqual(long.errors, [{ code: "LOT_VALUE_TOO_LONG", row: long.errors[0].row, field: "storage", max: 60 }]);
+});
+
+test("a seller edit of Storage stays while the sheet says the same, and is replaced when it changes", () => {
+  const withColumn = { columns: { storage: 22 } };
+  const edited = (n) => existing(n, { storage: "Erect", sheetStorage: "Stock", storageEditedAt: new Date("2026-11-30T12:00:00Z"), storageEditedBy: "u1" });
+  const same = plan([row("1", { storage: "Stock" })], [edited("1")], [], withColumn);
+  assert.equal(same.lots.update.length, 0);
+  assert.deepEqual(same.storageCleared, []);
+
+  const changed = plan([row("1", { storage: "Removable" }), row("2", { storage: "Erect" })], [edited("1"), edited("2")], [], withColumn);
+  const byLot = Object.fromEntries(changed.lots.update.map((u) => [u.lotNumber, u]));
+  assert.deepEqual(byLot["1"].changes, { storage: { from: "Erect", to: "Removable" }, sheetStorage: { from: "Stock", to: "Removable" } });
+  assert.equal(byLot["1"].data.storageEditedAt, null);
+  // A planilha passou a dizer o mesmo que a edição: a edição sai sem aviso (o valor não muda).
+  assert.deepEqual(byLot["2"].changes, { sheetStorage: { from: "Stock", to: "Erect" } });
+  assert.deepEqual(changed.storageCleared, [{ lotNumber: "1", storage: "Erect", sheetStorage: "Removable" }]);
+
+  // Sem a coluna, a edição fica.
+  assert.equal(plan([row("1")], [edited("1")]).lots.update.length, 0);
 });
 
 test("lots missing from the sheet are withdrawn, and come back when they reappear", () => {

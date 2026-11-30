@@ -35,6 +35,8 @@ router.get("/lots/export", async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.send(buffer);
 });
+// Armazenamento de um ou vários lotes: { lotIds, storage } (2026-11-30).
+router.put("/lots/storage", async (req, res) => res.json(await lotService.setStorage(req.body || {}, userId(req))));
 router.get("/lots/:id", async (req, res) => res.json(await lotService.get(req.params.id)));
 router.patch("/lots/:id", async (req, res) => res.json(await lotService.update(req.params.id, req.body || {}, userId(req))));
 // Pacote de um lote só, com o nome do lote.

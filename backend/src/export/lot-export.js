@@ -26,8 +26,9 @@ const IMPORT_COLUMNS = [
   { header: "Família comercial", value: (l) => l.commercialFamily },
   { header: "Subfamília", value: (l) => l.subfamily },
   { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[l.sheetStatus] ?? "" },
-  // Coluna opcional da importação (2026-11-30). Sai sempre, para a volta manter o valor (vazio limpa).
-  { header: "Storage", value: (l) => l.storage }
+  // Coluna opcional da importação (2026-11-30). Sai sempre e, como o STATUS, com o que a planilha disse: a edição do
+  // vendedor vai na coluna informativa "Storage editado" (senão a volta tiraria a edição da regra de reimportação).
+  { header: "Storage", value: (l) => l.sheetStorage }
 ];
 
 // Texto que a importação reconhece (domain/lot-status.js). Disponível sai vazio, como na planilha do cliente.
@@ -38,6 +39,8 @@ const LABELS = {
   en: {
     systemStatus: "System status",
     manualStatus: "Manual adjustment",
+    storageEdited: "Edited storage",
+    empty: "(empty)",
     packages: "Packages",
     sellerDescription: "Seller description",
     files: "Files",
@@ -46,6 +49,8 @@ const LABELS = {
   pt: {
     systemStatus: "Situação no sistema",
     manualStatus: "Ajuste manual",
+    storageEdited: "Storage editado",
+    empty: "(vazio)",
     packages: "Pacotes",
     sellerDescription: "Descrição do vendedor",
     files: "Arquivos",
@@ -53,16 +58,17 @@ const LABELS = {
   }
 };
 
-// lots = [{ lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, storage,
-//           status, manualStatus, description, packages: [{ number, name }], attachmentCount }]
+// lots = [{ lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, storage, sheetStorage,
+//           storageEditedAt, status, manualStatus, description, packages: [{ number, name }], attachmentCount }]
 function buildLotWorkbook(lots, { lang = "en" } = {}) {
   const t = LABELS[lang] || LABELS.en;
-  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.packages, t.sellerDescription, t.files];
+  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.storageEdited, t.packages, t.sellerDescription, t.files];
   const sorted = [...lots].sort((a, b) => compareLotNumbers(a.lotNumber, b.lotNumber));
   const rows = sorted.map((l) => [
     ...IMPORT_COLUMNS.map((c) => c.value(l) ?? ""),
     t.status[l.status] ?? l.status,
     l.manualStatus ? (t.status[l.manualStatus] ?? l.manualStatus) : "",
+    l.storageEditedAt ? (l.storage ?? t.empty) : "",
     (l.packages || []).map((p) => `#${p.number} ${p.name}`).join("; "),
     l.description ?? "",
     l.attachmentCount || 0
@@ -73,7 +79,7 @@ function buildLotWorkbook(lots, { lang = "en" } = {}) {
     const cell = sheet[XLSX.utils.encode_cell({ r, c: 0 })];
     if (cell) cell.t = "s";
   }
-  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 40, 40, 8].map((wch) => ({ wch }));
+  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 16, 40, 40, 8].map((wch) => ({ wch }));
   sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, SHEET_NAME);

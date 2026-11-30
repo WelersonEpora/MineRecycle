@@ -190,7 +190,8 @@ test("lot import", { skip }, async (t) => {
     assert.equal(l2[9], "Vendido");
     // Coluna "Ajuste manual" (2026-11-24): vazia, o lote não foi ajustado à mão.
     assert.equal(l2[10], "");
-    assert.match(l2[11], /Water System/);
+    assert.equal(l2[11], ""); // Storage editado
+    assert.match(l2[12], /Water System/);
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);
@@ -219,7 +220,10 @@ test("lot import", { skip }, async (t) => {
     assert.equal(preview.canCommit, true, JSON.stringify(preview.errors.items));
     assert.equal(preview.summary.updated, 5);
     assert.equal(preview.summary.withdrawn, 0);
-    assert.deepEqual(preview.updated.items.find((u) => u.lotNumber === "L-10").changes, { storage: { from: null, to: "Erect" } });
+    assert.deepEqual(preview.updated.items.find((u) => u.lotNumber === "L-10").changes, {
+      storage: { from: null, to: "Erect" },
+      sheetStorage: { from: null, to: "Erect" }
+    });
     assert.equal((await commit(preview)).status, 200);
     assert.equal((await Lot.findOne({ where: { lotNumber: "L-10" } })).storage, "Erect");
 
@@ -235,6 +239,70 @@ test("lot import", { skip }, async (t) => {
     assert.equal(again.summary.updated, 0);
     assert.equal((await commit(again)).status, 200);
     assert.equal((await Lot.findOne({ where: { lotNumber: "L-10" } })).storage, "Erect");
+  });
+
+  // Edição do Storage pelo vendedor (2026-11-30, opção 1): vale até a planilha mudar o valor daquele lote.
+  await t.test("seller edits Storage; the edit survives re-import until the sheet changes that lot", async () => {
+    const XLSX = require("xlsx");
+    const byNumber = async (n) => Lot.findOne({ where: { lotNumber: n } });
+    const [l2, l3, l10] = await Promise.all(["L-2", "L-3", "L-10"].map(byNumber));
+    const put = (json, client = seller) => client.put("/api/v1/seller/lots/storage", { json });
+
+    assert.equal((await put({ lotIds: [l2.id], storage: "x" }, anon)).status, 401);
+    assert.equal((await put({ lotIds: [], storage: "x" })).status, 400);
+    assert.equal((await put({ lotIds: [l2.id], storage: "x".repeat(61) })).status, 400);
+
+    // Em massa: L-2 e L-3 viram Removable (eram Stock pela planilha).
+    const bulk = await put({ lotIds: [l2.id, l3.id], storage: "  Removable " });
+    assert.equal(bulk.status, 200, JSON.stringify(bulk.data));
+    assert.equal(bulk.data.updated, 2);
+    const detail = (await seller.get(`/api/v1/seller/lots/${l2.id}`)).data;
+    assert.equal(detail.storage, "Removable");
+    assert.equal(detail.sheetStorage, "Stock");
+    assert.ok(detail.storageEditedAt);
+    assert.ok(detail.storageEditedByName);
+    // Um lote: L-10 volta ao valor da planilha (Erect) = segue a planilha; sem mudança não conta.
+    assert.equal((await put({ lotIds: [l10.id], storage: "Erect" })).data.updated, 0);
+    // "Editar lote": descrição e armazenamento juntos; erro em um não grava o outro.
+    const tooLong = await seller.patch(`/api/v1/seller/lots/${l10.id}`, { json: { description: "Not saved", storage: "x".repeat(61) } });
+    assert.equal(tooLong.status, 400);
+    assert.equal((await byNumber("L-10")).description, null);
+    const edit = (await seller.patch(`/api/v1/seller/lots/${l10.id}`, { json: { description: "Dismantled", storage: "Stock" } })).data;
+    assert.equal(edit.description, "Dismantled");
+    assert.equal(edit.storage, "Stock");
+    assert.ok(edit.storageEditedAt);
+
+    // Exportação: a coluna Storage leva o da planilha; a edição vai na coluna informativa.
+    const exported = XLSX.read((await seller.get("/api/v1/seller/lots/export?lang=en")).data, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json(exported.Sheets["Matriz de lotes"], { header: 1, defval: "" });
+    const col = rows[0].indexOf("Storage");
+    const editedCol = rows[0].indexOf("Edited storage");
+    const row2 = rows.find((r) => r[0] === "L-2");
+    assert.equal(row2[col], "Stock");
+    assert.equal(row2[editedCol], "Removable");
+
+    // Reimportar o exportado não muda nada (as edições ficam).
+    const same = (await upload(res2buffer(rows), "same.xlsx")).data;
+    assert.equal(same.summary.updated, 0);
+    assert.deepEqual(same.storageCleared.items, []);
+    await seller.del(`/api/v1/seller/lot-imports/${same.importId}`);
+
+    // A planilha muda o Storage de L-3: a edição de L-3 sai (e a prévia avisa); a de L-2 fica.
+    rows.find((r) => r[0] === "L-3")[col] = "Erect";
+    const changed = (await upload(res2buffer(rows), "changed.xlsx")).data;
+    assert.deepEqual(changed.storageCleared.items, [{ lotNumber: "L-3", storage: "Removable", sheetStorage: "Erect" }]);
+    assert.equal((await commit(changed)).status, 200);
+    const [after2, after3] = await Promise.all(["L-2", "L-3"].map(byNumber));
+    assert.equal(after2.storage, "Removable");
+    assert.ok(after2.storageEditedAt);
+    assert.equal(after3.storage, "Erect");
+    assert.equal(after3.storageEditedAt, null);
+
+    function res2buffer(aoa) {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Matriz de lotes");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    }
   });
 
 });

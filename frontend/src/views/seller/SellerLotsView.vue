@@ -4,11 +4,13 @@
     v-model:page="page"
     v-model:page-size="pageSize"
     v-model:sort="sort"
+    v-model:selected="selected"
     :items="items"
     :total="total"
     :loading="loading"
     show-packages
     show-storage
+    selectable
     @open="open"
     @refresh="load"
   >
@@ -19,22 +21,36 @@
         <button class="btn btn-accent btn-sm" @click="importing = true"><i class="bi bi-upload"></i> {{ t('lots.importLots') }}</button>
       </div>
     </template>
+    <!-- Ação em massa sobre os lotes marcados (podem ser de outras páginas). -->
+    <template #toolbar>
+      <div v-if="selected.length" class="d-flex flex-wrap align-items-center gap-2 small">
+        <span class="fw-semibold">{{ t('lots.selectedCount', { n: selected.length }, selected.length) }}</span>
+        <button type="button" class="btn btn-accent btn-sm" @click="editingStorage = true"><i class="bi bi-pencil"></i> {{ t('lots.storageBulkTitle') }}</button>
+        <button type="button" class="btn btn-link btn-sm" @click="selected = []">{{ t('lots.clearSelection') }}</button>
+      </div>
+      <button v-if="allOnPage && selected.length < total" type="button" class="btn btn-link btn-sm" :disabled="selectingAll" @click="selectAllFiltered">
+        {{ t('lots.selectFiltered', { n: total }) }}
+      </button>
+    </template>
   </LotsTable>
 
   <LotImportModal v-model:show="importing" @imported="afterImport" />
+  <StorageEditModal v-model:show="editingStorage" :lot-ids="selected" :suggestions="storageSuggestions" @saved="storageSaved" />
 </template>
 
 <script setup>
-import { reactive, ref, watch, onMounted } from 'vue'
+import { computed, reactive, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../composables/useFormat.js'
 import { lotFiltersFromQuery, lotFiltersToQuery } from '../../composables/lotFilters.js'
 import { PAGE_SIZES } from '../../utils/pagination.js'
+import { notify } from '../../composables/useDialog.js'
 import { api } from '../../services/api.js'
 import LotFilters from '../../components/seller/LotFilters.vue'
 import LotsTable from '../../components/seller/LotsTable.vue'
 import LotImportModal from '../../components/seller/LotImportModal.vue'
+import StorageEditModal from '../../components/seller/StorageEditModal.vue'
 
 // Lotes da planilha (decisão de 2026-11-19). Filtros, ordenação, página e tamanho da página na URL, para voltar à
 // lista como estava.
@@ -54,6 +70,12 @@ const total = ref(0)
 const loading = ref(true)
 const error = ref('')
 const importing = ref(false)
+// Seleção para a ação em massa (Storage, 2026-11-30). Mudar filtro limpa a seleção.
+const selected = ref([])
+const selectingAll = ref(false)
+const editingStorage = ref(false)
+const storageSuggestions = computed(() => (facets.value?.storage || []).map((o) => o.value).filter(Boolean))
+const allOnPage = computed(() => items.value.length > 0 && items.value.every((l) => selected.value.includes(l.id)))
 let seq = 0
 let timer = null
 
@@ -98,6 +120,24 @@ async function afterImport() {
   await Promise.all([load(), loadFacets()])
 }
 
+// Todos os lotes do filtro, não só os da página.
+async function selectAllFiltered() {
+  selectingAll.value = true
+  try {
+    selected.value = await api.lotIds(lotFiltersToQuery(filters))
+  } catch (err) {
+    error.value = f.errorMessage(err)
+  } finally {
+    selectingAll.value = false
+  }
+}
+
+async function storageSaved({ updated }) {
+  notify(t('lots.storageBulkDone', { n: updated }, updated))
+  selected.value = []
+  await Promise.all([load(), loadFacets()])
+}
+
 // Filtro ou ordenação novos: volta à página 1 (a troca de página já recarrega).
 function reloadFromStart() {
   if (page.value !== 1) {
@@ -109,6 +149,7 @@ function reloadFromStart() {
 }
 
 watch(filters, () => {
+  selected.value = []
   clearTimeout(timer)
   timer = setTimeout(reloadFromStart, filters.q ? 300 : 0)
 })

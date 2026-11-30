@@ -4,6 +4,7 @@ const { Op } = require("sequelize");
 const { sequelize, Lot, Package, PackageLot, LotSale, Attachment, User } = require("../models");
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { planManualStatus } = require("../domain/lot-status");
+const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
 const { LOCK_KEY } = require("./lot-import.service");
 const { optionalString, uuid, isUuid, pagination } = require("../shared/validate");
 const { LOT_STATUSES } = require("../domain/constants");
@@ -112,7 +113,12 @@ async function facets() {
 }
 
 async function get(id) {
-  const lot = await Lot.findByPk(uuid(id, "id"), { include: [{ model: User, as: "manualStatusUser", attributes: ["name"] }] });
+  const lot = await Lot.findByPk(uuid(id, "id"), {
+    include: [
+      { model: User, as: "manualStatusUser", attributes: ["name"] },
+      { model: User, as: "storageEditedUser", attributes: ["name"] }
+    ]
+  });
   if (!lot) throw new NotFoundError("Lot not found.");
   const packages = await Package.findAll({
     include: [{ model: PackageLot, as: "packageLots", where: { lotId: lot.id }, attributes: [] }],
@@ -122,20 +128,56 @@ async function get(id) {
   const soldBy = new Set(sales.map((s) => s.packageId));
   const attachments = await Attachment.findAll({ where: { lotId: lot.id }, order: [["sortOrder", "ASC"], ["createdAt", "ASC"]] });
   return {
-    ...lotDto(lot, { seller: true, extra: { manualStatusByName: lot.manualStatusUser?.name ?? null } }),
+    ...lotDto(lot, { seller: true, extra: { manualStatusByName: lot.manualStatusUser?.name ?? null, storageEditedByName: lot.storageEditedUser?.name ?? null } }),
     packages: packages.map((p) => packageDto(p, { soldThisLot: soldBy.has(p.id) })),
     attachments: attachments.map((a) => attachmentDto(a, { full: true }))
   };
 }
 
-// O vendedor só altera a descrição do lote (o resto vem da planilha).
+// "Editar lote": o vendedor altera a descrição e o armazenamento (2026-11-30); o resto vem da planilha. O
+// armazenamento segue a regra da edição (setStorage); os dois são validados antes de gravar qualquer um.
 async function update(id, body, userId) {
   const lot = await Lot.findByPk(uuid(id, "id"));
   if (!lot) throw new NotFoundError("Lot not found.");
-  if (body.description !== undefined) {
-    await lot.update({ description: optionalString(body.description, "description", { max: 20000 }), updatedBy: userId });
+  const description = body.description === undefined ? undefined : optionalString(body.description, "description", { max: 20000 });
+  if (body.storage !== undefined && planStorageEdit(lot, body.storage).error) {
+    throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
   }
+  if (description !== undefined) await lot.update({ description, updatedBy: userId });
+  if (body.storage !== undefined) await setStorage({ lotIds: [lot.id], storage: body.storage }, userId);
   return get(lot.id);
+}
+
+// Armazenamento de um ou vários lotes (2026-11-30): { lotIds, storage } (vazio = sem valor). A edição vale até a
+// planilha trazer outro valor para o lote; editar para o valor da planilha volta a seguir a planilha
+// (domain/lot-warehousing.js). Usa a trava da importação, como o ajuste da situação. Devolve quantos lotes mudaram.
+async function setStorage(body, userId) {
+  const value = body?.lotIds;
+  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one lot.", { field: "lotIds", code: "required" });
+  if (value.length > 5000) throw new ValidationError("Too many lots.", { field: "lotIds", code: "too_long" });
+  const ids = [...new Set(value.map((v) => uuid(v, "lotIds")))];
+  if (body.storage !== null && body.storage !== undefined && typeof body.storage !== "string") {
+    throw new ValidationError("Invalid storage.", { field: "storage", code: "invalid" });
+  }
+  return sequelize.transaction(async (transaction) => {
+    await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
+    const lots = await Lot.findAll({ where: { id: ids }, attributes: ["id", "storage", "sheetStorage", "storageEditedAt"], transaction, lock: transaction.LOCK.UPDATE });
+    if (lots.length !== ids.length) throw new ValidationError("Lot not found.", { field: "lotIds", code: "invalid" });
+    const now = new Date();
+    let updated = 0;
+    for (const lot of lots) {
+      const plan = planStorageEdit(lot, body.storage);
+      if (plan.error) throw new ValidationError("Storage is too long.", { field: "storage", code: plan.error, max: STORAGE_MAX });
+      const wasEdited = Boolean(lot.storageEditedAt);
+      if (plan.storage === (lot.storage ?? null) && plan.edited === wasEdited) continue;
+      await lot.update(
+        { storage: plan.storage, storageEditedBy: plan.edited ? userId : null, storageEditedAt: plan.edited ? now : null, updatedBy: userId },
+        { transaction }
+      );
+      updated += 1;
+    }
+    return { updated };
+  });
 }
 
 // Ajuste manual da situação (2026-11-24). body = { status: "available" | "sold" | "unavailable" | null, note }.
@@ -198,4 +240,4 @@ async function exportWorkbook(lang) {
   return { buffer: buildLotWorkbook(rows, { lang: language }), fileName: lotExportFileName(new Date(), language) };
 }
 
-module.exports = { list, listIds, facets, get, update, setStatus, lotOrder, exportWorkbook };
+module.exports = { list, listIds, facets, get, update, setStatus, setStorage, lotOrder, exportWorkbook };

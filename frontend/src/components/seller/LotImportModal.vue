@@ -66,6 +66,15 @@
             </li>
           </ul>
         </details>
+        <details v-if="report.storageCleared?.total" class="mb-2" open>
+          <summary class="small fw-medium">{{ t('lotImport.storageCleared') }} ({{ report.storageCleared.total }})</summary>
+          <p class="small text-secondary mb-1">{{ t('lotImport.storageClearedHint') }}</p>
+          <ul class="small mb-0">
+            <li v-for="s in report.storageCleared.items" :key="s.lotNumber">
+              <span class="mr-mono">{{ s.lotNumber }}</span>: {{ s.storage ?? t('lots.emptyValue') }} → {{ s.sheetStorage ?? t('lots.emptyValue') }}
+            </li>
+          </ul>
+        </details>
         <details v-if="report.packages.create.length" class="mb-2">
           <summary class="small fw-medium">{{ t('lotImport.packagesCreated') }} ({{ report.packages.create.length }})</summary>
           <ul class="small mb-0">
@@ -128,6 +137,7 @@ const FIELD_LABELS = {
   commercialFamily: 'lots.family',
   subfamily: 'lots.subfamily',
   storage: 'lots.storage',
+  sheetStorage: 'lots.sheetStorage',
   status: 'lots.status',
   sheetStatus: 'lots.sheetStatus'
 }

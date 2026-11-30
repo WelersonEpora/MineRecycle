@@ -69,8 +69,12 @@ const Lot = sequelize.define(
     linkedSystem: { type: DataTypes.STRING(200) },
     commercialFamily: { type: DataTypes.STRING(200) },
     subfamily: { type: DataTypes.STRING(200) },
-    // Coluna "Storage" da planilha (2026-11-30), opcional; só a equipe vê.
+    // Coluna "Storage" da planilha (2026-11-30), opcional; só a equipe vê. `storage` é o que vale; o vendedor pode
+    // editar, e a edição vale até a planilha mudar o valor daquele lote (domain/lot-warehousing.js).
     storage: { type: DataTypes.STRING(60) },
+    sheetStorage: { type: DataTypes.STRING(60) },
+    storageEditedBy: { type: DataTypes.UUID },
+    storageEditedAt: { type: DataTypes.DATE },
     description: { type: DataTypes.TEXT },
     sheetStatus: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "available" },
     soldBySheet: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
@@ -218,6 +222,7 @@ PackageLot.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 Lot.hasMany(LotSale, { foreignKey: "lotId", as: "sales" });
 Package.hasMany(LotSale, { foreignKey: "packageId", as: "lotSales" });
 Lot.belongsTo(User, { foreignKey: "manualStatusBy", as: "manualStatusUser" });
+Lot.belongsTo(User, { foreignKey: "storageEditedBy", as: "storageEditedUser" });
 LotSale.belongsTo(Lot, { foreignKey: "lotId", as: "lot" });
 LotSale.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 Package.hasMany(Attachment, { foreignKey: "packageId", as: "attachments" });

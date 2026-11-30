@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { parseSheetStatus, lotStatus, reimportStatus } = require("../domain/lot-status");
+const { reimportStorage } = require("../domain/lot-warehousing");
 const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../domain/auto-packages");
 
 // Plano da importação de lotes (decisão de 2026-11-19). Regra pura: recebe as linhas lidas (lot-sheet.js) e o estado
@@ -17,7 +18,8 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 // - Pacotes automáticos: só são criados para valores novos; os que já existem são do vendedor e não mudam
 //   (auto-packages.js, revisto em 2026-11-26).
 // - Colunas opcionais (hoje só "Storage", 2026-11-30): se a planilha não tem a coluna, o campo não é comparado nem
-//   gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote.
+//   gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote. A edição do
+//   vendedor fica enquanto a planilha disser o mesmo daquele lote (reimportStorage em domain/lot-warehousing.js).
 
 const LIMITS = { lotNumber: 40, siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200, storage: 60 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
@@ -25,7 +27,7 @@ const OPTIONAL_FIELDS = ["storage"];
 // Campos comparados para dizer se o lote mudou (mais os opcionais que a planilha trouxer).
 const COMPARED_FIELDS = [...SHEET_FIELDS, "sheetStatus", "status", "manualStatus"];
 // Estado do banco na impressão digital.
-const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS];
+const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage"];
 
 function cleanText(value) {
   return cleanGroupValue(value);
@@ -58,7 +60,8 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   if (sheet.truncated) errors.push({ code: "LOT_SHEET_TOO_MANY_ROWS" });
   if (sheet.headerRow !== null && sheet.rows.length === 0) errors.push({ code: "LOT_SHEET_EMPTY" });
   const optional = OPTIONAL_FIELDS.filter((field) => sheet.columns?.[field] !== undefined);
-  const compared = [...COMPARED_FIELDS, ...optional];
+  const withStorage = optional.includes("storage");
+  const compared = [...COMPARED_FIELDS, ...(withStorage ? ["storage", "sheetStorage"] : [])];
 
   // Linhas lidas, sem repetição de nº do lote (a repetição impede a importação; vale a primeira para a prévia).
   const incoming = new Map();
@@ -83,6 +86,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const statusChanges = [];
   const disagreements = [];
   const manualCleared = [];
+  const storageCleared = [];
   let unchanged = 0;
 
   for (const [lotNumber, sheetData] of incoming) {
@@ -93,6 +97,15 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     if (cleared) {
       Object.assign(data, { manualStatusNote: null, manualStatusBy: null, manualStatusAt: null });
       manualCleared.push({ lotNumber, manualStatus: current.manualStatus, sheetStatus: sheetData.sheetStatus });
+    }
+    if (withStorage) {
+      const s = reimportStorage(current, sheetData.storage);
+      Object.assign(data, { storage: s.storage, sheetStorage: s.sheetStorage });
+      if (s.editCleared) {
+        Object.assign(data, { storageEditedBy: null, storageEditedAt: null });
+        // Só avisa quando o valor muda de fato (a planilha pode ter passado a dizer o mesmo que a edição).
+        if ((current.storage ?? null) !== s.storage) storageCleared.push({ lotNumber, storage: current.storage ?? null, sheetStorage: s.sheetStorage });
+      }
     }
     if (!current) {
       create.push({ lotNumber, row: firstRow.get(lotNumber), data });
@@ -124,7 +137,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const packages = planAutoPackages(resulting, autoPackages);
 
   const byNumber = (a, b) => compareLotNumbers(a.lotNumber, b.lotNumber);
-  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared]) list.sort(byNumber);
+  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared]) list.sort(byNumber);
 
   // Impressão digital: o arquivo e o estado do banco usados no plano. Mudou qualquer um, a prévia está velha.
   const fingerprint = createHash("sha256")
@@ -137,6 +150,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     statusChanges,
     disagreements,
     manualCleared,
+    storageCleared,
     packages,
     summary: {
       rows: sheet.rows.length,

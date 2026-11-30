@@ -19,6 +19,7 @@ const LOTS = [
     commercialFamily: "Pumps",
     subfamily: null,
     storage: "Stock",
+    sheetStorage: "Stock",
     sheetStatus: "available",
     soldBySheet: false,
     status: "sold",
@@ -36,7 +37,10 @@ const LOTS = [
     linkedSystem: null,
     commercialFamily: "Cranes",
     subfamily: "Overhead",
+    // Storage editado pelo vendedor (2026-11-30): a planilha diz Stock, o sistema Erect.
     storage: "Erect",
+    sheetStorage: "Stock",
+    storageEditedAt: new Date("2026-11-30T12:00:00Z"),
     sheetStatus: "sold",
     soldBySheet: true,
     // Vendido pela planilha, mas ajustado à mão para disponível (2026-11-24).
@@ -86,6 +90,7 @@ test("one sheet in the import format, natural lot order, extra columns after", (
     "Storage",
     "Situação no sistema",
     "Ajuste manual",
+    "Storage editado",
     "Pacotes",
     "Descrição do vendedor",
     "Arquivos"
@@ -97,11 +102,14 @@ test("one sheet in the import format, natural lot order, extra columns after", (
   assert.equal(pump[8], "Stock");
   assert.equal(pump[9], "Vendido");
   assert.equal(pump[10], "");
-  assert.equal(pump[11], "#3 Water; #9 Pump set");
-  assert.equal(pump[12], "Checked on site");
+  assert.equal(pump[11], "");
+  assert.equal(pump[12], "#3 Water; #9 Pump set");
+  assert.equal(pump[13], "Checked on site");
   // Ajuste manual: STATUS continua o da planilha; o ajuste aparece só na coluna informativa.
   assert.equal(rows[1][7], "Sold");
-  assert.equal(rows[1][8], "Erect");
+  // Storage editado: a coluna da importação leva o da planilha; a edição vai na coluna informativa.
+  assert.equal(rows[1][8], "Stock");
+  assert.equal(rows[1][11], "Erect");
   assert.equal(rows[1][9], "Disponível");
   assert.equal(rows[1][10], "Disponível");
   assert.equal(rows[2][7], "Collected by court officer");

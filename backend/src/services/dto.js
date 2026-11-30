@@ -38,6 +38,8 @@ function lotDto(l, { seller = false, extra = {} } = {}) {
   if (seller) {
     // Armazenamento (coluna "Storage"): só a equipe (decisão de 2026-11-30).
     out.storage = l.storage ?? null;
+    out.sheetStorage = l.sheetStorage ?? null;
+    out.storageEditedAt = l.storageEditedAt ?? null;
     out.sheetStatus = l.sheetStatus;
     out.soldBySheet = l.soldBySheet;
     out.manualStatus = l.manualStatus ?? null;

@@ -52,9 +52,18 @@
     </section>
     <section class="mr-card p-3 d-flex flex-column-reverse flex-sm-row align-items-sm-start gap-2" style="max-width: 860px">
       <div class="flex-grow-1">
+        <!-- Campos do vendedor (editados em "Editar"). Armazenamento (2026-11-30): o valor que vale; a edição dura até a
+             planilha mudar o valor deste lote. -->
         <dl class="mr-details">
           <dt>{{ t('lots.description') }}</dt>
           <dd style="white-space: pre-line">{{ lot.description || '—' }}</dd>
+          <dt>{{ t('lots.storage') }}</dt>
+          <dd>
+            {{ lot.storage || '—' }}
+            <div v-if="lot.storageEditedAt" class="small text-secondary">
+              {{ storageLine }}. {{ t('lots.storageSheet', { value: lot.sheetStorage || t('lots.emptyValue') }) }}.
+            </div>
+          </dd>
         </dl>
         <h2 class="h6 text-secondary mt-3">{{ t('lots.fromSheet') }}</h2>
         <dl class="mr-details mb-0">
@@ -67,7 +76,7 @@
           <dt>{{ t('lots.site') }}</dt>
           <dd>{{ lot.siteName || '—' }}</dd>
           <dt>{{ t('lots.storage') }}</dt>
-          <dd>{{ lot.storage || '—' }}</dd>
+          <dd>{{ lot.sheetStorage || '—' }}</dd>
           <dt>{{ t('lots.linkedSystem') }}</dt>
           <dd>{{ lot.linkedSystem || '—' }}</dd>
           <dt>{{ t('lots.family') }}</dt>
@@ -114,17 +123,30 @@
       <AttachmentsPanel :owner="{ lotId: lot.id }" @changed="load" />
     </section>
 
-    <!-- Edição da descrição. Persistente: clique fora e Esc não fecham, para não perder o que foi digitado. -->
-    <ModalDialog v-model:show="editing" :title="t('lots.editDescription')" size="lg" persistent scrollable>
+    <!-- "Editar lote": descrição e armazenamento. Persistente: clique fora e Esc não fecham, para não perder o que foi
+         digitado. -->
+    <ModalDialog v-model:show="editing" :title="t('lots.editLot')" size="lg" persistent scrollable>
       <label class="form-label small fw-medium" for="mr-lot-desc">{{ t('lots.description') }}<HelpTip :text="t('lots.descriptionHint')" :label="t('seller.fields.help', { field: t('lots.description') })" /></label>
       <textarea id="mr-lot-desc" v-model="description" rows="8" class="form-control"></textarea>
+      <label class="form-label small fw-medium mt-3" for="mr-lot-storage">{{ t('lots.storage') }}<HelpTip :text="t('lots.storageEditIntro')" :label="t('seller.fields.help', { field: t('lots.storage') })" /></label>
+      <!-- Texto com sugestões dos valores já usados, para não surgirem variações do mesmo valor. -->
+      <input id="mr-lot-storage" v-model="storage" type="text" class="form-control" maxlength="60" list="mr-lot-storage-options" autocomplete="off" style="max-width: 20rem" />
+      <datalist id="mr-lot-storage-options">
+        <option v-for="s in storageSuggestions" :key="s" :value="s"></option>
+      </datalist>
+      <div class="small text-secondary mt-1">
+        {{ t('lots.storageSheet', { value: lot.sheetStorage || t('lots.emptyValue') }) }}
+        <button v-if="(lot.sheetStorage || '') !== storage.trim()" type="button" class="btn btn-link btn-sm p-0 align-baseline ms-1" @click="storage = lot.sheetStorage || ''">
+          {{ t('lots.storageUseSheet') }}
+        </button>
+      </div>
       <div v-if="editError" class="alert alert-danger py-2 small mt-3">{{ editError }}</div>
       <template #footer>
         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="editing = false">{{ t('common.cancel') }}</button>
-        <button class="btn btn-accent btn-sm" :disabled="busy" @click="saveDescription">{{ busy ? t('common.saving') : t('common.save') }}</button>
+        <button class="btn btn-accent btn-sm" :disabled="busy" @click="saveLot">{{ busy ? t('common.saving') : t('common.save') }}</button>
       </template>
     </ModalDialog>
-    <!-- Ajuste manual da situação. Persistente, como a edição da descrição. -->
+    <!-- Ajuste manual da situação. Persistente, como a edição do lote. -->
     <ModalDialog v-model:show="adjusting" :title="t('lots.adjustStatusTitle')" persistent scrollable>
       <p class="small text-secondary">{{ t('lots.adjustStatusIntro') }}</p>
       <div v-if="soldByPackage" class="alert alert-warning py-2 small">{{ t('lots.soldByPackageBlock') }}</div>
@@ -179,6 +201,8 @@ const adjusting = ref(false)
 const statusChoice = ref(null)
 const statusNote = ref('')
 const statusError = ref('')
+const storage = ref('')
+const storageSuggestions = ref([])
 const tab = ref(TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
@@ -195,6 +219,13 @@ const manualLine = computed(() => {
   if (!l?.manualStatus) return ''
   const date = f.dateTime(l.manualStatusAt)
   return l.manualStatusByName ? t('lots.manualBy', { name: l.manualStatusByName, date }) : t('lots.manualByUnknown', { date })
+})
+
+const storageLine = computed(() => {
+  const l = lot.value
+  if (!l?.storageEditedAt) return ''
+  const date = f.dateTime(l.storageEditedAt)
+  return l.storageEditedByName ? t('lots.storageEditedBy', { name: l.storageEditedByName, date }) : t('lots.storageEditedByUnknown', { date })
 })
 
 // null = seguir a planilha (sem ajuste).
@@ -218,17 +249,22 @@ async function load() {
 }
 
 // Cada abertura parte do que está gravado.
-function openEdit() {
+// Sugestões de armazenamento: os valores já usados nos lotes.
+async function openEdit() {
   description.value = lot.value.description || ''
+  storage.value = lot.value.storage || ''
   editError.value = ''
   editing.value = true
+  const facets = await api.lotFacets().catch(() => null)
+  storageSuggestions.value = (facets?.storage || []).map((o) => o.value).filter(Boolean)
 }
 
-async function saveDescription() {
+// Igual ao gravado não muda nada (nem marca o armazenamento como editado).
+async function saveLot() {
   busy.value = true
   editError.value = ''
   try {
-    await api.updateLot(lot.value.id, { description: description.value })
+    await api.updateLot(lot.value.id, { description: description.value, storage: storage.value })
     await load()
     editing.value = false
     notify(t('seller.saved'))
