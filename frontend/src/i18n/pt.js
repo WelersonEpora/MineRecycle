@@ -2,7 +2,8 @@ export default {
   app: {
     name: 'MineRecycle',
     tagline: 'Ativos de mineração à venda',
-    assetSaleOf: 'Venda de ativos da'
+    assetSaleOf: 'Venda de ativos da',
+    hmlBanner: 'HOMOLOGAÇÃO: ambiente de testes. Nada aqui vale para a produção.'
   },
   nav: {
     catalog: 'Catálogo',

@@ -133,6 +133,12 @@ build do frontend.
 
 ## Publicação
 
-Ainda não preparada: é a próxima etapa, e depende de aprovação. Vai seguir o padrão do FinMind (imagens arm64 no
-GHCR, deploy por SSH na `servidor02`, Postgres compartilhado, Nginx Proxy Manager em `minerecycle.afbridge.com.br` (antes `minerecycle.weslab.com.br`),
-porta `127.0.0.1:8085`), começando protegida por senha (`SITE_PASSWORD`).
+Padrão do FinMind: imagens arm64 no GHCR, deploy por SSH na `servidor02`, Postgres compartilhado e Nginx Proxy
+Manager. **A branch decide o destino** (nada é publicado sem a CI verde):
+
+| Branch | Destino | Endereço |
+|---|---|---|
+| `hml` | Homologação (faixa "Homologação", com senha) | https://minerecycle.weslab.com.br |
+| `main` | Produção | https://minerecycle.afbridge.com.br |
+
+Fluxo: ajuste → push na `hml` → teste e aprovação → merge da `hml` na `main` → push. Detalhes no `CLAUDE.md`.

@@ -22,6 +22,7 @@ export const api = {
   buyerPackages: (params) => data(http.get('/access/packages', { params })),
   buyerLogout: () => http.post('/access/logout'),
   contact: () => data(http.get('/contact')),
+  environment: () => data(http.get('/environment')),
   sendInquiry: (number, body) => data(http.post(`/catalog/packages/${number}/inquiries`, body)),
 
   // Vendedor: pedidos de informação

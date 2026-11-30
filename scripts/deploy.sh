@@ -7,7 +7,9 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
 COMPOSE_FILE="docker/compose.prod.yml"
-COMPOSE_PROJECT="minerecycle"
+# Produção: "minerecycle". O HML define COMPOSE_PROJECT=minerecycle-hml no .env dele.
+COMPOSE_PROJECT="$(grep -E '^COMPOSE_PROJECT=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)"
+COMPOSE_PROJECT="${COMPOSE_PROJECT:-minerecycle}"
 
 if docker compose version >/dev/null 2>&1; then
   COMPOSE=(docker compose)
@@ -17,7 +19,7 @@ fi
 DC=("${COMPOSE[@]}" -p "$COMPOSE_PROJECT" --project-directory . -f "$COMPOSE_FILE")
 
 echo "========================================"
-echo " MineRecycle - Deploy"
+echo " MineRecycle - Deploy ($COMPOSE_PROJECT)"
 echo "========================================"
 
 echo "[1/6] Baixando imagens..."

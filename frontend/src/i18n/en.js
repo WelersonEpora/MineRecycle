@@ -2,7 +2,8 @@ export default {
   app: {
     name: 'MineRecycle',
     tagline: 'Mining assets for sale',
-    assetSaleOf: 'Asset sale of'
+    assetSaleOf: 'Asset sale of',
+    hmlBanner: 'STAGING: test environment. Nothing here affects production.'
   },
   nav: {
     catalog: 'Catalog',

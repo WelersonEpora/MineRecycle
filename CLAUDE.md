@@ -82,6 +82,7 @@ sem necessidade concreta.
 | Tipos de anexo (2026-11-24) | Lista **fechada** (`MIME_BY_EXT` em `attachment.service.js`), nunca "qualquer tipo": `.html`, `.svg`, scripts e executáveis rodariam a partir do domínio do site. Depois de uma planilha `.xlsm` recusada, entraram `.xlsm`, `.xlsb`, `.docm`, `.ppt`, `.pptm`, `.ods`, `.odt`, `.odp`, `.rar`, `.7z`, `.msg`, `.eml` e `.heic` (só como documento). Tipo recusado devolve `ATTACHMENT_FILE_TYPE` e a tela lista os aceitos. Tipo novo: só acrescentar à lista. |
 | Responsável por pacote (2026-11-26) | O contato da página do pacote deixa de ser só o da equipe. Cada pacote pode ter um **responsável** (`package.responsible_id`, opcional, sempre um usuário ativo do sistema; o atual continua aceito se ficar inativo). O usuário ganha um **contato público** próprio (`contact_email`, `contact_whatsapp`), separado do e-mail de login, preenchido em Minha conta (ou pelo admin em Usuários). A página mostra o nome e o contato do responsável; sem responsável, com responsável inativo/excluído ou sem contato preenchido, o **contato da equipe** (Configuração), nunca misturando os dois (regra pura em `domain/package-contact.js`). O público não recebe o id do responsável. Pedido do formulário nasce **atribuído** ao responsável ativo, ainda "novo" ("Assumir" aparece para ele enquanto novo). Lista de pacotes do vendedor: coluna e filtro Responsável (Todos, Meus pacotes, Sem responsável, cada usuário; abre em Todos, sem filtro automático) e **seleção em massa** para definir ou remover o responsável (qualquer situação, inclusive vendido; mudar filtro limpa a seleção). Equipe para os campos em `GET /seller/team`. |
 | Cartão do catálogo sem agrupamento (2026-11-30) | O selo do agrupamento (família, sistema vinculado, subfamília) saiu **só do cartão** (`PackageCard`, usado no catálogo e no link do comprador): parecia dizer algo do pacote em si. Continua na página do pacote, nos filtros e na área do vendedor. |
+| Homologação (2026-11-30) | Ambiente de testes no mesmo servidor, para alguém testar antes da produção. **A branch decide o destino:** push na `hml` publica no HML, push na `main` na produção; o caminho é sempre hml → teste → merge na main. Endereço `minerecycle.weslab.com.br` (o usuário aceitou que os links antigos com esse endereço deixem de ir para a produção), com senha do site (`SITE_PASSWORD`, só no `.env` do servidor) e faixa "Homologação" (`APP_ENV=hml`). Banco próprio, sem cópia da produção (pedidos têm dados pessoais): os lotes entram pela tela (Exportar lotes na produção, Importar no HML). Sem backup diário dos arquivos. Antes de cada push, confirmar o destino com o usuário. |
 
 Decisão nova do usuário: registre aqui, com a data.
 
@@ -161,6 +162,13 @@ cd frontend && npm run lint && npm test && npm run build
 - `.github/workflows/ci.yml`: lint, testes unitários, testes de integração (Postgres de serviço) e build do frontend,
   em todo push e PR. Na `main`, roda de dentro do `deploy.yml` (job `ci`, `workflow_call`), e o deploy tem `needs: ci`:
   nada é publicado sem a CI verde (desde 2026-11-25, como no Personal-Assistant).
+- **Dois destinos (desde 2026-11-30):** a `main` publica na produção e a `hml` na homologação (`deploy.yml`: tag
+  `latest` ou `hml`, pasta do app e nome da execução, "Deploy produção" ou "Deploy HML", conforme a branch).
+  - HML em `/opt/apps/minerecycle-hml/app` (clone na branch `hml`), projeto Compose `minerecycle-hml`, database
+    `minerecycle_hml`, volume `minerecycle_hml_file_storage`, porta `127.0.0.1:8086`, NPM
+    `minerecycle.weslab.com.br` → 8086. Tudo isso vem do `.env` dele (`COMPOSE_PROJECT`, `FILE_STORAGE_VOLUME`,
+    `FRONTEND_PORT`, `*_IMAGE_TAG=hml`, `APP_ENV=hml`); sem essas chaves, `deploy.sh` e o compose ficam como na
+    produção.
 - **Publicado em 2026-11-16** em https://minerecycle.weslab.com.br; desde 2026-11-24 o endereço oficial é https://minerecycle.afbridge.com.br. A senha da prévia foi desligada no mesmo dia (`SITE_PASSWORD` vazio no `.env` do servidor): o catálogo é público, e o NPM força HTTPS. Push na `main` publica sozinho (variável `DEPLOY_ENABLED=true`). Como está montado:
   - `deploy.yml` com build arm64 no runner `ubuntu-24.04-arm`, imagens `ghcr.io/<owner>/minerecycle-backend` e
     `minerecycle-frontend`, e SSH na `servidor02` rodando `scripts/deploy.sh` (pull, up, migrate, seed).
@@ -168,7 +176,8 @@ cd frontend && npm run lint && npm test && npm run build
   - Database e usuário criados por `servidor02-infra/postgres/scripts/criar-app.sh minerecycle`, alcançados pela rede
     Docker externa `db`.
   - Volume `minerecycle_file_storage` para os arquivos.
-  - Proxy host no NPM: `minerecycle.afbridge.com.br` (e o antigo `minerecycle.weslab.com.br`) → `127.0.0.1:8085`.
+  - Proxy host no NPM: `minerecycle.afbridge.com.br` → `127.0.0.1:8085` (o antigo `minerecycle.weslab.com.br` é o
+    HML desde 2026-11-30).
   - Uma linha nova no cron do usuário `deploy` para `scripts/backup-files.sh`.
 
 ## Status

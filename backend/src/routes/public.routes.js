@@ -54,6 +54,11 @@ router.get("/catalog/packages/:number/lots/:lotId", async (req, res) => {
   res.json(await packageService.getLotForViewer(req.params.number, req.params.lotId, req.viewer));
 });
 
+// Ambiente (só diz se é homologação, para a faixa da tela).
+router.get("/environment", (_req, res) => {
+  res.json({ environment: env.appEnv });
+});
+
 // ---------- Contato e pedido de informação ----------
 router.get("/contact", async (_req, res) => {
   res.json(await contactService.get());

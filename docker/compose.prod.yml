@@ -30,9 +30,9 @@ services:
       - backend
 
 volumes:
-  # Nome fixo: é o que scripts/backup-files.sh copia.
+  # Produção: minerecycle_file_storage (é o que scripts/backup-files.sh copia). O HML usa outro nome, no .env.
   file_storage:
-    name: minerecycle_file_storage
+    name: ${FILE_STORAGE_VOLUME:-minerecycle_file_storage}
 
 networks:
   db:

@@ -33,5 +33,7 @@ module.exports = {
   // Base dos links enviados ao comprador (ex.: https://minerecycle.weslab.com.br).
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || "http://localhost:8084").replace(/\/+$/, ""),
   uploadMaxBytes: Number(process.env.UPLOAD_MAX_MB || 50) * 1024 * 1024,
-  logPretty: process.env.LOG_PRETTY === "true"
+  logPretty: process.env.LOG_PRETTY === "true",
+  // Ambiente de homologação (APP_ENV=hml): a tela mostra a faixa "Homologação". Vazio = produção ou local.
+  appEnv: process.env.APP_ENV === "hml" ? "hml" : null
 };
