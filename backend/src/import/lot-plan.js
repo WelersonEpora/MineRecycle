@@ -16,23 +16,28 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 //   (reimportStatus em domain/lot-status.js).
 // - Pacotes automáticos: só são criados para valores novos; os que já existem são do vendedor e não mudam
 //   (auto-packages.js, revisto em 2026-11-26).
+// - Colunas opcionais (hoje só "Storage", 2026-11-30): se a planilha não tem a coluna, o campo não é comparado nem
+//   gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote.
 
-const LIMITS = { lotNumber: 40, siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200 };
+const LIMITS = { lotNumber: 40, siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200, storage: 60 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
-// Campos comparados para dizer se o lote mudou.
+const OPTIONAL_FIELDS = ["storage"];
+// Campos comparados para dizer se o lote mudou (mais os opcionais que a planilha trouxer).
 const COMPARED_FIELDS = [...SHEET_FIELDS, "sheetStatus", "status", "manualStatus"];
+// Estado do banco na impressão digital.
+const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS];
 
 function cleanText(value) {
   return cleanGroupValue(value);
 }
 
-// Uma linha da planilha -> { lotNumber, data, errors }.
-function readRow({ rowNumber, values }) {
+// Uma linha da planilha -> { lotNumber, data, errors }. `optional`: campos opcionais cuja coluna está na planilha.
+function readRow({ rowNumber, values }, optional) {
   const errors = [];
   const data = {};
   const lotNumber = cleanText(values.lotNumber);
   if (!lotNumber) errors.push({ code: "LOT_NUMBER_EMPTY", row: rowNumber, field: "lotNumber" });
-  for (const field of SHEET_FIELDS) data[field] = cleanText(values[field]);
+  for (const field of [...SHEET_FIELDS, ...optional]) data[field] = cleanText(values[field]);
   if (!data.title) errors.push({ code: "LOT_TITLE_EMPTY", row: rowNumber, field: "title" });
   for (const [field, max] of Object.entries(LIMITS)) {
     const value = field === "lotNumber" ? lotNumber : data[field];
@@ -52,12 +57,14 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   else if (sheet.missing.length) errors.push({ code: "LOT_SHEET_MISSING_COLUMNS", fields: sheet.missing });
   if (sheet.truncated) errors.push({ code: "LOT_SHEET_TOO_MANY_ROWS" });
   if (sheet.headerRow !== null && sheet.rows.length === 0) errors.push({ code: "LOT_SHEET_EMPTY" });
+  const optional = OPTIONAL_FIELDS.filter((field) => sheet.columns?.[field] !== undefined);
+  const compared = [...COMPARED_FIELDS, ...optional];
 
   // Linhas lidas, sem repetição de nº do lote (a repetição impede a importação; vale a primeira para a prévia).
   const incoming = new Map();
   const firstRow = new Map();
   for (const row of sheet.rows) {
-    const read = readRow(row);
+    const read = readRow(row, optional);
     errors.push(...read.errors);
     if (!read.lotNumber) continue;
     if (incoming.has(read.lotNumber)) {
@@ -93,7 +100,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
       continue;
     }
     const changes = {};
-    for (const field of COMPARED_FIELDS) {
+    for (const field of compared) {
       if ((current[field] ?? null) !== (data[field] ?? null)) changes[field] = { from: current[field] ?? null, to: data[field] ?? null };
     }
     if (changes.status) statusChanges.push({ lotNumber, from: changes.status.from, to: changes.status.to });
@@ -146,7 +153,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
 
 function stateOf(lot) {
   const out = { id: lot.id, lotNumber: lot.lotNumber, soldBySheet: Boolean(lot.soldBySheet), withdrawn: Boolean(lot.withdrawnAt), saleCount: lot.saleCount ?? 0 };
-  for (const field of COMPARED_FIELDS) out[field] = lot[field] ?? null;
+  for (const field of STATE_FIELDS) out[field] = lot[field] ?? null;
   return out;
 }
 

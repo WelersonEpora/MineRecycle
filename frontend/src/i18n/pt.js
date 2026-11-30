@@ -248,6 +248,7 @@ export default {
     family: 'Família comercial',
     subfamily: 'Subfamília',
     site: 'Site',
+    storage: 'Armazenamento',
     status: 'Situação',
     sheetStatus: 'Situação na planilha',
     packages: 'Pacotes',
@@ -859,7 +860,7 @@ export default {
       intro: 'Use a planilha de inventário do cliente (.xlsx, .xlsm ou .xls). O sistema abre a aba "Matriz de lotes"; se ela não existir, a primeira aba, e você pode escolher outra na prévia.',
       items: {
         a: 'O cabeçalho pode estar em qualquer uma das 30 primeiras linhas e as colunas podem estar em qualquer ordem: o sistema acha cada coluna pelo nome.',
-        b: 'As 8 colunas da tabela abaixo são obrigatórias. Coluna faltando impede a importação, para não apagar um campo em todos os lotes.',
+        b: 'As colunas da tabela abaixo são obrigatórias, menos Storage. Coluna obrigatória faltando impede a importação, para não apagar um campo em todos os lotes.',
         c: 'Todas as outras colunas são ignoradas, inclusive as de preço e valor.'
       }
     },
@@ -886,7 +887,8 @@ export default {
         linkedSystem: 'Cada valor vira um pacote automático.',
         commercialFamily: 'Cada valor vira um pacote automático.',
         subfamily: 'Cada valor vira um pacote automático.',
-        status: 'Vazio ou "Available": disponível. "Sold": vendido. "Collected by court officer": fora da venda. Outro valor impede a importação.'
+        status: 'Vazio ou "Available": disponível. "Sold": vendido. "Collected by court officer": fora da venda. Outro valor impede a importação.',
+        storage: 'Opcional (por exemplo Stock, Erect, Removable), mostrado como está na planilha e só para a equipe, nunca para o comprador. Sem a coluna, a importação mantém o que está gravado; com ela, célula vazia limpa o valor daquele lote.'
       },
       discarded: 'Os nomes das colunas são comparados sem acento, maiúsculas ou pontuação, e alguns sinônimos em inglês e português também são aceitos.'
     },

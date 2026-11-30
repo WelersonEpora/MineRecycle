@@ -64,6 +64,27 @@ test("re-import updates sheet fields, keeps the seller description and counts un
   assert.equal(p.lots.unchanged, 1);
 });
 
+test("optional Storage column: compared and written when present, untouched when absent", () => {
+  const withColumn = { columns: { storage: 22 } };
+  const lots = [existing("1", { storage: "Stock" }), existing("2", { storage: "Erect" }), existing("3", { storage: null })];
+  const p = plan([row("1", { storage: "Stock" }), row("2", { storage: null }), row("3", { storage: "Removable" }), row("4", { storage: "Stock" })], lots, [], withColumn);
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.lots.update.map((u) => [u.lotNumber, u.changes]), [
+    ["2", { storage: { from: "Erect", to: null } }],
+    ["3", { storage: { from: null, to: "Removable" } }]
+  ]);
+  assert.equal(p.lots.create[0].data.storage, "Stock");
+
+  // Sem a coluna: nada muda e o campo nem entra no que é gravado.
+  const q = plan([row("1"), row("2"), row("4")], lots.slice(0, 2));
+  assert.equal(q.lots.update.length, 0);
+  assert.equal(q.lots.unchanged, 2);
+  assert.equal("storage" in q.lots.create[0].data, false);
+
+  const long = plan([row("1", { storage: "x".repeat(61) })], [], [], withColumn);
+  assert.deepEqual(long.errors, [{ code: "LOT_VALUE_TOO_LONG", row: long.errors[0].row, field: "storage", max: 60 }]);
+});
+
 test("lots missing from the sheet are withdrawn, and come back when they reappear", () => {
   const gone = plan([row("1")], [existing("1"), existing("2")]);
   assert.deepEqual(gone.lots.withdraw, [{ id: "id-2", lotNumber: "2" }]);

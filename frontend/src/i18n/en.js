@@ -248,6 +248,7 @@ export default {
     family: 'Commercial family',
     subfamily: 'Subfamily',
     site: 'Site',
+    storage: 'Storage',
     status: 'Status',
     sheetStatus: 'Status in the spreadsheet',
     packages: 'Packages',
@@ -859,7 +860,7 @@ export default {
       intro: 'Use the client inventory workbook (.xlsx, .xlsm or .xls). The system opens the "Matriz de lotes" sheet; if there is none, the first sheet, and you can pick another in the preview.',
       items: {
         a: 'The header can be on any of the first 30 rows and the columns in any order: the system finds each column by its name.',
-        b: 'The 8 columns in the table below are required. A missing column blocks the import, so a field is never wiped from every lot.',
+        b: 'The columns in the table below are required, except Storage. A missing required column blocks the import, so a field is never wiped from every lot.',
         c: 'All other columns are ignored, including price and value.'
       }
     },
@@ -886,7 +887,8 @@ export default {
         linkedSystem: 'Each value becomes an automatic package.',
         commercialFamily: 'Each value becomes an automatic package.',
         subfamily: 'Each value becomes an automatic package.',
-        status: 'Empty or "Available": available. "Sold": sold. "Collected by court officer": off sale. Any other value blocks the import.'
+        status: 'Empty or "Available": available. "Sold": sold. "Collected by court officer": off sale. Any other value blocks the import.',
+        storage: 'Optional (for example Stock, Erect, Removable), shown as in the spreadsheet and only to the team, never to buyers. Without this column, the import keeps what is saved; with it, an empty cell clears the value of that lot.'
       },
       discarded: 'Column names are compared ignoring accents, case and punctuation, and a few English and Portuguese synonyms are accepted too.'
     },

@@ -8,11 +8,12 @@
     :total="total"
     :loading="loading"
     show-packages
+    show-storage
     @open="open"
     @refresh="load"
   >
     <template #filters>
-      <LotFilters id="lots" v-model="filters" :facets="facets" with-withdrawn />
+      <LotFilters id="lots" v-model="filters" :facets="facets" with-withdrawn with-storage />
       <div class="d-flex gap-2 ms-auto">
         <a class="btn btn-outline-secondary btn-sm" :href="api.lotExportUrl(locale)" :title="t('lots.exportHint')"><i class="bi bi-download"></i> {{ t('lots.exportLots') }}</a>
         <button class="btn btn-accent btn-sm" @click="importing = true"><i class="bi bi-upload"></i> {{ t('lots.importLots') }}</button>

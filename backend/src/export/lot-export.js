@@ -5,7 +5,7 @@ const { compareLotNumbers } = require("../domain/auto-packages");
 
 // Exportação dos lotes para planilha (decisão de 2026-11-19). Regra pura: recebe os lotes e devolve o .xlsx.
 //
-// Uma aba só, "Matriz de lotes", no formato da importação: as 8 colunas que o importador lê, com os nomes da planilha
+// Uma aba só, "Matriz de lotes", no formato da importação: as colunas que o importador lê (8 obrigatórias e Storage), com os nomes da planilha
 // do cliente, e depois colunas só informativas (o importador ignora o que não reconhece). Por isso o arquivo pode ser
 // editado e importado de volta. Cuidados para a volta não estragar dados:
 // - STATUS sai como a planilha disse (sheet_status), nunca a situação no sistema: um lote vendido por um pacote sairia
@@ -25,7 +25,9 @@ const IMPORT_COLUMNS = [
   { header: "Equipamento ou sistema vinculado", value: (l) => l.linkedSystem },
   { header: "Família comercial", value: (l) => l.commercialFamily },
   { header: "Subfamília", value: (l) => l.subfamily },
-  { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[l.sheetStatus] ?? "" }
+  { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[l.sheetStatus] ?? "" },
+  // Coluna opcional da importação (2026-11-30). Sai sempre, para a volta manter o valor (vazio limpa).
+  { header: "Storage", value: (l) => l.storage }
 ];
 
 // Texto que a importação reconhece (domain/lot-status.js). Disponível sai vazio, como na planilha do cliente.
@@ -51,8 +53,8 @@ const LABELS = {
   }
 };
 
-// lots = [{ lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, status,
-//           manualStatus, description, packages: [{ number, name }], attachmentCount }]
+// lots = [{ lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, storage,
+//           status, manualStatus, description, packages: [{ number, name }], attachmentCount }]
 function buildLotWorkbook(lots, { lang = "en" } = {}) {
   const t = LABELS[lang] || LABELS.en;
   const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.packages, t.sellerDescription, t.files];
@@ -71,7 +73,7 @@ function buildLotWorkbook(lots, { lang = "en" } = {}) {
     const cell = sheet[XLSX.utils.encode_cell({ r, c: 0 })];
     if (cell) cell.t = "s";
   }
-  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 16, 16, 40, 40, 8].map((wch) => ({ wch }));
+  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 40, 40, 8].map((wch) => ({ wch }));
   sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, SHEET_NAME);

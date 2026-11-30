@@ -66,6 +66,8 @@
           <dd>{{ lot.masterSupplier || '—' }}</dd>
           <dt>{{ t('lots.site') }}</dt>
           <dd>{{ lot.siteName || '—' }}</dd>
+          <dt>{{ t('lots.storage') }}</dt>
+          <dd>{{ lot.storage || '—' }}</dd>
           <dt>{{ t('lots.linkedSystem') }}</dt>
           <dd>{{ lot.linkedSystem || '—' }}</dd>
           <dt>{{ t('lots.family') }}</dt>

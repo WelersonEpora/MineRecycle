@@ -239,7 +239,7 @@ test("access links and attachment visibility", { skip }, async (t) => {
   });
 
   await t.test("lot attachments follow the lot into every package, with the best access among them", async () => {
-    const [lot] = await h.createLots([{ lotNumber: "L-SHARED" }]);
+    const [lot] = await h.createLots([{ lotNumber: "L-SHARED", storage: "Erect" }]);
     const [hidden] = await h.createLots([{ lotNumber: "L-HIDDEN" }]);
     const upLot = async (lotId, fields, file) =>
       (await seller.post(`/api/v1/seller/lots/${lotId}/attachments`, { form: h.fileForm(fields, [file]) })).data[0];
@@ -261,6 +261,13 @@ test("access links and attachment visibility", { skip }, async (t) => {
     const row = (await anon.get("/api/v1/catalog/packages/20/lots")).data.items[0];
     assert.equal(row.attachmentCount, 1);
     assert.ok(row.coverUrl);
+    // Armazenamento (2026-11-30): só a equipe vê, nem como critério de ordenação.
+    assert.equal("storage" in row, false);
+    assert.equal("storage" in page.lot, false);
+    const sorted = (await anon.get("/api/v1/catalog/packages/20/lots?sort=storage")).data;
+    assert.equal(sorted.items.length, 1);
+    const sellerRow = (await seller.get(`/api/v1/seller/packages/${shown.id}/lots?sort=storage`)).data.items[0];
+    assert.equal(sellerRow.storage, "Erect");
     // O mesmo lote não abre pelo pacote em rascunho.
     assert.equal((await anon.get(`/api/v1/catalog/packages/21/lots/${lot.id}`)).status, 404);
 
@@ -274,6 +281,7 @@ test("access links and attachment visibility", { skip }, async (t) => {
     await b3.post("/api/v1/access/redeem", { json: { token: link.url.split("#")[1] } });
     const buyerPage = (await b3.get(`/api/v1/catalog/packages/20/lots/${lot.id}`)).data;
     assert.equal(buyerPage.attachments.length, 2);
+    assert.equal("storage" in buyerPage.lot, false);
     assert.equal((await b3.get(`/api/v1/files/${lotSheet.id}/original`)).status, 200);
     assert.equal((await b3.get(`/api/v1/files/${hiddenPhoto.id}/thumb`)).status, 404);
     const logs = (await seller.get(`/api/v1/seller/access-links/${link.id}/logs`)).data;

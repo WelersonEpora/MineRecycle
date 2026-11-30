@@ -18,6 +18,7 @@ const LOTS = [
     linkedSystem: "Water",
     commercialFamily: "Pumps",
     subfamily: null,
+    storage: "Stock",
     sheetStatus: "available",
     soldBySheet: false,
     status: "sold",
@@ -35,6 +36,7 @@ const LOTS = [
     linkedSystem: null,
     commercialFamily: "Cranes",
     subfamily: "Overhead",
+    storage: "Erect",
     sheetStatus: "sold",
     soldBySheet: true,
     // Vendido pela planilha, mas ajustado à mão para disponível (2026-11-24).
@@ -81,6 +83,7 @@ test("one sheet in the import format, natural lot order, extra columns after", (
     "Família comercial",
     "Subfamília",
     "STATUS",
+    "Storage",
     "Situação no sistema",
     "Ajuste manual",
     "Pacotes",
@@ -91,15 +94,18 @@ test("one sheet in the import format, natural lot order, extra columns after", (
   const pump = rows[3];
   // Vendido por pacote: STATUS fica como a planilha disse; a situação do sistema vai na coluna extra.
   assert.equal(pump[7], "");
-  assert.equal(pump[8], "Vendido");
-  assert.equal(pump[9], "");
-  assert.equal(pump[10], "#3 Water; #9 Pump set");
-  assert.equal(pump[11], "Checked on site");
+  assert.equal(pump[8], "Stock");
+  assert.equal(pump[9], "Vendido");
+  assert.equal(pump[10], "");
+  assert.equal(pump[11], "#3 Water; #9 Pump set");
+  assert.equal(pump[12], "Checked on site");
   // Ajuste manual: STATUS continua o da planilha; o ajuste aparece só na coluna informativa.
   assert.equal(rows[1][7], "Sold");
-  assert.equal(rows[1][8], "Disponível");
+  assert.equal(rows[1][8], "Erect");
   assert.equal(rows[1][9], "Disponível");
+  assert.equal(rows[1][10], "Disponível");
   assert.equal(rows[2][7], "Collected by court officer");
+  assert.equal(rows[2][8], "");
   assert.ok(!rows[0].some((h) => /price|preço|valor|value/i.test(h)));
 });
 
@@ -107,6 +113,8 @@ test("importing the export back changes nothing", () => {
   const workbook = readWorkbook(buildLotWorkbook(LOTS, { lang: "en" }));
   const sheet = readLotSheet(workbook, defaultLotSheet(workbook.SheetNames));
   assert.deepEqual(sheet.missing, []);
+  // A coluna opcional Storage volta junto (e é comparada: o valor gravado bate com o do arquivo).
+  assert.notEqual(sheet.columns.storage, undefined);
   const autoPackages = [
     { id: "p1", source: "linked_system", sourceValue: "Water" },
     { id: "p2", source: "linked_system", sourceValue: "Fleet" },

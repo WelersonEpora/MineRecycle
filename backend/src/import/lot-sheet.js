@@ -10,8 +10,9 @@ const XLSX = require("xlsx");
 const MAX_ROWS = 20000;
 const HEADER_SCAN_ROWS = 30;
 
-// Sinônimos comparados com o cabeçalho normalizado (sem acento, caixa, espaço ou pontuação). Todas obrigatórias: coluna
+// Sinônimos comparados com o cabeçalho normalizado (sem acento, caixa, espaço ou pontuação). Obrigatórias: coluna
 // ausente impede a importação (senão o campo seria apagado em todos os lotes e os pacotes automáticos esvaziados).
+// Opcionais (`optional`): coluna ausente não impede nada e o valor gravado nos lotes fica como está (lot-plan.js).
 const LOT_COLUMNS = [
   { key: "lotNumber", exact: ["lotnumber", "lotno", "lot", "lote", "numerodolote"] },
   { key: "siteName", exact: ["sitename", "site"] },
@@ -20,9 +21,12 @@ const LOT_COLUMNS = [
   { key: "linkedSystem", exact: ["equipamentoousistemavinculado", "linkedequipmentorsystem", "linkedsystem"] },
   { key: "commercialFamily", exact: ["familiacomercial", "commercialfamily"] },
   { key: "subfamily", exact: ["subfamilia", "subfamily"] },
-  { key: "status", exact: ["status", "situacao"] }
+  { key: "status", exact: ["status", "situacao"] },
+  // Coluna W da planilha (2026-11-30): Stock, Erect, Removable.
+  { key: "storage", exact: ["storage", "armazenamento"], optional: true }
 ];
 const LOT_FIELDS = LOT_COLUMNS.map((c) => c.key);
+const REQUIRED_FIELDS = LOT_COLUMNS.filter((c) => !c.optional).map((c) => c.key);
 
 // Aba aberta por padrão.
 const SHEET_NAMES = ["matrizdelotes", "lotmatrix", "lots"];
@@ -71,7 +75,7 @@ function matchColumns(headerRow) {
 // Linhas totalmente vazias (nas colunas lidas) são puladas; o rowNumber bate com o Excel.
 function readLotSheet(workbook, sheetName) {
   const sheet = workbook?.Sheets?.[sheetName];
-  if (!sheet || !sheet["!ref"]) return { headerRow: null, columns: {}, missing: [...LOT_FIELDS], rows: [], truncated: false };
+  if (!sheet || !sheet["!ref"]) return { headerRow: null, columns: {}, missing: [...REQUIRED_FIELDS], rows: [], truncated: false };
   const firstRowNumber = XLSX.utils.decode_range(sheet["!ref"]).s.r + 1;
   const all = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null, blankrows: true });
 
@@ -82,9 +86,9 @@ function readLotSheet(workbook, sheetName) {
     const count = Object.keys(columns).length;
     if (columns.lotNumber !== undefined && count > best.count) best = { index: i, columns, count };
   }
-  if (best.index < 0) return { headerRow: null, columns: {}, missing: [...LOT_FIELDS], rows: [], truncated: false };
+  if (best.index < 0) return { headerRow: null, columns: {}, missing: [...REQUIRED_FIELDS], rows: [], truncated: false };
 
-  const missing = LOT_FIELDS.filter((k) => best.columns[k] === undefined);
+  const missing = REQUIRED_FIELDS.filter((k) => best.columns[k] === undefined);
   const body = all.slice(best.index + 1);
   const rows = [];
   body.slice(0, MAX_ROWS).forEach((row, i) => {
@@ -95,4 +99,4 @@ function readLotSheet(workbook, sheetName) {
   return { headerRow: firstRowNumber + best.index, columns: best.columns, missing, rows, truncated: body.length > MAX_ROWS };
 }
 
-module.exports = { LOT_COLUMNS, LOT_FIELDS, MAX_ROWS, readWorkbook, defaultLotSheet, readLotSheet, normalizeHeader, cellText };
+module.exports = { LOT_COLUMNS, LOT_FIELDS, REQUIRED_FIELDS, MAX_ROWS, readWorkbook, defaultLotSheet, readLotSheet, normalizeHeader, cellText };

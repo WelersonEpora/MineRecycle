@@ -158,7 +158,7 @@ async function lotsPage(pkg, access, query = {}) {
     order: lotOrder(query, [
       [sequelize.literal(`"position"`), "ASC"],
       ["lotNumber", "ASC"]
-    ]),
+    ], { seller: access === "seller" }),
     limit: pageSize,
     offset,
     subQuery: false

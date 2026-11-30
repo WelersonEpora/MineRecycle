@@ -69,6 +69,8 @@ const Lot = sequelize.define(
     linkedSystem: { type: DataTypes.STRING(200) },
     commercialFamily: { type: DataTypes.STRING(200) },
     subfamily: { type: DataTypes.STRING(200) },
+    // Coluna "Storage" da planilha (2026-11-30), opcional; só a equipe vê.
+    storage: { type: DataTypes.STRING(60) },
     description: { type: DataTypes.TEXT },
     sheetStatus: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "available" },
     soldBySheet: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },

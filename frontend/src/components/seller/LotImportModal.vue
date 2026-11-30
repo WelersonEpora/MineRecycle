@@ -127,6 +127,7 @@ const FIELD_LABELS = {
   linkedSystem: 'lots.linkedSystem',
   commercialFamily: 'lots.family',
   subfamily: 'lots.subfamily',
+  storage: 'lots.storage',
   status: 'lots.status',
   sheetStatus: 'lots.sheetStatus'
 }

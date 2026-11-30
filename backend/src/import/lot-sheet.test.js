@@ -57,7 +57,19 @@ test("finds the header below title rows and reads only the known columns", () =>
   // Nenhum valor de preço é lido.
   const read = JSON.stringify(sheet.rows);
   assert.ok(!read.includes("1000") && !read.includes("1100"));
-  assert.deepEqual(Object.keys(sheet.rows[0].values).sort(), ["commercialFamily", "linkedSystem", "lotNumber", "masterSupplier", "siteName", "status", "subfamily", "title"]);
+  assert.deepEqual(Object.keys(sheet.rows[0].values).sort(), ["commercialFamily", "linkedSystem", "lotNumber", "masterSupplier", "siteName", "status", "storage", "subfamily", "title"]);
+  // Storage é opcional: sem a coluna, não falta nada e o valor vem nulo.
+  assert.equal(sheet.columns.storage, undefined);
+  assert.equal(sheet.rows[0].values.storage, null);
+});
+
+test("reads the optional Storage column when present", () => {
+  const header = [...HEADER, "Storage"];
+  const wb = workbook({ header, rows: [[...row("1", "A"), "Erect"], [...row("2", "B"), null]] });
+  const sheet = readLotSheet(wb, "Matriz de lotes");
+  assert.deepEqual(sheet.missing, []);
+  assert.equal(sheet.columns.storage, HEADER.length);
+  assert.deepEqual(sheet.rows.map((r) => r.values.storage), ["Erect", null]);
 });
 
 test("skips blank rows and keeps Excel row numbers", () => {

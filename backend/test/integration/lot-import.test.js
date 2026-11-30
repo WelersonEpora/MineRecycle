@@ -186,10 +186,11 @@ test("lot import", { skip }, async (t) => {
     // L-2 foi vendido pelo pacote Water System: STATUS como a planilha disse, situação do sistema ao lado.
     const l2 = rows.find((r) => r[0] === "L-2");
     assert.equal(l2[7], "");
-    assert.equal(l2[8], "Vendido");
+    assert.equal(l2[8], ""); // Storage: a planilha de teste não tem a coluna
+    assert.equal(l2[9], "Vendido");
     // Coluna "Ajuste manual" (2026-11-24): vazia, o lote não foi ajustado à mão.
-    assert.equal(l2[9], "");
-    assert.match(l2[10], /Water System/);
+    assert.equal(l2[10], "");
+    assert.match(l2[11], /Water System/);
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);
@@ -198,6 +199,42 @@ test("lot import", { skip }, async (t) => {
     }
     await seller.del(`/api/v1/seller/lot-imports/${preview.importId}`);
     assert.equal((await anon.get("/api/v1/seller/lots/export")).status, 401);
+  });
+
+  // Coluna opcional "Storage" (2026-11-30): entra com a planilha, fica como está se a coluna não vier.
+  await t.test("optional Storage column: imported when present, kept when the column is absent", async () => {
+    const XLSX = require("xlsx");
+    const exported = XLSX.read((await seller.get("/api/v1/seller/lots/export?lang=en")).data, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json(exported.Sheets["Matriz de lotes"], { header: 1, defval: "" });
+    const col = rows[0].indexOf("Storage");
+    assert.ok(col > 0);
+    for (const r of rows.slice(1)) r[col] = r[0] === "L-10" ? "Erect" : "Stock";
+    const toBuffer = (aoa) => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Matriz de lotes");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    };
+
+    const preview = (await upload(toBuffer(rows), "with-storage.xlsx")).data;
+    assert.equal(preview.canCommit, true, JSON.stringify(preview.errors.items));
+    assert.equal(preview.summary.updated, 5);
+    assert.equal(preview.summary.withdrawn, 0);
+    assert.deepEqual(preview.updated.items.find((u) => u.lotNumber === "L-10").changes, { storage: { from: null, to: "Erect" } });
+    assert.equal((await commit(preview)).status, 200);
+    assert.equal((await Lot.findOne({ where: { lotNumber: "L-10" } })).storage, "Erect");
+
+    // Lista do vendedor: filtro e contagem.
+    assert.deepEqual((await seller.get("/api/v1/seller/lots?storage=Erect")).data.items.map((l) => l.lotNumber), ["L-10"]);
+    const facets = (await seller.get("/api/v1/seller/lots/facets")).data;
+    assert.deepEqual(facets.storage, [{ value: "Erect", count: 1 }, { value: "Stock", count: 4 }]);
+
+    // Planilha sem a coluna: nada muda.
+    const without = rows.map((r) => r.filter((_v, i) => i !== col));
+    const again = (await upload(toBuffer(without), "without-storage.xlsx")).data;
+    assert.equal(again.canCommit, true);
+    assert.equal(again.summary.updated, 0);
+    assert.equal((await commit(again)).status, 200);
+    assert.equal((await Lot.findOne({ where: { lotNumber: "L-10" } })).storage, "Erect");
   });
 
 });

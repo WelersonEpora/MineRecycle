@@ -1,6 +1,6 @@
 // Filtros de lotes (lista de lotes e "Adicionar lotes" do pacote), refletidos na URL na lista de lotes. Regras puras,
 // sem Vue. "-" = valor vazio na planilha (ex.: lotes sem família comercial).
-export const EMPTY_LOT_FILTERS = { q: '', linkedSystem: '', family: '', subfamily: '', site: '', status: '', withdrawn: '' }
+export const EMPTY_LOT_FILTERS = { q: '', linkedSystem: '', family: '', subfamily: '', site: '', storage: '', status: '', withdrawn: '' }
 
 const KEYS = Object.keys(EMPTY_LOT_FILTERS)
 

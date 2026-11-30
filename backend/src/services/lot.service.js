@@ -19,7 +19,7 @@ function escapeLike(s) {
 
 const text = (v, max = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "");
 
-// Filtros: busca (nº, título, fornecedor, descrição), sistema, família, subfamília, site, situação, retirados
+// Filtros: busca (nº, título, fornecedor, descrição), sistema, família, subfamília, site, armazenamento, situação, retirados
 // (`withdrawn`: "1" só os retirados; padrão, só os ativos na planilha), dentro ou fora de um pacote.
 function listWhere(query) {
   const where = {};
@@ -32,7 +32,8 @@ function listWhere(query) {
     ["linkedSystem", "linkedSystem"],
     ["family", "commercialFamily"],
     ["subfamily", "subfamily"],
-    ["site", "siteName"]
+    ["site", "siteName"],
+    ["storage", "storage"]
   ]) {
     if (query[param] === "-") where[field] = null;
     else if (text(query[param])) where[field] = text(query[param]);
@@ -50,10 +51,12 @@ function listWhere(query) {
   return where;
 }
 
-// Ordenação pela coluna da tabela (?sort=&order=asc|desc). Desempate pelo nº do lote.
+// Ordenação pela coluna da tabela (?sort=&order=asc|desc). Desempate pelo nº do lote. Armazenamento só para a equipe
+// (`seller`): ordenar por ele mostraria ao público como os lotes se agrupam.
 const SORTS = ["lotNumber", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily", "siteName", "status"];
-function lotOrder(query, fallback = [["lotNumber", "ASC"]]) {
-  if (!SORTS.includes(query.sort)) return fallback;
+const SELLER_SORTS = [...SORTS, "storage"];
+function lotOrder(query, fallback = [["lotNumber", "ASC"]], { seller = false } = {}) {
+  if (!(seller ? SELLER_SORTS : SORTS).includes(query.sort)) return fallback;
   const dir = query.order === "desc" ? "DESC" : "ASC";
   const nulls = dir === "ASC" ? "ASC NULLS LAST" : "DESC NULLS LAST";
   const order = [[query.sort, nulls]];
@@ -71,7 +74,7 @@ async function list(query = {}) {
   const { rows, count } = await Lot.findAndCountAll({
     where: listWhere(query),
     attributes: { include: LIST_EXTRA },
-    order: lotOrder(query),
+    order: lotOrder(query, undefined, { seller: true }),
     limit: pageSize,
     offset
   });
@@ -96,15 +99,16 @@ async function facets() {
       `SELECT ${column} AS value, count(*)::int AS count FROM lot WHERE withdrawn_at IS NULL GROUP BY ${column} ORDER BY ${column} NULLS LAST`,
       { type: "SELECT" }
     );
-  const [linkedSystem, family, subfamily, site, status] = await Promise.all([
+  const [linkedSystem, family, subfamily, site, storage, status] = await Promise.all([
     group("linked_system"),
     group("commercial_family"),
     group("subfamily"),
     group("site_name"),
+    group("storage"),
     group("status")
   ]);
   const withdrawn = await Lot.count({ where: { withdrawnAt: { [Op.ne]: null } } });
-  return { linkedSystem, family, subfamily, site, status, withdrawn };
+  return { linkedSystem, family, subfamily, site, storage, status, withdrawn };
 }
 
 async function get(id) {

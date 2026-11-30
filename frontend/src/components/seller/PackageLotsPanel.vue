@@ -14,6 +14,7 @@
       :total="total"
       :loading="loading"
       :selectable="editable"
+      show-storage
       @open="openLot"
       @refresh="load"
     >

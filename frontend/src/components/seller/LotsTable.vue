@@ -22,6 +22,7 @@
         <SortHeader v-model="sort" field="linkedSystem" :label="t('lots.linkedSystem')" />
         <SortHeader v-model="sort" field="commercialFamily" :label="t('lots.family')" />
         <SortHeader v-model="sort" field="siteName" :label="t('lots.site')" />
+        <SortHeader v-if="showStorage" v-model="sort" field="storage" :label="t('lots.storage')" />
         <SortHeader v-model="sort" field="status" :label="t('lots.status')" />
         <th v-if="showPackages" class="mr-num">{{ t('lots.packages') }}</th>
         <th class="mr-num">{{ t('lots.files') }}</th>
@@ -39,6 +40,7 @@
       <td class="small">{{ l.linkedSystem }}</td>
       <td class="small">{{ l.commercialFamily }}<div v-if="l.subfamily" class="text-secondary">{{ l.subfamily }}</div></td>
       <td class="small text-nowrap">{{ l.siteName }}</td>
+      <td v-if="showStorage" class="small text-nowrap">{{ l.storage }}</td>
       <td class="text-nowrap"><LotStatusBadge :status="l.status" :withdrawn="Boolean(l.withdrawnAt)" /></td>
       <td v-if="showPackages" class="mr-num small">{{ l.packageCount }}</td>
       <td class="mr-num small">{{ l.attachmentCount || '' }}</td>
@@ -63,7 +65,9 @@ const props = defineProps({
   selectable: { type: Boolean, default: false },
   clickable: { type: Boolean, default: true },
   refreshable: { type: Boolean, default: true },
-  showPackages: { type: Boolean, default: false }
+  showPackages: { type: Boolean, default: false },
+  // Coluna Armazenamento (2026-11-30): lista de lotes e lotes do pacote (vendedor), não em "Adicionar lotes".
+  showStorage: { type: Boolean, default: false }
 })
 // Ids marcados (podem incluir lotes de outras páginas).
 const selected = defineModel('selected', { type: Array, default: () => [] })

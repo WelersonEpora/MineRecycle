@@ -90,7 +90,8 @@ const COLUMNS = [
   { key: 'linkedSystem', column: 'Equipamento ou sistema vinculado', label: 'linkedSystem' },
   { key: 'commercialFamily', column: 'Família comercial', label: 'family' },
   { key: 'subfamily', column: 'Subfamília', label: 'subfamily' },
-  { key: 'status', column: 'STATUS', label: 'status' }
+  { key: 'status', column: 'STATUS', label: 'status' },
+  { key: 'storage', column: 'Storage', label: 'storage' }
 ]
 
 // Chaves de um grupo de mensagens (passos, itens), na ordem em que estão em en.js/pt.js.

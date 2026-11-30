@@ -39,7 +39,8 @@ const model = defineModel({ type: Object, required: true })
 const props = defineProps({
   id: { type: String, required: true },
   facets: { type: Object, default: null },
-  withWithdrawn: { type: Boolean, default: false }
+  withWithdrawn: { type: Boolean, default: false },
+  withStorage: { type: Boolean, default: false }
 })
 const f = useFormat()
 const t = f.t
@@ -48,10 +49,14 @@ const groups = [
   { key: 'linkedSystem', facet: 'linkedSystem', label: 'lots.linkedSystem' },
   { key: 'family', facet: 'family', label: 'lots.family' },
   { key: 'subfamily', facet: 'subfamily', label: 'lots.subfamily' },
-  { key: 'site', facet: 'site', label: 'lots.site' }
+  { key: 'site', facet: 'site', label: 'lots.site' },
+  // Armazenamento (2026-11-30): só na lista de lotes (`withStorage`), não em "Adicionar lotes".
+  { key: 'storage', facet: 'storage', label: 'lots.storage', only: 'withStorage' }
 ]
 // Coluna ainda sem nenhum valor na planilha (ex.: subfamília): o filtro não aparece.
-const shownGroups = computed(() => groups.filter((g) => (props.facets?.[g.facet] || []).some((o) => o.value !== null)))
+const shownGroups = computed(() =>
+  groups.filter((g) => (!g.only || props[g.only]) && (props.facets?.[g.facet] || []).some((o) => o.value !== null))
+)
 const active = computed(() => Object.values(model.value).some(Boolean))
 
 function clear() {
