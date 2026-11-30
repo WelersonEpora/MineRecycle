@@ -137,7 +137,7 @@ export default {
     site: 'Site',
     lotCount: 'Lotes',
     soldOf: '{sold} de {total} vendidos',
-    automaticNote: 'Pacote automático: os lotes vêm da coluna "{level}" da planilha (valor "{value}") e mudam a cada importação. Aqui você edita nome, descrição, fotos e arquivos.',
+    automaticNote: 'Pacote automático: a importação o criou com os lotes de valor "{value}" na coluna "{level}" da planilha. Daqui em diante, os lotes são seus: a importação não mexe mais neles.',
     manualNote: 'Pacote montado: você escolhe os lotes.',
     addLots: 'Adicionar lotes',
     removeLots: 'Tirar do pacote',
@@ -295,9 +295,6 @@ export default {
     manualCleared: 'Ajustes manuais substituídos pela planilha',
     manualClearedHint: 'O STATUS destes lotes mudou na planilha, então a situação ajustada à mão deixa de valer.',
     packagesCreated: 'Pacotes automáticos novos (rascunho)',
-    packagesUpdated: 'Pacotes automáticos com lotes alterados',
-    packagesEmptied: 'Pacotes automáticos que ficam sem lotes',
-    lotsChange: '+{added} / −{removed} → {total} lotes',
     more: 'e mais {n}',
     confirm: 'Importar',
     done: 'Importação concluída: {created} novos, {updated} alterados, {withdrawn} retirados, {packages} pacotes novos.',
@@ -500,7 +497,7 @@ export default {
         title: 'Montar os pacotes',
         intro: 'O pacote agrupa lotes, e um lote pode estar em vários pacotes.',
         items: {
-          a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília. Os lotes dele seguem a planilha.',
+          a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília, com os lotes desse valor. Depois de criado, o vendedor mexe nos lotes como num pacote manual.',
           b: 'O vendedor monta pacotes manuais com os lotes que quiser ("Novo pacote" e a aba Lotes do pacote).',
           c: 'Pacote de um lote só: "Criar pacote deste lote", na página do lote.',
           d: 'Confira nome, descrição e categoria de cada pacote antes de publicar.'
@@ -718,14 +715,14 @@ export default {
         rows: {
           automatic: {
             term: 'Automático',
-            text: 'Um por valor das colunas Sistema vinculado, Família comercial e Subfamília, criado pela importação como rascunho, com o valor como nome. Os lotes seguem a planilha; o vendedor edita nome, descrição e o resto, mas não os lotes.'
+            text: 'Um por valor das colunas Sistema vinculado, Família comercial e Subfamília, criado pela importação como rascunho, com o valor como nome. Depois de criado, é igual a um manual: o vendedor edita nome, descrição, lotes e o resto, e a reimportação não mexe mais nos lotes dele.'
           },
           manual: { term: 'Manual', text: 'Montado pelo vendedor com os lotes que quiser: na aba Lotes do pacote, Adicionar lotes e Tirar do pacote (enquanto o pacote não estiver vendido). Inclui o pacote de um lote só ("Criar pacote deste lote").' },
           id: { term: 'ID', text: 'Número do pacote, gerado ao criar e fixo depois. É o endereço público ("#12") e aparece para todos.' },
           name: { term: 'Nome e descrição', text: 'O que o comprador vê. Em inglês, como o resto do site.' }
         },
         items: {
-          a: 'Pacote automático que fica sem lotes (o valor saiu da planilha) não aparece no catálogo e pode ser excluído.',
+          a: 'Pacote sem lotes não aparece no catálogo. Pacote automático excluído volta na próxima importação, se o valor ainda estiver na planilha.',
           b: 'Pacote vendido não muda de lotes e não pode ser excluído.'
         }
       },
@@ -814,7 +811,7 @@ export default {
         items: {
           a: 'Nenhum preço, valor ou nome de comprador entra no cadastro, nos lotes ou em arquivo público.',
           b: 'Os dados do cliente são confidenciais. A planilha e os documentos entram só pelas telas do sistema.',
-          c: 'A planilha manda nos dados dos lotes e nos lotes dos pacotes automáticos; o sistema manda na venda dos pacotes.',
+          c: 'A planilha manda nos dados dos lotes; o vendedor manda nos lotes dos pacotes; o sistema manda na venda dos pacotes.',
           d: 'Na dúvida sobre um lote ou um agrupamento, corrija a planilha e importe de novo, em vez de contornar no sistema.'
         }
       }
@@ -839,7 +836,7 @@ export default {
       title: '2. Importar',
       steps: {
         s1: 'Em Lotes, clique em Importar lotes e escolha o arquivo.',
-        s2: 'Confira a prévia: lotes novos, alterados, retirados, mudanças de situação e pacotes automáticos novos ou alterados.',
+        s2: 'Confira a prévia: lotes novos, alterados, retirados, mudanças de situação e pacotes automáticos novos.',
         s3: 'Se a prévia mostrar erros (nº de lote repetido ou vazio, STATUS desconhecido, coluna faltando), corrija a planilha e envie de novo.',
         s4: 'Clique em Importar. Se alguém mudou os lotes depois da prévia, o sistema pede para conferir de novo.'
       },
@@ -868,7 +865,7 @@ export default {
         a: 'Importar a mesma planilha não muda nada. Lote alterado na planilha é atualizado; lote novo é criado.',
         b: 'Lote que saiu da planilha fica como retirado (some do lado público) e volta se reaparecer.',
         c: 'A planilha só marca um lote como vendido, nunca desfaz: se o sistema tem um lote vendido que a planilha não tem, a prévia avisa e ele continua vendido.',
-        d: 'Os pacotes automáticos acompanham a planilha: ganham e perdem lotes. O que ficar sem lotes sai do catálogo e pode ser excluído. Lote novo num pacote automático já vendido entra vendido.',
+        d: 'A importação só cria pacotes automáticos para valores novos. Os que já existem não mudam: lote novo da planilha não entra neles sozinho (inclua na aba Lotes do pacote), e lote que sai da planilha fica retirado, mas continua no pacote.',
         e: 'Descrição do vendedor, fotos, arquivos e pacotes manuais nunca são apagados pela importação.',
         f: 'Exportar lotes (tela Lotes) gera a planilha de todos os lotes neste mesmo formato. O STATUS sai como a planilha disse, não como o sistema; a situação no sistema e os pacotes vêm em colunas à parte, que a importação ignora.'
       }
@@ -878,9 +875,7 @@ export default {
     RESET_CONFIRM_INVALID: 'Digite a frase de confirmação exatamente como aparece.',
     RESET_PASSWORD_INVALID: 'Senha incorreta.',
     PACKAGE_SALE_CONFIRM: 'Há lotes deste pacote já vendidos. Confirme para marcar o pacote como vendido.',
-    PACKAGE_LOTS_AUTOMATIC: 'Os lotes deste pacote vêm da planilha: mude pela importação de lotes.',
     PACKAGE_SOLD_LOCKED: 'Pacote vendido não muda de lotes nem pode ser excluído.',
-    PACKAGE_AUTOMATIC_NOT_EMPTY: 'Pacote automático só pode ser excluído quando a planilha não tiver mais lotes para ele.',
     PACKAGE_EMPTY: 'Um pacote sem lotes não pode ser vendido.',
     IMPORT_STALE: 'Os lotes mudaram depois da prévia. Confira a importação de novo.',
     INQUIRY_CONTACT_REQUIRED: 'Informe um e-mail ou um telefone para podermos responder.',

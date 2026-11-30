@@ -2,12 +2,10 @@
 
 const { AUTO_PACKAGE_SOURCES } = require("./constants");
 
-// Pacotes automáticos (decisão de 2026-11-19): um pacote por valor de cada coluna de agrupamento da planilha de lotes
-// (sistema vinculado, família comercial, subfamília). A cada importação, os lotes desses pacotes são recalculados a
-// partir das colunas; nome, descrição e fotos do pacote são do vendedor e não mudam. Regra pura.
-//
-// O vendedor não mexe nos lotes de um pacote automático (a planilha manda). Pacote cujo valor sumiu da planilha fica
-// vazio, mas não é apagado (guarda descrição, fotos e pedidos).
+// Pacotes automáticos (decisão de 2026-11-19, revista em 2026-11-26): a importação cria um pacote por valor de cada
+// coluna de agrupamento da planilha de lotes (sistema vinculado, família comercial, subfamília), já com os lotes desse
+// valor. Depois de criado, o pacote é do vendedor, como um manual: a reimportação não mexe nos lotes dele (nem
+// acrescenta lotes novos da planilha) e só cria pacotes para valores que ainda não têm pacote. Regra pura.
 
 // Espaços repetidos viram um, sem espaço nas pontas. Vazio = null.
 function cleanGroupValue(value) {
@@ -30,9 +28,8 @@ function compareLotNumbers(a, b) {
 }
 
 // lots = [{ lotNumber, linkedSystem, commercialFamily, subfamily, withdrawn }]: a lista de lotes depois da importação.
-// packages = [{ id, source, sourceValue, lotNumbers: [] }]: os pacotes automáticos existentes.
-// -> { create: [{ source, sourceValue, lotNumbers }], update: [{ packageId, source, sourceValue, add, remove,
-//      lotNumbers }], emptied: [{ packageId, source, sourceValue }], unchanged: n }
+// packages = [{ source, sourceValue }]: os pacotes automáticos existentes.
+// -> { create: [{ source, sourceValue, lotNumbers }], existing: n (valores da planilha que já têm pacote) }
 function planAutoPackages(lots, packages) {
   const sorted = lots.filter((l) => !l.withdrawn).sort((a, b) => compareLotNumbers(a.lotNumber, b.lotNumber));
 
@@ -48,36 +45,18 @@ function planAutoPackages(lots, packages) {
     }
   }
 
-  const update = [];
-  const emptied = [];
-  let unchanged = 0;
-  const seen = new Set();
-  for (const pkg of packages) {
-    const group = groups.get(pkg.source)?.get(groupKey(pkg.sourceValue));
-    seen.add(`${pkg.source}\u0000${groupKey(pkg.sourceValue)}`);
-    const target = group ? group.lotNumbers : [];
-    const before = new Set(pkg.lotNumbers);
-    const after = new Set(target);
-    const add = target.filter((n) => !before.has(n));
-    const remove = pkg.lotNumbers.filter((n) => !after.has(n)).sort(compareLotNumbers);
-    if (add.length === 0 && remove.length === 0) {
-      unchanged += 1;
-      continue;
-    }
-    update.push({ packageId: pkg.id, source: pkg.source, sourceValue: pkg.sourceValue, add, remove, lotNumbers: target });
-    if (target.length === 0) emptied.push({ packageId: pkg.id, source: pkg.source, sourceValue: pkg.sourceValue });
-  }
-
+  const seen = new Set(packages.map((pkg) => `${pkg.source}\u0000${groupKey(pkg.sourceValue)}`));
   const create = [];
+  let existing = 0;
   for (const { source } of AUTO_PACKAGE_SOURCES) {
     const entries = [...groups.get(source).entries()].sort((a, b) => collator.compare(a[1].sourceValue, b[1].sourceValue));
     for (const [key, group] of entries) {
-      if (seen.has(`${source}\u0000${key}`)) continue;
-      create.push({ source, sourceValue: group.sourceValue, lotNumbers: group.lotNumbers });
+      if (seen.has(`${source}\u0000${key}`)) existing += 1;
+      else create.push({ source, sourceValue: group.sourceValue, lotNumbers: group.lotNumbers });
     }
   }
 
-  return { create, update, emptied, unchanged };
+  return { create, existing };
 }
 
 module.exports = { planAutoPackages, cleanGroupValue, groupKey, compareLotNumbers };

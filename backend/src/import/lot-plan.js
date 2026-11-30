@@ -14,7 +14,8 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 // - Situação: "Sold" marca o lote como vendido pela planilha, e isso a importação nunca desfaz. O ajuste manual da
 //   situação (2026-11-24) fica enquanto o STATUS do lote não mudar na planilha; mudou, a planilha volta a mandar
 //   (reimportStatus em domain/lot-status.js).
-// - Pacotes automáticos: recalculados a partir dos lotes resultantes (auto-packages.js).
+// - Pacotes automáticos: só são criados para valores novos; os que já existem são do vendedor e não mudam
+//   (auto-packages.js, revisto em 2026-11-26).
 
 const LIMITS = { lotNumber: 40, siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
@@ -44,7 +45,7 @@ function readRow({ rowNumber, values }) {
 }
 
 // sheet = readLotSheet(); existingLots = [{ id, lotNumber, ...SHEET_FIELDS, sheetStatus, soldBySheet, status,
-// manualStatus, withdrawnAt, saleCount }]; autoPackages = [{ id, source, sourceValue, lotNumbers }].
+// manualStatus, withdrawnAt, saleCount }]; autoPackages = [{ id, source, sourceValue }].
 function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }) {
   const errors = [];
   if (sheet.headerRow === null) errors.push({ code: "LOT_SHEET_NO_HEADER" });
@@ -108,7 +109,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     else withdraw.push({ id: lot.id, lotNumber: lot.lotNumber });
   }
 
-  // Lotes como ficam depois da importação, para recalcular os pacotes automáticos.
+  // Lotes como ficam depois da importação, para formar os pacotes automáticos novos.
   const resulting = [
     ...[...incoming].map(([lotNumber, d]) => ({ lotNumber, ...d, withdrawn: false })),
     ...existingLots.filter((l) => !incoming.has(l.lotNumber)).map((l) => ({ ...l, withdrawn: true }))
@@ -137,9 +138,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
       restored: restore.length,
       withdrawn: withdraw.length,
       unchanged,
-      packagesCreated: packages.create.length,
-      packagesUpdated: packages.update.length,
-      packagesEmptied: packages.emptied.length
+      packagesCreated: packages.create.length
     },
     fingerprint
   };
@@ -152,7 +151,7 @@ function stateOf(lot) {
 }
 
 function packageStateOf(pkg) {
-  return { id: pkg.id, source: pkg.source, sourceValue: pkg.sourceValue, lotNumbers: [...pkg.lotNumbers].sort(compareLotNumbers) };
+  return { id: pkg.id, source: pkg.source, sourceValue: pkg.sourceValue };
 }
 
 module.exports = { buildLotImportPlan, LIMITS };

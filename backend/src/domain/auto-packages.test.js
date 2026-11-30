@@ -38,34 +38,26 @@ test("first import creates one package per value of each level", () => {
       ["subfamily", "Small motors", ["4"]]
     ]
   );
-  assert.deepEqual(plan.update, []);
+  assert.equal(plan.existing, 0);
 });
 
-test("re-import adds and removes lots of existing packages, matching the value case-insensitively", () => {
+test("re-import only creates packages for new values, matching existing ones case-insensitively", () => {
   const plan = planAutoPackages(
     [lot("1", "Kiln", "Motors"), lot("2", "Kiln", null), lot("3", "Dryer", "Motors")],
     [
-      { id: "pk", source: "linked_system", sourceValue: "KILN", lotNumbers: ["1", "3"] },
-      { id: "pm", source: "family", sourceValue: "Motors", lotNumbers: ["1", "3"] }
+      { source: "linked_system", sourceValue: "KILN" },
+      { source: "family", sourceValue: "Motors" },
+      { source: "family", sourceValue: "Cables" }
     ]
   );
-  assert.deepEqual(plan.update, [{ packageId: "pk", source: "linked_system", sourceValue: "KILN", add: ["2"], remove: ["3"], lotNumbers: ["1", "2"] }]);
-  assert.equal(plan.unchanged, 1);
-  assert.deepEqual(plan.create.map((c) => c.sourceValue), ["Dryer"]);
+  // Kiln e Motors já têm pacote (os lotes deles são do vendedor); Cables saiu da planilha e nada acontece com ele.
+  assert.deepEqual(plan.create.map((c) => [c.sourceValue, c.lotNumbers]), [["Dryer", ["3"]]]);
+  assert.equal(plan.existing, 2);
 });
 
-test("a value that left the sheet empties its package (never deletes it)", () => {
-  const plan = planAutoPackages([lot("1", "Kiln")], [{ id: "old", source: "family", sourceValue: "Cables", lotNumbers: ["1"] }]);
-  assert.deepEqual(plan.emptied, [{ packageId: "old", source: "family", sourceValue: "Cables" }]);
-  assert.deepEqual(plan.update[0].lotNumbers, []);
-});
-
-test("withdrawn lots leave the automatic packages", () => {
-  const plan = planAutoPackages(
-    [lot("1", "Kiln"), lot("2", "Kiln", null, null, true)],
-    [{ id: "pk", source: "linked_system", sourceValue: "Kiln", lotNumbers: ["1", "2"] }]
-  );
-  assert.deepEqual(plan.update[0].remove, ["2"]);
+test("withdrawn lots do not form packages", () => {
+  const plan = planAutoPackages([lot("1", "Kiln"), lot("2", "Dryer", null, null, true)], []);
+  assert.deepEqual(plan.create.map((c) => c.sourceValue), ["Kiln"]);
 });
 
 test("the same value on two levels makes two packages", () => {

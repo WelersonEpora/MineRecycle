@@ -339,9 +339,9 @@ async function parseLotIds(value) {
   return ids;
 }
 
-// Só o vendedor mexe nos lotes de um pacote manual; nos automáticos manda a planilha. Pacote vendido não muda de lotes.
+// O vendedor mexe nos lotes de qualquer pacote, manual ou automático (a planilha só monta o automático ao criá-lo,
+// decisão de 2026-11-26). Pacote vendido não muda de lotes.
 function assertLotsEditable(pkg) {
-  if (pkg.source !== "manual") throw new ConflictError("The lots of this package come from the spreadsheet.", null, "PACKAGE_LOTS_AUTOMATIC");
   if (pkg.status === "sold") throw new ConflictError("A sold package cannot change its lots.", null, "PACKAGE_SOLD_LOCKED");
 }
 
@@ -385,14 +385,12 @@ async function reorderLots(id, body) {
   return getForSeller(id);
 }
 
-// Excluir: só pacote manual, ou automático vazio (o valor saiu da planilha). Vendido nunca (a venda marcou os lotes).
+// Excluir: qualquer pacote, menos vendido (a venda marcou os lotes). Automático excluído volta na próxima importação
+// se o valor ainda estiver na planilha.
 async function remove(id) {
   const pkg = await findPackage(id);
   if (pkg.status === "sold" || (await LotSale.count({ where: { packageId: pkg.id } }))) {
     throw new ConflictError("A sold package cannot be deleted.", null, "PACKAGE_SOLD_LOCKED");
-  }
-  if (pkg.source !== "manual" && (await PackageLot.count({ where: { packageId: pkg.id } }))) {
-    throw new ConflictError("An automatic package can only be deleted when the spreadsheet no longer has lots for it.", null, "PACKAGE_AUTOMATIC_NOT_EMPTY");
   }
   await pkg.destroy();
   await storage.removePrefix(keys.packagePrefix(pkg.id));

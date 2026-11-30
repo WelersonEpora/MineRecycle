@@ -72,20 +72,6 @@
             <li v-for="p in report.packages.create" :key="p.source + p.sourceValue">{{ f.sourceLabel(p.source) }}: {{ p.sourceValue }} ({{ t('lots.total', { n: p.lotCount }, p.lotCount) }})</li>
           </ul>
         </details>
-        <details v-if="report.packages.update.length" class="mb-2">
-          <summary class="small fw-medium">{{ t('lotImport.packagesUpdated') }} ({{ report.packages.update.length }})</summary>
-          <ul class="small mb-0">
-            <li v-for="p in report.packages.update" :key="p.packageId">
-              {{ p.name }} ({{ f.sourceLabel(p.source) }}): {{ t('lotImport.lotsChange', { added: p.added, removed: p.removed, total: p.lotCount }) }}
-            </li>
-          </ul>
-        </details>
-        <details v-if="report.packages.emptied.length" class="mb-2" open>
-          <summary class="small fw-medium">{{ t('lotImport.packagesEmptied') }} ({{ report.packages.emptied.length }})</summary>
-          <ul class="small mb-0">
-            <li v-for="p in report.packages.emptied" :key="p.packageId">{{ p.name }} ({{ f.sourceLabel(p.source) }})</li>
-          </ul>
-        </details>
         <details v-if="report.updated.total" class="mb-2">
           <summary class="small fw-medium">{{ t('lotImport.updated') }} ({{ report.updated.total }})</summary>
           <ul class="small mb-0">
@@ -157,14 +143,12 @@ const counters = computed(() => {
     { key: 'updated', value: s.updated },
     { key: 'withdrawn', value: s.withdrawn },
     { key: 'unchanged', value: s.unchanged },
-    { key: 'packagesCreated', value: s.packagesCreated },
-    { key: 'packagesUpdated', value: s.packagesUpdated },
-    { key: 'packagesEmptied', value: s.packagesEmptied }
+    { key: 'packagesCreated', value: s.packagesCreated }
   ]
 })
 const nothing = computed(() => {
   const s = report.value?.summary
-  return Boolean(s) && !s.created && !s.updated && !s.withdrawn && !s.packagesCreated && !s.packagesUpdated
+  return Boolean(s) && !s.created && !s.updated && !s.withdrawn && !s.packagesCreated
 })
 
 function errorText(e) {

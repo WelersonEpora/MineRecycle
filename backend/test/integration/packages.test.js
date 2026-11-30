@@ -64,15 +64,14 @@ test("packages and lot sales", { skip }, async (t) => {
     assert.ok(await Lot.findByPk(c.id));
   });
 
-  await t.test("automatic package: lots come only from the spreadsheet; deleted only when empty", async () => {
+  await t.test("automatic package: the seller adds and removes lots and can delete it, like a manual one", async () => {
     const auto = await Package.create({ number: 50, name: "Water System", source: "linked_system", sourceValue: "Water System" });
     await PackageLot.create({ packageId: auto.id, lotId: e.id, position: 0 });
-    assert.equal((await seller.post(`${api}/${auto.id}/lots`, { json: { lotIds: [a.id] } })).data.error.code, "PACKAGE_LOTS_AUTOMATIC");
-    assert.equal((await seller.post(`${api}/${auto.id}/lots/remove`, { json: { lotIds: [e.id] } })).data.error.code, "PACKAGE_LOTS_AUTOMATIC");
-    assert.equal((await seller.del(`${api}/${auto.id}`)).data.error.code, "PACKAGE_AUTOMATIC_NOT_EMPTY");
-    // Nome e descrição continuam editáveis.
+    assert.equal((await seller.post(`${api}/${auto.id}/lots`, { json: { lotIds: [a.id] } })).status, 200);
+    assert.equal((await seller.post(`${api}/${auto.id}/lots/remove`, { json: { lotIds: [e.id] } })).status, 200);
+    const lots = (await seller.get(`${api}/${auto.id}/lots`)).data.items.map((l) => l.lotNumber);
+    assert.deepEqual(lots, [a.lotNumber]);
     assert.equal((await seller.patch(`${api}/${auto.id}`, { json: { name: "Water treatment" } })).data.name, "Water treatment");
-    await PackageLot.destroy({ where: { packageId: auto.id } });
     assert.equal((await seller.del(`${api}/${auto.id}`)).status, 204);
   });
 

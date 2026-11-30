@@ -108,11 +108,11 @@ test("importing the export back changes nothing", () => {
   const sheet = readLotSheet(workbook, defaultLotSheet(workbook.SheetNames));
   assert.deepEqual(sheet.missing, []);
   const autoPackages = [
-    { id: "p1", source: "linked_system", sourceValue: "Water", lotNumbers: ["010"] },
-    { id: "p2", source: "linked_system", sourceValue: "Fleet", lotNumbers: ["3"] },
-    { id: "p3", source: "family", sourceValue: "Pumps", lotNumbers: ["010"] },
-    { id: "p4", source: "family", sourceValue: "Cranes", lotNumbers: ["2"] },
-    { id: "p5", source: "subfamily", sourceValue: "Overhead", lotNumbers: ["2"] }
+    { id: "p1", source: "linked_system", sourceValue: "Water" },
+    { id: "p2", source: "linked_system", sourceValue: "Fleet" },
+    { id: "p3", source: "family", sourceValue: "Pumps" },
+    { id: "p4", source: "family", sourceValue: "Cranes" },
+    { id: "p5", source: "subfamily", sourceValue: "Overhead" }
   ];
   const plan = buildLotImportPlan({ sheet, existingLots: LOTS, autoPackages, fileHash: "x" });
   assert.deepEqual(plan.errors, []);
@@ -120,7 +120,6 @@ test("importing the export back changes nothing", () => {
   assert.equal(plan.summary.updated, 0);
   assert.equal(plan.summary.withdrawn, 0);
   assert.equal(plan.summary.packagesCreated, 0);
-  assert.equal(plan.summary.packagesUpdated, 0);
 });
 
 test("file name uses the Brazil date", () => {

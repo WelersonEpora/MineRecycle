@@ -113,9 +113,9 @@ test("blocking errors on the sheet itself", () => {
   assert.deepEqual(plan([]).errors.map((e) => e.code), ["LOT_SHEET_EMPTY"]);
 });
 
-test("withdrawn lots leave automatic packages", () => {
-  const p = plan([row("1")], [existing("1"), existing("2")], [{ id: "pk", source: "linked_system", sourceValue: "Kiln", lotNumbers: ["1", "2"] }]);
-  assert.deepEqual(p.packages.update, [{ packageId: "pk", source: "linked_system", sourceValue: "Kiln", add: [], remove: ["2"], lotNumbers: ["1"] }]);
+test("existing automatic packages are left alone; only new values become packages", () => {
+  const p = plan([row("1"), row("2", { linkedSystem: "Dryer" })], [existing("1"), existing("3")], [{ id: "pk", source: "linked_system", sourceValue: "Kiln" }]);
+  assert.deepEqual(p.packages.create.filter((c) => c.source === "linked_system").map((c) => [c.sourceValue, c.lotNumbers]), [["Dryer", ["2"]]]);
 });
 
 test("the fingerprint changes with the file or the database", () => {

@@ -41,10 +41,12 @@ usado. Sinônimos aceitos: `LOT_COLUMNS` em `backend/src/import/lot-sheet.js`.
    planilha. Retirado nunca é apagado (guarda anexos e histórico), some do lado público e volta se reaparecer.
 2. **Situação:** "Sold" marca o lote como vendido (`sold_by_sheet`), e a planilha nunca desfaz isso. Se o sistema tem
    um lote vendido (por um pacote) que a planilha não tem, a prévia avisa e ele continua vendido.
-3. **Pacotes automáticos:** um por valor de AA, AB e AC, criado como **rascunho**, com o valor como nome e o próximo
-   ID. Os lotes dele acompanham a planilha, em ordem natural do nº. O que fica sem lotes sai do catálogo e pode ser
-   excluído. Lote novo num automático já vendido entra vendido.
-4. **Nunca mexe** na descrição do vendedor, nos anexos, nos pacotes manuais, no nome ou na situação dos pacotes.
+3. **Pacotes automáticos:** um por valor **novo** de AA, AB e AC, criado como **rascunho**, com o valor como nome, o
+   próximo ID e os lotes desse valor em ordem natural do nº. Depois de criado, o pacote é do vendedor, como um manual
+   (decisão de 2026-11-26): a reimportação não acrescenta nem tira lotes dele. Lote novo da planilha só entra num
+   pacote existente se o vendedor incluir; lote que sai da planilha fica retirado, mas continua no pacote. Automático
+   excluído volta na próxima importação se o valor ainda estiver na planilha.
+4. **Nunca mexe** na descrição do vendedor, nos anexos, nos pacotes que já existem (lotes, nome e situação).
 
 O commit refaz o plano sob um lock e só grava se o arquivo, a aba e o banco forem os mesmos da prévia
 (`IMPORT_STALE`), numa transação só.

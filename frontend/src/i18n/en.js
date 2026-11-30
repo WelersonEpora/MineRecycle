@@ -137,7 +137,7 @@ export default {
     site: 'Site',
     lotCount: 'Lots',
     soldOf: '{sold} of {total} sold',
-    automaticNote: 'Automatic package: its lots come from the spreadsheet column "{level}" (value "{value}") and change on every import. Here you edit name, description, photos and files.',
+    automaticNote: 'Automatic package: the import created it with the lots whose spreadsheet column "{level}" is "{value}". From now on the lots are yours: the import no longer changes them.',
     manualNote: 'Custom package: you choose the lots.',
     addLots: 'Add lots',
     removeLots: 'Remove from package',
@@ -295,9 +295,6 @@ export default {
     manualCleared: 'Manual adjustments replaced by the spreadsheet',
     manualClearedHint: 'The STATUS of these lots changed in the spreadsheet, so the status set by hand no longer applies.',
     packagesCreated: 'New automatic packages (draft)',
-    packagesUpdated: 'Automatic packages with changed lots',
-    packagesEmptied: 'Automatic packages left without lots',
-    lotsChange: '+{added} / −{removed} → {total} lots',
     more: 'and {n} more',
     confirm: 'Import',
     done: 'Import finished: {created} new, {updated} changed, {withdrawn} removed, {packages} new packages.',
@@ -500,7 +497,7 @@ export default {
         title: 'Build the packages',
         intro: 'A package groups lots, and a lot can be in several packages.',
         items: {
-          a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns. Its lots follow the spreadsheet.',
+          a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, sellers change its lots as in a manual package.',
           b: 'Sellers build manual packages with any lots they want ("New package" and the package Lots tab).',
           c: 'Single-lot package: "Create a package from this lot", on the lot page.',
           d: 'Check the name, description and category of each package before publishing.'
@@ -718,14 +715,14 @@ export default {
         rows: {
           automatic: {
             term: 'Automatic',
-            text: 'One per value of the Linked system, Commercial family and Subfamily columns, created by the import as a draft, named after the value. Its lots follow the spreadsheet; sellers edit the name, description and the rest, but not the lots.'
+            text: 'One per value of the Linked system, Commercial family and Subfamily columns, created by the import as a draft, named after the value. Once created, it works like a manual one: sellers edit the name, description, lots and the rest, and re-imports no longer touch its lots.'
           },
           manual: { term: 'Manual', text: 'Built by a seller with any lots: on the package Lots tab, Add lots and Remove from package (while the package is not sold). Includes the single-lot package ("Create a package from this lot").' },
           id: { term: 'ID', text: 'Package number, generated on creation and fixed afterwards. It is the public address ("#12") and everyone sees it.' },
           name: { term: 'Name and description', text: 'What the buyer sees. In English, like the rest of the site.' }
         },
         items: {
-          a: 'An automatic package left with no lots (its value left the spreadsheet) does not show in the catalog and can be deleted.',
+          a: 'A package with no lots does not show in the catalog. A deleted automatic package comes back on the next import if its value is still in the spreadsheet.',
           b: 'A sold package cannot change its lots and cannot be deleted.'
         }
       },
@@ -814,7 +811,7 @@ export default {
         items: {
           a: 'No price, value or buyer name goes into the records, the lots or a public file.',
           b: 'Client data is confidential. The spreadsheet and documents enter only through the system screens.',
-          c: 'The spreadsheet rules the lot data and the lots of automatic packages; the system rules the sale of packages.',
+          c: 'The spreadsheet rules the lot data; sellers rule the lots of packages; the system rules the sale of packages.',
           d: 'When in doubt about a lot or a grouping, fix the spreadsheet and import again instead of working around it in the system.'
         }
       }
@@ -839,7 +836,7 @@ export default {
       title: '2. Import',
       steps: {
         s1: 'In Lots, click Import lots and choose the file.',
-        s2: 'Check the preview: new, changed and withdrawn lots, status changes and new or changed automatic packages.',
+        s2: 'Check the preview: new, changed and withdrawn lots, status changes and new automatic packages.',
         s3: 'If the preview shows errors (repeated or empty lot number, unknown STATUS, missing column), fix the spreadsheet and upload it again.',
         s4: 'Click Import. If someone changed the lots after the preview, the system asks you to review again.'
       },
@@ -868,7 +865,7 @@ export default {
         a: 'Importing the same spreadsheet changes nothing. A lot changed in the spreadsheet is updated; a new lot is created.',
         b: 'A lot that left the spreadsheet stays as withdrawn (hidden from the public side) and comes back if it reappears.',
         c: 'The spreadsheet only marks a lot as sold, never undoes it: if the system has a sold lot the spreadsheet does not, the preview warns and it stays sold.',
-        d: 'Automatic packages follow the spreadsheet: they gain and lose lots. One left with no lots leaves the catalog and can be deleted. A new lot in an automatic package that is already sold comes in sold.',
+        d: 'The import only creates automatic packages for new values. Existing ones do not change: a new lot in the spreadsheet does not join them by itself (add it on the package Lots tab), and a lot that leaves the spreadsheet is withdrawn but stays in the package.',
         e: 'Seller descriptions, photos, files and manual packages are never deleted by the import.',
         f: 'Export lots (Lots screen) produces a spreadsheet of every lot in this same format. STATUS comes out as the spreadsheet said, not as the system has it; the system status and the packages come in separate columns, which the import ignores.'
       }
@@ -878,9 +875,7 @@ export default {
     RESET_CONFIRM_INVALID: 'Type the confirmation phrase exactly as shown.',
     RESET_PASSWORD_INVALID: 'Password is incorrect.',
     PACKAGE_SALE_CONFIRM: 'Some lots of this package were already sold. Confirm to mark the package as sold.',
-    PACKAGE_LOTS_AUTOMATIC: 'The lots of this package come from the spreadsheet: change them through the lot import.',
     PACKAGE_SOLD_LOCKED: 'A sold package cannot change its lots or be deleted.',
-    PACKAGE_AUTOMATIC_NOT_EMPTY: 'An automatic package can only be deleted when the spreadsheet no longer has lots for it.',
     PACKAGE_EMPTY: 'A package with no lots cannot be sold.',
     IMPORT_STALE: 'The lots changed after the preview. Review the import again.',
     INQUIRY_CONTACT_REQUIRED: 'Enter an email or a phone number so we can answer you.',

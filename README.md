@@ -5,8 +5,8 @@ paralisado. Os ativos vêm da planilha de inventário do cliente (aba "Matriz de
 
 - **Lote**: a menor unidade, uma linha da planilha (nº do lote, site, descrição, fornecedor, agrupamentos e situação).
 - **Pacote**: agrupa lotes e é o que se vende. Um lote pode estar em vários pacotes. A importação cria um pacote
-  automático (rascunho) por valor de sistema vinculado, família comercial e subfamília; o vendedor monta outros como
-  quiser, inclusive de um lote só. Vender o pacote marca os lotes dele como vendidos em todos os pacotes.
+  automático (rascunho) por valor de sistema vinculado, família comercial e subfamília; depois, o vendedor acrescenta
+  e tira lotes de qualquer pacote e monta outros como quiser, inclusive de um lote só. Vender o pacote marca os lotes dele como vendidos em todos os pacotes.
 
 O site é em inglês (com português como opção, pela bandeirinha na barra superior) e não tem preço público.
 

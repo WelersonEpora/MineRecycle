@@ -107,7 +107,6 @@ test("lot import", { skip }, async (t) => {
     assert.equal(preview.summary.created, 0);
     assert.equal(preview.summary.updated, 0);
     assert.equal(preview.summary.packagesCreated, 0);
-    assert.equal(preview.summary.packagesUpdated, 0);
   });
 
   await t.test("the preview is refused when the lots changed after it", async () => {
@@ -117,28 +116,36 @@ test("lot import", { skip }, async (t) => {
     assert.equal(await Lot.count(), 4);
   });
 
-  await t.test("a sold automatic package sells the lots that the spreadsheet adds to it later", async () => {
+  await t.test("re-import leaves existing automatic packages alone and only creates packages for new values", async () => {
     const water = await pkgBy("linked_system", "Water System");
     const sold = await seller.put(`/api/v1/seller/packages/${water.id}/status`, { json: { status: "sold" } });
     assert.equal(sold.status, 200);
     assert.equal(sold.data.sale.sold, 2);
+    // O vendedor tirou o L-4 do pacote Fleet (decisão de 2026-11-26: o automático é do vendedor depois de criado).
+    const fleet = await pkgBy("linked_system", "Fleet");
+    const l4 = await Lot.findOne({ where: { lotNumber: "L-4" } });
+    assert.equal((await seller.post(`/api/v1/seller/packages/${fleet.id}/lots/remove`, { json: { lotIds: [l4.id] } })).status, 200);
 
     const next = [
-      ...FIRST.filter((r) => r[0] !== "L-4"),
+      ...FIRST,
       ["L-5", "Site C", "Fictitious valve", "", "Water System", "", "", "", ""],
       ["L-6", "Site C", "Fictitious hoist", "", "Lifting", "", "", "", ""]
     ];
-    const { summary } = await importRows(next);
+    const { preview, summary } = await importRows(next);
     assert.equal(summary.created, 2);
-    assert.equal(summary.withdrawn, 1);
-    assert.equal(summary.updated, 1);
-    assert.equal((await Lot.findOne({ where: { lotNumber: "L-5" } })).status, "sold");
-    assert.equal((await Lot.findOne({ where: { lotNumber: "L-6" } })).status, "available");
-    assert.ok((await Lot.findOne({ where: { lotNumber: "L-4" } })).withdrawnAt);
-    assert.deepEqual(await lotsOf(water), ["L-2", "L-5", "L-10"]);
-    // "Fleet" ficou sem lotes, mas o pacote não é apagado.
-    const fleet = await pkgBy("linked_system", "Fleet");
+    assert.equal(summary.packagesCreated, 1);
+    assert.deepEqual(preview.packages.create, [{ source: "linked_system", sourceValue: "Lifting", lotCount: 1 }]);
+    // L-5 é de "Water System", mas não entra no pacote que já existe (nem é vendido por ele).
+    assert.deepEqual(await lotsOf(water), ["L-2", "L-10"]);
+    assert.equal((await Lot.findOne({ where: { lotNumber: "L-5" } })).status, "available");
+    // O L-4 continua fora do Fleet.
     assert.deepEqual(await lotsOf(fleet), []);
+    assert.deepEqual(await lotsOf(await pkgBy("linked_system", "Lifting")), ["L-6"]);
+
+    // L-4 sai da planilha: fica retirado.
+    const { summary: again } = await importRows(next.filter((r) => r[0] !== "L-4"));
+    assert.equal(again.withdrawn, 1);
+    assert.ok((await Lot.findOne({ where: { lotNumber: "L-4" } })).withdrawnAt);
   });
 
   await t.test("the spreadsheet never takes a lot back from sold", async () => {
@@ -155,7 +162,7 @@ test("lot import", { skip }, async (t) => {
     const all = (await seller.get("/api/v1/seller/lots?sort=lotNumber")).data;
     // Retirado (L-6) fica fora da lista padrão.
     assert.deepEqual(all.items.map((l) => l.lotNumber).sort(), ["L-10", "L-2", "L-3", "L-4", "L-5"]);
-    assert.equal((await seller.get("/api/v1/seller/lots?status=sold")).data.total, 4);
+    assert.equal((await seller.get("/api/v1/seller/lots?status=sold")).data.total, 3);
     assert.deepEqual((await seller.get("/api/v1/seller/lots?q=crane")).data.items.map((l) => l.lotNumber), ["L-3"]);
     assert.deepEqual((await seller.get("/api/v1/seller/lots?withdrawn=1")).data.items.map((l) => l.lotNumber), ["L-6"]);
     const facets = (await seller.get("/api/v1/seller/lots/facets")).data;
@@ -186,7 +193,7 @@ test("lot import", { skip }, async (t) => {
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);
-    for (const k of ["created", "updated", "restored", "withdrawn", "packagesCreated", "packagesUpdated", "packagesEmptied"]) {
+    for (const k of ["created", "updated", "restored", "withdrawn", "packagesCreated"]) {
       assert.equal(preview.summary[k], 0, k);
     }
     await seller.del(`/api/v1/seller/lot-imports/${preview.importId}`);

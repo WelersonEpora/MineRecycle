@@ -45,8 +45,8 @@ import { api } from '../../services/api.js'
 import LotsTable from './LotsTable.vue'
 import LotPickerModal from './LotPickerModal.vue'
 
-// Lotes do pacote. Pacote automático: só leitura (a planilha manda). Pacote montado: adicionar e tirar lotes, a não
-// ser que já esteja vendido. Sem ordenação escolhida, a ordem é a do pacote.
+// Lotes do pacote: adicionar e tirar lotes, manual ou automático (decisão de 2026-11-26), a não ser que o pacote já
+// esteja vendido. Sem ordenação escolhida, a ordem é a do pacote.
 const props = defineProps({ pkg: { type: Object, required: true } })
 const emit = defineEmits(['changed'])
 const f = useFormat()
@@ -54,7 +54,7 @@ const t = f.t
 const router = useRouter()
 
 const automatic = computed(() => props.pkg.source !== 'manual')
-const editable = computed(() => !automatic.value && props.pkg.status !== 'sold')
+const editable = computed(() => props.pkg.status !== 'sold')
 const items = ref([])
 const total = ref(0)
 const page = ref(1)

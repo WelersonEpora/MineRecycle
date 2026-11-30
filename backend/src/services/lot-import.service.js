@@ -3,15 +3,13 @@
 const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { Op } = require("sequelize");
-const { sequelize, Lot, Package, PackageLot, LotSale } = require("../models");
+const { sequelize, Lot, Package, PackageLot } = require("../models");
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { isUuid } = require("../shared/validate");
 const { storage, keys } = require("../storage");
 const { readWorkbook, defaultLotSheet, readLotSheet } = require("../import/lot-sheet");
 const { buildLotImportPlan } = require("../import/lot-plan");
-const { planPackageSale } = require("../domain/package-sale");
 const { AUTO_PACKAGE_SOURCES } = require("../domain/constants");
-const packageLots = require("./package-lots");
 
 // Importação de lotes pela planilha da Horizonte (aba "Matriz de lotes", decisão de 2026-11-19):
 //   1. start: o vendedor envia o arquivo; ele fica guardado (imports/<id>.xlsx) e a API devolve a prévia.
@@ -37,27 +35,16 @@ async function loadFile(importId) {
   return { workbook, fileHash: createHash("sha256").update(buffer).digest("hex") };
 }
 
-// Estado do banco que o plano compara: lotes (com nº de pacotes vendidos que os contêm) e pacotes automáticos.
+// Estado do banco que o plano compara: lotes (com nº de pacotes vendidos que os contêm) e os valores que já têm
+// pacote automático.
 async function currentState(transaction) {
   const lots = await Lot.findAll({
     attributes: { include: [[sequelize.literal(`(SELECT count(*) FROM lot_sale s WHERE s.lot_id = "Lot"."id")::int`), "saleCount"]] },
     transaction
   });
   const existingLots = lots.map((l) => ({ ...l.get({ plain: true }), saleCount: l.get("saleCount") }));
-  const numberById = new Map(existingLots.map((l) => [l.id, l.lotNumber]));
-  const packages = await Package.findAll({
-    where: { source: { [Op.ne]: "manual" } },
-    include: [{ model: PackageLot, as: "packageLots", attributes: ["lotId"] }],
-    transaction
-  });
-  const autoPackages = packages.map((p) => ({
-    id: p.id,
-    source: p.source,
-    sourceValue: p.sourceValue,
-    name: p.name,
-    status: p.status,
-    lotNumbers: p.packageLots.map((pl) => numberById.get(pl.lotId)).filter(Boolean)
-  }));
+  const packages = await Package.findAll({ where: { source: { [Op.ne]: "manual" } }, attributes: ["id", "source", "sourceValue"], transaction });
+  const autoPackages = packages.map((p) => ({ id: p.id, source: p.source, sourceValue: p.sourceValue }));
   return { existingLots, autoPackages };
 }
 
@@ -73,8 +60,7 @@ async function plan(importId, options, transaction) {
 const cut = (list) => ({ items: list.slice(0, MAX_REPORT_ITEMS), total: list.length });
 
 // Relatório da prévia (listas cortadas; contagens completas).
-function report(importId, { result, sheetName, sheets, headerRow, state }) {
-  const names = new Map(state.autoPackages.map((p) => [p.id, p.name]));
+function report(importId, { result, sheetName, sheets, headerRow }) {
   return {
     importId,
     sheets,
@@ -90,17 +76,7 @@ function report(importId, { result, sheetName, sheets, headerRow, state }) {
     disagreements: cut(result.disagreements),
     manualCleared: cut(result.manualCleared),
     packages: {
-      create: result.packages.create.map((c) => ({ source: c.source, sourceValue: c.sourceValue, lotCount: c.lotNumbers.length })),
-      update: result.packages.update.map((u) => ({
-        packageId: u.packageId,
-        name: names.get(u.packageId),
-        source: u.source,
-        sourceValue: u.sourceValue,
-        added: u.add.length,
-        removed: u.remove.length,
-        lotCount: u.lotNumbers.length
-      })),
-      emptied: result.packages.emptied.map((e) => ({ packageId: e.packageId, name: names.get(e.packageId), source: e.source, sourceValue: e.sourceValue }))
+      create: result.packages.create.map((c) => ({ source: c.source, sourceValue: c.sourceValue, lotCount: c.lotNumbers.length }))
     },
     fingerprint: result.fingerprint
   };
@@ -126,8 +102,7 @@ async function cancel(importId) {
 }
 
 // Grava o plano. Lotes: cria, atualiza (campos da planilha, situação, restauração) e marca retirados. Pacotes
-// automáticos: cria (rascunho, nome = valor da coluna) e acerta os lotes. Lote que entra num pacote automático já
-// vendido é vendido junto (pacote vendido = todos os seus lotes vendidos).
+// automáticos: só cria os dos valores novos (rascunho, nome = valor da coluna); os existentes não mudam.
 async function apply(result, state, userId, transaction) {
   const now = new Date();
   const idByNumber = new Map(state.existingLots.map((l) => [l.lotNumber, l.id]));
@@ -147,34 +122,12 @@ async function apply(result, state, userId, transaction) {
   await Lot.update({ importedAt: now }, { where: { withdrawnAt: null }, transaction });
 
   let number = (await Package.max("number", { transaction })) || 0;
-  const touched = [];
   for (const c of result.packages.create) {
     const pkg = await Package.create(
       { number: ++number, name: c.sourceValue, source: c.source, sourceValue: c.sourceValue, status: "draft", createdBy: userId, updatedBy: userId },
       { transaction }
     );
     await PackageLot.bulkCreate(c.lotNumbers.map((n, position) => ({ packageId: pkg.id, lotId: idByNumber.get(n), position })), { transaction });
-  }
-  for (const u of result.packages.update) {
-    if (u.remove.length) {
-      await PackageLot.destroy({ where: { packageId: u.packageId, lotId: u.remove.map((n) => idByNumber.get(n)) }, transaction });
-    }
-    if (u.add.length) await PackageLot.bulkCreate(u.add.map((n) => ({ packageId: u.packageId, lotId: idByNumber.get(n), position: 0 })), { transaction });
-    // Posição = ordem natural dos números de lote.
-    for (const [position, n] of u.lotNumbers.entries()) {
-      await PackageLot.update({ position }, { where: { packageId: u.packageId, lotId: idByNumber.get(n) }, transaction });
-    }
-    touched.push(u.packageId);
-  }
-
-  // Pacote automático vendido que ganhou lotes: os novos são vendidos por ele.
-  const soldTouched = await Package.findAll({ where: { id: touched, status: "sold" }, transaction });
-  for (const pkg of soldTouched) {
-    const salePlan = planPackageSale(pkg.id, await packageLots.saleLots(pkg.id, { transaction }));
-    if (salePlan.sales.length) {
-      await LotSale.bulkCreate(salePlan.sales.map((lotId) => ({ lotId, packageId: pkg.id, createdBy: userId })), { transaction, ignoreDuplicates: true });
-    }
-    await packageLots.applyStatusChanges(salePlan.changes, { transaction });
   }
 }
 
