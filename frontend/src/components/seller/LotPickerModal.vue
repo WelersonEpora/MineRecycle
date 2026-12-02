@@ -10,11 +10,12 @@
       :total="total"
       :loading="loading"
       selectable
+      show-storage
       :clickable="false"
       @refresh="load"
     >
       <template #filters>
-        <LotFilters id="picker" v-model="filters" :facets="facets" />
+        <LotFilters id="picker" v-model="filters" :facets="facets" with-storage />
       </template>
       <template #toolbar>
         <button v-if="total" type="button" class="btn btn-link btn-sm p-0" :disabled="busy" @click="selectFiltered">{{ t('lots.selectFiltered', { n: total }) }}</button>

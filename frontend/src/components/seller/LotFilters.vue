@@ -50,7 +50,7 @@ const groups = [
   { key: 'family', facet: 'family', label: 'lots.family' },
   { key: 'subfamily', facet: 'subfamily', label: 'lots.subfamily' },
   { key: 'site', facet: 'site', label: 'lots.site' },
-  // Armazenamento (2026-11-30): só na lista de lotes (`withStorage`), não em "Adicionar lotes".
+  // Armazenamento (2026-11-30): só para a equipe (`withStorage`): lista de lotes e, desde 2026-12-02, "Adicionar lotes".
   { key: 'storage', facet: 'storage', label: 'lots.storage', only: 'withStorage' }
 ]
 // Coluna ainda sem nenhum valor na planilha (ex.: subfamília): o filtro não aparece.
