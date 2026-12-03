@@ -106,7 +106,7 @@ export default {
     noDocuments: 'Nenhum documento disponível.',
     lots: 'Lotes',
     noLots: 'Nenhum lote.',
-    searchLots: 'Nº, descrição ou fornecedor',
+    searchLots: 'Nº, descrição, fornecedor, família ou site',
     restrictedHint:
       'Há documentação restrita deste pacote ({n} arquivo) disponível para compradores qualificados por link de acesso. | Há documentação restrita deste pacote ({n} arquivos) disponível para compradores qualificados por link de acesso.',
     buyerBanner: 'Você está vendo este pacote pelo link de acesso “{label}”, válido até {date}. Os documentos restritos estão incluídos.',
@@ -668,6 +668,9 @@ export default {
     origin: 'Origem',
     level: 'Agrupamento',
     site: 'Site',
+    family: 'Família',
+    noFamily: 'Sem família',
+    noSite: 'Sem site',
     all: 'Todos',
     types: { bulk: 'A granel', equipment: 'Equipamentos' },
     count: 'nenhum pacote | 1 pacote | {n} pacotes',

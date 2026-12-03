@@ -69,9 +69,30 @@
         @refresh="loadLots"
       >
         <template #filters>
-          <div>
-            <label class="form-label" for="mr-pkg-lot-q">{{ t('common.search') }}</label>
-            <input id="mr-pkg-lot-q" v-model="q" type="search" class="form-control form-control-sm" :placeholder="t('package.searchLots')" />
+          <div class="mr-pkg-lot-filters">
+            <div class="mr-pkg-lot-search">
+              <label class="form-label" for="mr-pkg-lot-q">{{ t('common.search') }}</label>
+              <input id="mr-pkg-lot-q" v-model="q" type="search" class="form-control form-control-sm" :placeholder="t('package.searchLots')" />
+            </div>
+            <!-- Chips de Família e Site (2026-12-03): só com mais de uma opção (ou com o filtro já escolhido). -->
+            <ChipGroup
+              v-if="familyOptions.length > 1 || family"
+              id="pkg-lot-family"
+              v-model="family"
+              :label="t('filters.family')"
+              :all-label="t('filters.all')"
+              :all-count="facets?.family.all"
+              :options="familyOptions"
+            />
+            <ChipGroup
+              v-if="siteOptions.length > 1 || site"
+              id="pkg-lot-site"
+              v-model="site"
+              :label="t('filters.site')"
+              :all-label="t('filters.all')"
+              :all-count="facets?.site.all"
+              :options="siteOptions"
+            />
           </div>
         </template>
         <template #head>
@@ -80,6 +101,7 @@
             <th></th>
             <SortHeader v-model="sort" field="title" :label="t('lots.title')" />
             <SortHeader v-model="sort" field="masterSupplier" :label="t('lots.supplier')" />
+            <SortHeader v-model="sort" field="commercialFamily" :label="t('lots.family')" />
             <SortHeader v-model="sort" field="siteName" :label="t('lots.site')" />
             <SortHeader v-model="sort" field="status" :label="t('lots.status')" />
             <th>{{ t('lots.files') }}</th>
@@ -92,6 +114,7 @@
           </td>
           <td class="small">{{ l.title }}</td>
           <td class="small">{{ l.masterSupplier }}</td>
+          <td class="small">{{ l.commercialFamily }}</td>
           <td class="small text-nowrap">{{ l.siteName }}</td>
           <td><LotStatusBadge :status="l.status" /></td>
           <td class="small text-nowrap"><template v-if="l.attachmentCount"><i class="bi bi-paperclip"></i> {{ l.attachmentCount }}</template></td>
@@ -145,6 +168,7 @@ import ModalDialog from '../components/ModalDialog.vue'
 import InquiryPanel from '../components/InquiryPanel.vue'
 import DataTableCard from '../components/table/DataTableCard.vue'
 import SortHeader from '../components/table/SortHeader.vue'
+import ChipGroup from '../components/ChipGroup.vue'
 
 // Página pública do pacote (catálogo, link do comprador e vendedor): fotos e documentos do pacote, pedido de compra e
 // a tabela de lotes. O lote abre num modal com as fotos e arquivos dele (que acompanham o lote em todos os pacotes).
@@ -164,6 +188,15 @@ const page = ref(1)
 const pageSize = ref(PAGE_SIZES[1])
 const sort = ref({ field: '', order: 'asc' })
 const q = ref('')
+const family = ref('')
+const site = ref('')
+const facets = ref(null)
+// "-" = lotes sem valor (vem por último da API).
+const NONE_LABEL = { family: 'filters.noFamily', site: 'filters.noSite' }
+const chipOptions = (group) =>
+  (facets.value?.[group].options || []).map((o) => ({ value: o.value, label: o.value === '-' ? t(NONE_LABEL[group]) : o.value, count: o.count }))
+const familyOptions = computed(() => chipOptions('family'))
+const siteOptions = computed(() => chipOptions('site'))
 const lotModal = reactive({ show: false, loading: false, lot: null, photos: [], documents: [], error: '' })
 let seq = 0
 let timer = null
@@ -175,6 +208,8 @@ async function load() {
     detail.value = await api.packageDetail(route.params.number)
     document.title = `${detail.value.package.name} · MineRecycle`
     page.value = 1
+    family.value = ''
+    site.value = ''
     await loadLots()
   } catch (err) {
     error.value = f.errorMessage(err)
@@ -185,12 +220,19 @@ async function loadLots() {
   const mine = ++seq
   lotsLoading.value = true
   try {
-    const params = { page: page.value, pageSize: pageSize.value, q: q.value.trim() || undefined }
+    const params = {
+      page: page.value,
+      pageSize: pageSize.value,
+      q: q.value.trim() || undefined,
+      family: family.value || undefined,
+      site: site.value || undefined
+    }
     if (sort.value.field) Object.assign(params, { sort: sort.value.field, order: sort.value.order })
     const r = await api.packageLots(route.params.number, params)
     if (mine !== seq) return
     lots.items = r.items
     lots.total = r.total
+    facets.value = r.facets || null
   } catch (err) {
     if (mine === seq) error.value = f.errorMessage(err)
   } finally {
@@ -221,7 +263,7 @@ watch(q, () => {
   clearTimeout(timer)
   timer = setTimeout(fromStart, 300)
 })
-watch(sort, fromStart)
+watch([sort, family, site], fromStart)
 watch([page, pageSize], loadLots)
 watch(() => route.params.number, load, { immediate: true })
 </script>

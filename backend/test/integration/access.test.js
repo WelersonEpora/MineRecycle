@@ -290,6 +290,38 @@ test("access links and attachment visibility", { skip }, async (t) => {
     assert.equal((await seller.get(`/api/v1/files/${hiddenPhoto.id}/original`)).status, 200);
   });
 
+  await t.test("package lots: family and site chips, counted over what the visitor sees", async () => {
+    const lots = await h.createLots([
+      { lotNumber: "F-1", commercialFamily: "Pumps", siteName: "North" },
+      { lotNumber: "F-2", commercialFamily: "Pumps", siteName: "South" },
+      { lotNumber: "F-3", commercialFamily: "Valves", siteName: "North" },
+      { lotNumber: "F-5", commercialFamily: null, siteName: "North" },
+      { lotNumber: "F-4", commercialFamily: "Cranes", siteName: "East", status: "unavailable" }
+    ]);
+    await h.packageWithLots(seller, { number: 30, name: "Mixed", lots, status: "active" });
+    const get = async (qs) => (await anon.get(`/api/v1/catalog/packages/30/lots${qs}`)).data;
+
+    const all = await get("");
+    assert.equal(all.total, 4);
+    // Fora da venda não aparece nem nas contagens; sem família vira "-", no fim.
+    assert.deepEqual(all.facets.family, {
+      all: 4,
+      options: [{ value: "Pumps", count: 2 }, { value: "Valves", count: 1 }, { value: "-", count: 1 }]
+    });
+    assert.deepEqual(all.facets.site.options.map((o) => o.value), ["North", "South"]);
+    assert.deepEqual((await get("?family=-")).items.map((l) => l.lotNumber), ["F-5"]);
+
+    const pumps = await get("?family=Pumps");
+    assert.deepEqual(pumps.items.map((l) => l.lotNumber).sort(), ["F-1", "F-2"]);
+    assert.equal(pumps.facets.family.all, 4);
+    assert.deepEqual(pumps.facets.site, { all: 2, options: [{ value: "North", count: 1 }, { value: "South", count: 1 }] });
+    assert.deepEqual((await get("?family=Pumps&site=North")).items.map((l) => l.lotNumber), ["F-1"]);
+    // A busca acha pelo site e pela família.
+    assert.deepEqual((await get("?q=south")).items.map((l) => l.lotNumber), ["F-2"]);
+    assert.deepEqual((await get("?q=valv")).items.map((l) => l.lotNumber), ["F-3"]);
+    assert.equal((await get("?q=cranes")).total, 0);
+  });
+
   await t.test("deactivated seller loses access at once", async () => {
     const admin = await h.loggedInSeller(server.base, { email: "admin@example.test", role: "admin" });
     const users = (await admin.get("/api/v1/seller/users")).data;

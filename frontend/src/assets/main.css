@@ -628,6 +628,16 @@ body {
   font-size: 0.8rem;
   margin-bottom: 0.25rem;
 }
+/* Lotes da página do pacote: busca larga (o texto de exemplo cabe inteiro) e chips de Família e Site embaixo. */
+.mr-pkg-lot-filters {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.75rem;
+}
+.mr-pkg-lot-search {
+  width: 100%;
+  max-width: 30rem;
+}
 .mr-table-card__bar {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

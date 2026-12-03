@@ -9,6 +9,7 @@ const { PACKAGE_STATUSES, PUBLIC_STATUSES, PACKAGE_SOURCES } = require("../domai
 const { parseCatalogQuery, filterCatalog } = require("../domain/catalog-filter");
 const { packageAccess, isEffectivelyRestricted, attachmentVisibleTo, canSendInquiry, lotVisibleTo } = require("../domain/access-policy");
 const { saleSummary } = require("../domain/package-sale");
+const { parseLotFacetQuery, lotFacets, LOT_FACET_FIELDS, LOT_FACET_NONE } = require("../domain/lot-facets");
 const { packageContact, isAvailableResponsible } = require("../domain/package-contact");
 const { storage, keys } = require("../storage");
 const originService = require("./origin.service");
@@ -139,15 +140,25 @@ const VISIBLE_ATTACHMENT_SQL = {
 // Lotes do pacote, paginados, na ordem do pacote. `seller`: todos, com os campos internos; senão, só os visíveis.
 async function lotsPage(pkg, access, query = {}) {
   const { page, pageSize, offset } = pagination(query, { defaultSize: 50, maxSize: 500 });
-  const where = access === "seller" ? {} : { withdrawnAt: null, status: { [Op.ne]: "unavailable" } };
+  const base = access === "seller" ? {} : { withdrawnAt: null, status: { [Op.ne]: "unavailable" } };
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   if (q) {
     const like = { [Op.iLike]: `%${escapeLike(q)}%` };
-    where[Op.or] = [{ lotNumber: like }, { title: like }, { masterSupplier: like }];
+    base[Op.or] = [{ lotNumber: like }, { title: like }, { masterSupplier: like }, { description: like }, { commercialFamily: like }, { siteName: like }];
+  }
+  const inPackage = [{ model: PackageLot, as: "packageLots", where: { packageId: pkg.id }, attributes: [] }];
+  // Chips de Família e Site (2026-12-03): contagens sobre os lotes do pacote que este acesso vê e a busca acha.
+  const f = parseLotFacetQuery(query);
+  const pool = await Lot.findAll({ where: base, include: inPackage, attributes: Object.values(LOT_FACET_FIELDS), raw: true });
+  const facets = lotFacets(pool, f);
+  const where = { ...base };
+  for (const [key, field] of Object.entries(LOT_FACET_FIELDS)) {
+    if (f[key] === LOT_FACET_NONE) where[field] = { [Op.or]: [null, ""] };
+    else if (f[key]) where[field] = f[key];
   }
   const { rows, count } = await Lot.findAndCountAll({
     where,
-    include: [{ model: PackageLot, as: "packageLots", where: { packageId: pkg.id }, attributes: [] }],
+    include: inPackage,
     attributes: {
       include: [
         [sequelize.literal(`(SELECT pl.position FROM package_lot pl WHERE pl.lot_id = "Lot"."id" AND pl.package_id = ${sequelize.escape(pkg.id)})`), "position"],
@@ -170,7 +181,8 @@ async function lotsPage(pkg, access, query = {}) {
       .map((l) => lotDto(l, { seller: access === "seller", extra: { attachmentCount: l.get("attachmentCount"), coverUrl: covers.get(l.id) || null } })),
     total: count,
     page,
-    pageSize
+    pageSize,
+    facets
   };
 }
 
