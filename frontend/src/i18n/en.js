@@ -98,6 +98,18 @@ export default {
     viewPackage: 'View package',
     highlight: { lots: 'lot | lot | lots' }
   },
+  gallery: {
+    title: 'Photos',
+    photos: 'photos',
+    photoN: 'Photo {n}',
+    enlarge: 'Enlarge photo {n}',
+    previous: 'Previous photo',
+    next: 'Next photo',
+    fullscreen: 'Full screen',
+    seeAll: 'See all',
+    seeAllN: 'See all {n} photos',
+    backToPhoto: 'Back to photo'
+  },
   package: {
     number: 'Package {number}',
     description: 'Description',

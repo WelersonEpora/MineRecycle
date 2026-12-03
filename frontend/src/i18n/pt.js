@@ -98,6 +98,18 @@ export default {
     viewPackage: 'Ver pacote',
     highlight: { lots: 'lote | lote | lotes' }
   },
+  gallery: {
+    title: 'Fotos',
+    photos: 'fotos',
+    photoN: 'Foto {n}',
+    enlarge: 'Ampliar a foto {n}',
+    previous: 'Foto anterior',
+    next: 'Próxima foto',
+    fullscreen: 'Tela cheia',
+    seeAll: 'Ver todas',
+    seeAllN: 'Ver todas as {n} fotos',
+    backToPhoto: 'Voltar à foto'
+  },
   package: {
     number: 'Pacote {number}',
     description: 'Descrição',
