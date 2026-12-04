@@ -35,9 +35,11 @@
     </div>
     <div v-else-if="detail.access === 'seller'" class="alert alert-secondary small"><i class="bi bi-eye"></i> {{ t('package.sellerBanner') }}</div>
 
+    <!-- Com filtro nos lotes, os arquivos do pacote seguem as TAGs (ESP-10, 2026-12-04). A galeria mantém o tamanho
+         enquanto se filtra: contagem num selo sobre a foto, ou a moldura vazia com "Limpar filtros". -->
     <div class="row g-4">
       <div class="col-lg-7">
-        <PhotoGallery :photos="packagePhotos" />
+        <PhotoGallery :photos="packagePhotos" :filtered="fileFilterActive && allPhotoCount > 0" :total="allPhotoCount" @clear="clearFilters" />
       </div>
       <div class="col-lg-5">
         <InquiryPanel :pkg="pkg" :access="detail.access" :can-inquire="Boolean(detail.canInquire)" :contact="detail.contact" />
@@ -47,7 +49,7 @@
         </section>
         <section>
           <h2 class="h6 text-uppercase text-secondary">{{ t('package.documents') }}</h2>
-          <DocumentList :documents="packageDocuments" />
+          <DocumentList :documents="packageDocuments" :empty-text="fileFilterActive && allDocumentCount ? t('package.noDocumentsForFilter') : ''" />
           <p v-if="detail.restrictedCount" class="small text-secondary mt-2">
             <i class="bi bi-lock"></i> {{ t('package.restrictedHint', { n: detail.restrictedCount }, detail.restrictedCount) }}
           </p>
@@ -159,6 +161,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFormat } from '../composables/useFormat.js'
 import { PAGE_SIZES } from '../utils/pagination.js'
+import { filterFiles, hasFileFilter } from '../utils/file-filter.js'
 import { api } from '../services/api.js'
 import StatusBadge from '../components/StatusBadge.vue'
 import LotStatusBadge from '../components/LotStatusBadge.vue'
@@ -179,8 +182,14 @@ const detail = ref(null)
 const error = ref('')
 
 const pkg = computed(() => detail.value?.package)
-const packagePhotos = computed(() => (detail.value?.attachments || []).filter((a) => a.kind === 'photo' && a.webUrl))
-const packageDocuments = computed(() => (detail.value?.attachments || []).filter((a) => a.kind !== 'photo'))
+// Arquivos do pacote filtrados pelo filtro dos lotes (família, site e busca), pelas TAGs e pelo título.
+const fileFilter = computed(() => ({ family: family.value, site: site.value, q: q.value }))
+const fileFilterActive = computed(() => hasFileFilter(fileFilter.value))
+const packageFiles = computed(() => filterFiles(detail.value?.attachments || [], fileFilter.value))
+const packagePhotos = computed(() => packageFiles.value.filter((a) => a.kind === 'photo' && a.webUrl))
+const packageDocuments = computed(() => packageFiles.value.filter((a) => a.kind !== 'photo'))
+const allPhotoCount = computed(() => (detail.value?.attachments || []).filter((a) => a.kind === 'photo' && a.webUrl).length)
+const allDocumentCount = computed(() => (detail.value?.attachments || []).filter((a) => a.kind !== 'photo').length)
 
 const lots = reactive({ items: [], total: 0 })
 const lotsLoading = ref(false)
@@ -252,6 +261,12 @@ async function openLot(lot) {
   } finally {
     lotModal.loading = false
   }
+}
+
+function clearFilters() {
+  q.value = ''
+  family.value = ''
+  site.value = ''
 }
 
 function fromStart() {

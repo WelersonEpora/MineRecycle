@@ -2,11 +2,13 @@
 
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { Package, Lot, Attachment } = require("../models");
+const { QueryTypes } = require("sequelize");
+const { sequelize, Package, Lot, PackageLot, Attachment } = require("../models");
 const { NotFoundError, ValidationError } = require("../shared/errors");
 const { oneOf, optionalString, uuid } = require("../shared/validate");
 const { ATTACHMENT_KINDS, VISIBILITIES } = require("../domain/constants");
 const { effectiveVisibility } = require("../domain/access-policy");
+const { parseTags, tagSuggestions } = require("../domain/attachment-tags");
 const { storage, keys } = require("../storage");
 const images = require("../media/images");
 const { attachmentDto } = require("./dto");
@@ -50,6 +52,12 @@ const MIME_BY_EXT = {
 // a partir do domínio do site.
 const ALLOWED_EXTENSIONS = Object.keys(MIME_BY_EXT);
 
+function tagsFrom(input) {
+  const r = parseTags(input);
+  if (r.error) throw new ValidationError("Invalid tags.", { field: "tags", code: r.error });
+  return r.tags;
+}
+
 function safeOriginalName(name) {
   // multer entrega o nome em latin1; converte para UTF-8 (acentos) e limita o tamanho.
   const utf8 = Buffer.from(String(name || "file"), "latin1").toString("utf8");
@@ -84,7 +92,7 @@ async function list(owner) {
 }
 
 // Grava o arquivo (e as versões web/miniatura, se for foto) e cria o registro. Em caso de erro, apaga o que gravou.
-async function storeOne({ owner, kind, visibility, title, file, userId, sortOrder }) {
+async function storeOne({ owner, kind, visibility, title, tags = [], file, userId, sortOrder }) {
   const originalName = safeOriginalName(file.originalname);
   const ext = path.extname(originalName).toLowerCase();
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
@@ -103,6 +111,7 @@ async function storeOne({ owner, kind, visibility, title, file, userId, sortOrde
     kind,
     visibility: effectiveVisibility(kind, visibility),
     title,
+    tags,
     originalName,
     mimeType: MIME_BY_EXT[ext],
     sizeBytes: file.size ?? file.buffer.length,
@@ -138,11 +147,13 @@ async function upload(owner, files, body, userId) {
   const kind = oneOf(body.kind, "kind", ATTACHMENT_KINDS);
   const visibility = oneOf(body.visibility || (kind === "photo" ? "public" : "restricted"), "visibility", VISIBILITIES);
   const title = files.length === 1 ? optionalString(body.title, "title", { max: 200 }) : null;
+  // As mesmas TAGs para todos os arquivos do envio.
+  const tags = tagsFrom(body.tags);
 
   let sortOrder = await nextSortOrder(found);
   const created = [];
   for (const file of files) {
-    created.push(await storeOne({ owner: found, kind, visibility, title, file, userId, sortOrder }));
+    created.push(await storeOne({ owner: found, kind, visibility, title, tags, file, userId, sortOrder }));
     sortOrder += 1;
   }
   return created.map((a) => attachmentDto(a, { full: true }));
@@ -159,6 +170,7 @@ async function update(id, body) {
       throw new ValidationError("Only images uploaded as photos can be photos.", { field: "kind", code: "not_an_image" });
     }
   }
+  if (body.tags !== undefined) patch.tags = tagsFrom(body.tags);
   if (body.visibility !== undefined) patch.visibility = oneOf(body.visibility, "visibility", VISIBILITIES);
   if (body.sortOrder !== undefined && Number.isInteger(body.sortOrder)) patch.sortOrder = body.sortOrder;
   const kind = patch.kind ?? att.kind;
@@ -172,6 +184,23 @@ async function remove(id) {
   if (!att) throw new NotFoundError("Attachment not found.");
   await att.destroy();
   await storage.removePrefix(keys.attachmentPrefix(att, att.id));
+}
+
+// Sugestões do campo de TAGs (ESP-10): os valores esperados (família comercial e site dos lotes do pacote, ou do
+// próprio lote) e as TAGs já usadas em qualquer arquivo.
+async function suggestTags(owner) {
+  const found = await findOwner(owner);
+  const lots = found.lotId
+    ? [await Lot.findByPk(found.lotId, { attributes: ["commercialFamily", "siteName"] })]
+    : (
+        await PackageLot.findAll({
+          where: { packageId: found.packageId },
+          include: [{ model: Lot, as: "lot", attributes: ["commercialFamily", "siteName"] }]
+        })
+      ).map((pl) => pl.lot);
+  const expected = lots.filter(Boolean).flatMap((l) => [l.commercialFamily, l.siteName]);
+  const used = await sequelize.query("SELECT DISTINCT unnest(tags) AS tag FROM attachment", { type: QueryTypes.SELECT });
+  return { items: tagSuggestions(expected, used.map((r) => r.tag)) };
 }
 
 // Cria um anexo a partir de um buffer já em memória (seeds).
@@ -189,4 +218,4 @@ async function createFromBuffer({ owner, kind, visibility, title, originalName, 
   return attachmentDto(att, { full: true });
 }
 
-module.exports = { list, upload, update, remove, createFromBuffer, ALLOWED_EXTENSIONS, MIME_BY_EXT };
+module.exports = { list, upload, update, remove, suggestTags, createFromBuffer, ALLOWED_EXTENSIONS, MIME_BY_EXT };

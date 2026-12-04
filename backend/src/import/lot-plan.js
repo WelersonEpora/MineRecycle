@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { parseSheetStatus, lotStatus, reimportStatus } = require("../domain/lot-status");
 const { reimportStorage } = require("../domain/lot-warehousing");
+const { reimportLotFields, sameSheetValues, LOT_FIELD_MAX } = require("../domain/lot-edit");
 const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../domain/auto-packages");
 
 // Plano da importação de lotes (decisão de 2026-11-19). Regra pura: recebe as linhas lidas (lot-sheet.js) e o estado
@@ -20,14 +21,17 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 // - Colunas opcionais (hoje só "Storage", 2026-11-30): se a planilha não tem a coluna, o campo não é comparado nem
 //   gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote. A edição do
 //   vendedor fica enquanto a planilha disser o mesmo daquele lote (reimportStorage em domain/lot-warehousing.js).
+// - Campos editados pelo vendedor (ESP-06, 2026-12-04): a edição de cada campo fica enquanto a planilha disser o mesmo
+//   daquele campo do lote (reimportLotFields em domain/lot-edit.js). Os pacotes automáticos novos se formam pelo que a
+//   planilha diz, não pela edição.
 
-const LIMITS = { lotNumber: 40, siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200, storage: 60 };
+const LIMITS = { lotNumber: 40, ...LOT_FIELD_MAX, storage: 60 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
 const OPTIONAL_FIELDS = ["storage"];
 // Campos comparados para dizer se o lote mudou (mais os opcionais que a planilha trouxer).
 const COMPARED_FIELDS = [...SHEET_FIELDS, "sheetStatus", "status", "manualStatus"];
 // Estado do banco na impressão digital.
-const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage"];
+const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage", "sheetValues"];
 
 function cleanText(value) {
   return cleanGroupValue(value);
@@ -87,13 +91,17 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const disagreements = [];
   const manualCleared = [];
   const storageCleared = [];
+  const fieldsCleared = [];
   let unchanged = 0;
 
   for (const [lotNumber, sheetData] of incoming) {
     const current = existingByNumber.get(lotNumber);
     const { manualStatus, manualCleared: cleared, soldBySheet } = reimportStatus(current, sheetData.sheetStatus);
     const status = lotStatus({ soldBySheet, saleCount: current?.saleCount ?? 0, sheetStatus: sheetData.sheetStatus, manualStatus });
-    const data = { ...sheetData, soldBySheet, status, manualStatus };
+    const fields = reimportLotFields(current, sheetData);
+    const data = { ...sheetData, ...fields.values, sheetValues: fields.sheetValues, soldBySheet, status, manualStatus };
+    if (current?.dataEditedAt && Object.keys(fields.sheetValues).length === 0) Object.assign(data, { dataEditedBy: null, dataEditedAt: null });
+    for (const c of fields.cleared) fieldsCleared.push({ lotNumber, ...c });
     if (cleared) {
       Object.assign(data, { manualStatusNote: null, manualStatusBy: null, manualStatusAt: null });
       manualCleared.push({ lotNumber, manualStatus: current.manualStatus, sheetStatus: sheetData.sheetStatus });
@@ -116,11 +124,14 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     for (const field of compared) {
       if ((current[field] ?? null) !== (data[field] ?? null)) changes[field] = { from: current[field] ?? null, to: data[field] ?? null };
     }
+    // Marcação das edições: muda quando a planilha substitui uma edição ou passa a dizer o mesmo que ela. Grava, mas
+    // não entra em `changes` (a prévia mostra as edições substituídas em fieldsCleared).
+    const marksChanged = !sameSheetValues(current.sheetValues, data.sheetValues);
     if (changes.status) statusChanges.push({ lotNumber, from: changes.status.from, to: changes.status.to });
     // O sistema diz vendido (por pacote) e a planilha não: avisa, para a equipe atualizar a planilha.
     if (status === "sold" && !soldBySheet) disagreements.push({ lotNumber, sheetStatus: sheetData.sheetStatus });
     if (current.withdrawnAt) restore.push({ id: current.id, lotNumber });
-    if (current.withdrawnAt || Object.keys(changes).length) update.push({ id: current.id, lotNumber, changes, data, restored: Boolean(current.withdrawnAt) });
+    if (current.withdrawnAt || marksChanged || Object.keys(changes).length) update.push({ id: current.id, lotNumber, changes, data, restored: Boolean(current.withdrawnAt) });
     else unchanged += 1;
   }
   for (const lot of existingLots) {
@@ -129,7 +140,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     else withdraw.push({ id: lot.id, lotNumber: lot.lotNumber });
   }
 
-  // Lotes como ficam depois da importação, para formar os pacotes automáticos novos.
+  // Lotes como ficam depois da importação, para formar os pacotes automáticos novos (pelo que a planilha diz).
   const resulting = [
     ...[...incoming].map(([lotNumber, d]) => ({ lotNumber, ...d, withdrawn: false })),
     ...existingLots.filter((l) => !incoming.has(l.lotNumber)).map((l) => ({ ...l, withdrawn: true }))
@@ -137,7 +148,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const packages = planAutoPackages(resulting, autoPackages);
 
   const byNumber = (a, b) => compareLotNumbers(a.lotNumber, b.lotNumber);
-  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared]) list.sort(byNumber);
+  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared, fieldsCleared]) list.sort(byNumber);
 
   // Impressão digital: o arquivo e o estado do banco usados no plano. Mudou qualquer um, a prévia está velha.
   const fingerprint = createHash("sha256")
@@ -151,6 +162,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     disagreements,
     manualCleared,
     storageCleared,
+    fieldsCleared,
     packages,
     summary: {
       rows: sheet.rows.length,
@@ -168,6 +180,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
 function stateOf(lot) {
   const out = { id: lot.id, lotNumber: lot.lotNumber, soldBySheet: Boolean(lot.soldBySheet), withdrawn: Boolean(lot.withdrawnAt), saleCount: lot.saleCount ?? 0 };
   for (const field of STATE_FIELDS) out[field] = lot[field] ?? null;
+  out.sheetValues = JSON.stringify(Object.entries(lot.sheetValues || {}).sort(([a], [b]) => a.localeCompare(b)));
   return out;
 }
 

@@ -1,5 +1,15 @@
 <template>
-  <div v-if="photos.length" class="mr-gallery">
+  <!-- Com filtro e nenhuma foto: moldura vazia do mesmo tamanho, para a página não pular enquanto se digita. -->
+  <div v-if="!photos.length && filtered" class="mr-gallery">
+    <div class="mr-gallery-stage mr-gallery-empty">
+      <span class="mr-gallery-empty-icon" aria-hidden="true"><i class="bi bi-funnel"></i></span>
+      <span class="mr-gallery-empty-text">{{ t('gallery.noPhotosForFilter') }}</span>
+      <button type="button" class="mr-gallery-empty-btn" @click="emit('clear')"><i class="bi bi-x-lg me-1"></i>{{ t('package.clearFilters') }}</button>
+    </div>
+    <div class="small mt-1 mr-gallery-caption"></div>
+    <div class="mr-gallery-strip" aria-hidden="true"><span class="mr-gallery-slot"></span></div>
+  </div>
+  <div v-else-if="photos.length" class="mr-gallery">
     <!-- Foto principal: setas dentro da imagem, contador e tela cheia (2026-12-03). -->
     <div class="mr-gallery-stage" @touchstart.passive="touchStart" @touchend="touchEnd">
       <button type="button" class="mr-gallery-photo" :aria-label="t('gallery.enlarge', { n: index + 1 })" @click="openViewer(false)">
@@ -17,10 +27,19 @@
       <button type="button" class="mr-gallery-full" :aria-label="t('gallery.fullscreen')" @click="openViewer(false)">
         <i class="bi bi-arrows-fullscreen"></i> <span>{{ t('gallery.fullscreen') }}</span>
       </button>
+      <!-- Com filtro: quantas fotos combinam e o atalho para limpar. -->
+      <span v-if="filtered" class="mr-gallery-filter">
+        <i class="bi bi-funnel-fill" aria-hidden="true"></i>
+        {{ t('gallery.filterCount', { n: photos.length, total }) }}
+        <button type="button" :aria-label="t('package.clearFilters')" :title="t('package.clearFilters')" @click="emit('clear')">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </span>
     </div>
-    <div v-if="current.title" class="small text-secondary mt-1">{{ current.title }}</div>
+    <div class="small text-secondary mt-1 mr-gallery-caption">{{ current.title }}</div>
 
     <!-- Uma linha só: 5 miniaturas em volta da atual e o "+N fotos", que abre a grade com todas. -->
+    <div v-if="filtered && !multi" class="mr-gallery-strip" aria-hidden="true"><span class="mr-gallery-slot"></span></div>
     <div v-if="multi" class="mr-gallery-strip">
       <button
         v-for="s in strip"
@@ -122,7 +141,13 @@ const STRIP = 5 // miniaturas na linha da página (mais o "+N")
 const FILM = 11 // miniaturas na faixa do visualizador
 const SWIPE = 50 // px de arrasto para trocar de foto
 
-const props = defineProps({ photos: { type: Array, required: true } })
+// filtered/total: a página filtra as fotos (filtro dos lotes, ESP-10); a galeria guarda o espaço e mostra a contagem.
+const props = defineProps({
+  photos: { type: Array, required: true },
+  filtered: { type: Boolean, default: false },
+  total: { type: Number, default: 0 }
+})
+const emit = defineEmits(['clear'])
 const { t } = useI18n()
 const index = ref(0)
 const viewer = ref(false)
@@ -219,7 +244,7 @@ watch(index, (i) => {
   }
 })
 watch(
-  () => props.photos.length,
+  () => props.photos.map((p) => p.id).join(),
   () => (index.value = 0)
 )
 onBeforeUnmount(() => {

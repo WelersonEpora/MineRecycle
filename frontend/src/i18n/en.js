@@ -108,7 +108,9 @@ export default {
     fullscreen: 'Full screen',
     seeAll: 'See all',
     seeAllN: 'See all {n} photos',
-    backToPhoto: 'Back to photo'
+    backToPhoto: 'Back to photo',
+    filterCount: '{n} of {total} photos',
+    noPhotosForFilter: 'No photos for this filter.'
   },
   package: {
     number: 'Package {number}',
@@ -116,6 +118,8 @@ export default {
     photos: 'Photos',
     documents: 'Documents',
     noDocuments: 'No documents available.',
+    noDocumentsForFilter: 'No documents for this filter.',
+    clearFilters: 'Clear filters',
     lots: 'Lots',
     noLots: 'No lots.',
     searchLots: 'Number, description, supplier, family or site',
@@ -281,7 +285,10 @@ export default {
     showWithdrawn: 'Only lots removed from the spreadsheet',
     description: 'Seller description',
     descriptionHint: 'Free text about the lot. Imports do not erase it.',
-    fromSheet: 'Spreadsheet data (changes only through imports)',
+    fromSheet: 'Spreadsheet data',
+    edited: 'Edited',
+    fieldsEditedHint: 'Each edited field holds until an import brings another value for it',
+    fieldsEditIntro: 'Spreadsheet fields edited here hold until an import brings another value for that field of this lot. The lot stays in the same packages.',
     soldBySheet: 'Sold by the spreadsheet',
     soldByPackage: 'sold by this package',
     createPackage: 'Create a package from this lot',
@@ -335,6 +342,8 @@ export default {
     manualCleared: 'Manual adjustments replaced by the spreadsheet',
     storageCleared: 'Storage edits replaced by the spreadsheet',
     storageClearedHint: 'The spreadsheet brings another Storage value for these lots, so the edited value no longer applies.',
+    fieldsCleared: 'Edited fields replaced by the spreadsheet',
+    fieldsClearedHint: 'The spreadsheet brings another value for these fields edited in the system, so the edit no longer applies.',
     manualClearedHint: 'The STATUS of these lots changed in the spreadsheet, so the status set by hand no longer applies.',
     packagesCreated: 'New automatic packages (draft)',
     more: 'and {n} more',
@@ -371,6 +380,10 @@ export default {
     duplicatesSkipped: 'A repeated file was skipped. | {n} repeated files were skipped.',
     overflowSkipped: 'Limit of {max} files per upload: {n} were left out.',
     titleSingleOnly:'Title (single file only)',
+    tags: 'Tags',
+    tagsPlaceholder: 'Type and press Enter',
+    tagsHint: 'Optional. On the package page, filtering the lots shows only the files whose tags (or title) match.',
+    removeTag: 'Remove tag {tag}',
     proposalRestricted: 'Proposals are never public.',
     internalNote: 'Internal: only logged-in sellers can see it, never buyers with a link.',
     publicPhotoNote: 'Public visitors see resized photos only, without camera metadata.',
@@ -553,7 +566,8 @@ export default {
         items: {
           a: 'Photos, datasheet, drawing, list and proposal, on the package or on the lot.',
           b: 'A lot file follows the lot into every package it is in.',
-          c: 'Each file has a visibility: Public (everyone), Restricted (buyer with a link) or Internal (sellers only). Proposals are never public.'
+          c: 'Each file has a visibility: Public (everyone), Restricted (buyer with a link) or Internal (sellers only). Proposals are never public.',
+          d: 'Tag the package photos and documents (for example, with the family or site of the lots): when the buyer filters the lots, the gallery and documents show only the files whose tags or title match.'
         },
         where: 'Package → Photos and files tab; Lot → Photos and files'
       },
@@ -742,7 +756,7 @@ export default {
           'The source is the client inventory workbook, sheet "Matriz de lotes". The system reads only the lot columns of that sheet; the other columns and sheets, including price and value, are ignored.',
         items: {
           a: 'The spreadsheet is still kept outside the system. Importing again updates the lots; nothing is saved before you confirm.',
-          b: 'Data that comes from the spreadsheet changes only through the import. Sellers add their own description, photos and files, which the import never deletes.',
+          b: 'Data comes from the spreadsheet. Sellers can edit the description, supplier, site, system and family of a lot (Edit, on the lot page); each edited field holds until an import brings another value for it. The import never deletes the seller description, photos or files.',
           c: 'Export lots (Lots page) creates a spreadsheet of all lots in the same format as the import, with the system status, packages, seller description and number of files in separate columns. It works as a copy and can be imported back.',
           d: 'To start loading from scratch, an administrator uses the General cleanup (Settings): it deletes all lots, packages, photos and files, requests and links, and package numbers start again from 1. Users and the sales contact stay. It asks for the confirmation phrase and the password, and cannot be undone: export the lots first.'
         }
@@ -772,7 +786,7 @@ export default {
             term: 'Automatic',
             text: 'One per value of the Linked system, Commercial family and Subfamily columns, created by the import as a draft, named after the value. Once created, it works like a manual one: sellers edit the name, description, lots and the rest, and re-imports no longer touch its lots.'
           },
-          manual: { term: 'Manual', text: 'Built by a seller with any lots: on the package Lots tab, Add lots and Remove from package (while the package is not sold). Includes the single-lot package ("Create a package from this lot").' },
+          manual: { term: 'Custom', text: 'Built by a seller with any lots: on the package Lots tab, Add lots and Remove from package (while the package is not sold). Includes the single-lot package ("Create a package from this lot").' },
           id: { term: 'ID', text: 'Package number, generated on creation and fixed afterwards. It is the public address ("#12") and everyone sees it.' },
           name: { term: 'Name and description', text: 'What the buyer sees. In English, like the rest of the site.' },
           responsible: {
@@ -807,7 +821,8 @@ export default {
           b: 'Proposals are never public: restricted or internal.',
           c: 'A file belongs to the package (gallery and catalog cover) or to a lot. A lot file follows the lot into every package; who sees it depends on the best access among those packages.',
           d: 'Before uploading a PDF, check it for prices, values or buyer names. If it has any, use Internal.',
-          e: 'To upload: click Add files, drag the files onto the page, or paste an image with Ctrl+V (a screenshot, for example); all three open the upload window. Check the list and click Upload. Cancel discards the list.'
+          e: 'To upload: click Add files, drag the files onto the page, or paste an image with Ctrl+V (a screenshot, for example); all three open the upload window. Check the list and click Upload. Cancel discards the list.',
+          f: 'Tags (optional): one or more per file, when uploading or later, in the list on the Photos and files tab. The field suggests the commercial family and site of the lots and the tags already in use. On the package page, with any lot filter (family, site or search), the package gallery and documents show only the files with a tag (or title) equal to the chosen chip or containing the searched text; a file with no tag and no title does not show under a filter. Case and accents do not matter. Lot files do not change: they stay on the row of each lot.'
         }
       },
       access: {
@@ -970,6 +985,8 @@ export default {
     LOT_SOLD_BY_PACKAGE: 'This lot was sold by a package ({packages}). Undo the package sale before adjusting it.',
     LOT_WITHDRAWN: 'This lot was withdrawn from the spreadsheet.',
     LOT_STATUS_INVALID: 'Choose a valid status.',
+    LOT_TITLE_REQUIRED: 'The lot description is required.',
+    LOT_VALUE_UNKNOWN: 'Choose a value that already exists.',
     ATTACHMENT_FILE_TYPE: 'File type not accepted. Accepted types: {allowed}.',
     IMPORT_FILE_TYPE: 'Send an Excel file (.xlsx, .xlsm or .xls).',
     IMPORT_UNREADABLE: 'The spreadsheet could not be read.',

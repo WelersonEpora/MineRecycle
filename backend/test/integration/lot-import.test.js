@@ -86,8 +86,8 @@ test("lot import", { skip }, async (t) => {
         ["L-4", "unavailable"]
       ]
     );
-    // Preço nunca entra.
-    assert.equal(Object.keys(lots[0].get()).some((k) => /price|value/i.test(k)), false);
+    // Preço nunca entra (sheetValues é o que a planilha dizia dos campos editados, ESP-06).
+    assert.equal(Object.keys(lots[0].get()).some((k) => k !== "sheetValues" && /price|value/i.test(k)), false);
     assert.equal(lots.find((l) => l.lotNumber === "L-3").soldBySheet, true);
 
     const water = await pkgBy("linked_system", "Water System");
@@ -191,7 +191,8 @@ test("lot import", { skip }, async (t) => {
     // Coluna "Ajuste manual" (2026-11-24): vazia, o lote não foi ajustado à mão.
     assert.equal(l2[10], "");
     assert.equal(l2[11], ""); // Storage editado
-    assert.match(l2[12], /Water System/);
+    assert.equal(l2[12], ""); // Dados editados (ESP-06)
+    assert.match(l2[13], /Water System/);
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);

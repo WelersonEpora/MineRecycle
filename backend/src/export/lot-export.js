@@ -2,6 +2,7 @@
 
 const XLSX = require("xlsx");
 const { compareLotNumbers } = require("../domain/auto-packages");
+const { sheetValueOf, LOT_EDIT_FIELDS } = require("../domain/lot-edit");
 
 // Exportação dos lotes para planilha (decisão de 2026-11-19). Regra pura: recebe os lotes e devolve o .xlsx.
 //
@@ -11,6 +12,8 @@ const { compareLotNumbers } = require("../domain/auto-packages");
 // - STATUS sai como a planilha disse (sheet_status), nunca a situação no sistema: um lote vendido por um pacote sairia
 //   "Sold" e, reimportado, ficaria vendido pela planilha, o que não tem volta. O ajuste manual (2026-11-24) aparece só
 //   na coluna informativa "Ajuste manual", para a equipe levar à planilha.
+// - Campos editados pelo vendedor (ESP-06, 2026-12-04): como o Storage, as colunas da importação levam o que a
+//   planilha disse, e a edição vai na coluna informativa "Dados editados" (senão a volta tiraria a edição da regra).
 // - Sempre todos os lotes, sem filtro, e só os não retirados: lote fora do arquivo vira retirado na importação.
 // Nunca há coluna de preço ou valor (o modelo não tem).
 
@@ -19,12 +22,12 @@ const SHEET_NAME = "Matriz de lotes";
 // Mesmos nomes da planilha do cliente (reconhecidos por LOT_COLUMNS em import/lot-sheet.js).
 const IMPORT_COLUMNS = [
   { header: "Lot Number", value: (l) => l.lotNumber },
-  { header: "Site Name", value: (l) => l.siteName },
-  { header: "Title / Equipment Description", value: (l) => l.title },
-  { header: "Master Supplier", value: (l) => l.masterSupplier },
-  { header: "Equipamento ou sistema vinculado", value: (l) => l.linkedSystem },
-  { header: "Família comercial", value: (l) => l.commercialFamily },
-  { header: "Subfamília", value: (l) => l.subfamily },
+  { header: "Site Name", value: (l) => sheetValueOf(l, "siteName") },
+  { header: "Title / Equipment Description", value: (l) => sheetValueOf(l, "title") },
+  { header: "Master Supplier", value: (l) => sheetValueOf(l, "masterSupplier") },
+  { header: "Equipamento ou sistema vinculado", value: (l) => sheetValueOf(l, "linkedSystem") },
+  { header: "Família comercial", value: (l) => sheetValueOf(l, "commercialFamily") },
+  { header: "Subfamília", value: (l) => sheetValueOf(l, "subfamily") },
   { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[l.sheetStatus] ?? "" },
   // Coluna opcional da importação (2026-11-30). Sai sempre e, como o STATUS, com o que a planilha disse: a edição do
   // vendedor vai na coluna informativa "Storage editado" (senão a volta tiraria a edição da regra de reimportação).
@@ -40,6 +43,8 @@ const LABELS = {
     systemStatus: "System status",
     manualStatus: "Manual adjustment",
     storageEdited: "Edited storage",
+    dataEdited: "Edited data",
+    fields: { title: "Description", masterSupplier: "Supplier", siteName: "Site", linkedSystem: "Linked system", commercialFamily: "Commercial family", subfamily: "Subfamily" },
     empty: "(empty)",
     packages: "Packages",
     sellerDescription: "Seller description",
@@ -50,6 +55,8 @@ const LABELS = {
     systemStatus: "Situação no sistema",
     manualStatus: "Ajuste manual",
     storageEdited: "Storage editado",
+    dataEdited: "Dados editados",
+    fields: { title: "Descrição", masterSupplier: "Fornecedor", siteName: "Site", linkedSystem: "Sistema vinculado", commercialFamily: "Família comercial", subfamily: "Subfamília" },
     empty: "(vazio)",
     packages: "Pacotes",
     sellerDescription: "Descrição do vendedor",
@@ -62,13 +69,14 @@ const LABELS = {
 //           storageEditedAt, status, manualStatus, description, packages: [{ number, name }], attachmentCount }]
 function buildLotWorkbook(lots, { lang = "en" } = {}) {
   const t = LABELS[lang] || LABELS.en;
-  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.storageEdited, t.packages, t.sellerDescription, t.files];
+  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.storageEdited, t.dataEdited, t.packages, t.sellerDescription, t.files];
   const sorted = [...lots].sort((a, b) => compareLotNumbers(a.lotNumber, b.lotNumber));
   const rows = sorted.map((l) => [
     ...IMPORT_COLUMNS.map((c) => c.value(l) ?? ""),
     t.status[l.status] ?? l.status,
     l.manualStatus ? (t.status[l.manualStatus] ?? l.manualStatus) : "",
     l.storageEditedAt ? (l.storage ?? t.empty) : "",
+    editedData(l, t),
     (l.packages || []).map((p) => `#${p.number} ${p.name}`).join("; "),
     l.description ?? "",
     l.attachmentCount || 0
@@ -79,11 +87,19 @@ function buildLotWorkbook(lots, { lang = "en" } = {}) {
     const cell = sheet[XLSX.utils.encode_cell({ r, c: 0 })];
     if (cell) cell.t = "s";
   }
-  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 16, 40, 40, 8].map((wch) => ({ wch }));
+  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 16, 40, 40, 40, 8].map((wch) => ({ wch }));
   sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, SHEET_NAME);
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+}
+
+// "Família comercial: Motors; Site: (vazio)": os campos editados, com o valor que vale no sistema.
+function editedData(lot, t) {
+  const saved = lot.sheetValues || {};
+  return LOT_EDIT_FIELDS.filter((f) => Object.hasOwn(saved, f))
+    .map((f) => `${t.fields[f]}: ${lot[f] ?? t.empty}`)
+    .join("; ");
 }
 
 // "MineRecycle - Lotes - 2026-11-19.xlsx" (data no fuso do Brasil).

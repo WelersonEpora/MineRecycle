@@ -16,14 +16,14 @@
       </span>
     </li>
   </ul>
-  <p v-else class="text-secondary small mb-0">{{ t('package.noDocuments') }}</p>
+  <p v-else class="text-secondary small mb-0">{{ emptyText || t('package.noDocuments') }}</p>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../composables/useFormat.js'
 
-defineProps({ documents: { type: Array, required: true } })
+defineProps({ documents: { type: Array, required: true }, emptyText: { type: String, default: '' } })
 const { t } = useI18n()
 const f = useFormat()
 

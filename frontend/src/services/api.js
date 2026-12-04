@@ -56,6 +56,7 @@ export const api = {
   lots: (params) => data(http.get('/seller/lots', { params })),
   lotIds: (params) => data(http.get('/seller/lots/ids', { params })),
   lotFacets: () => data(http.get('/seller/lots/facets')),
+  lotFieldValues: () => data(http.get('/seller/lots/field-values')),
   lot: (id) => data(http.get(`/seller/lots/${id}`)),
   updateLot: (id, body) => data(http.patch(`/seller/lots/${id}`, body)),
   setLotStatus: (id, body) => data(http.put(`/seller/lots/${id}/status`, body)),
@@ -88,6 +89,8 @@ export const api = {
       })
     )
   },
+  // Sugestões do campo de TAGs dos arquivos (ESP-10).
+  attachmentTagSuggestions: (owner) => data(http.get(ownerPath(owner).replace(/attachments$/, 'attachment-tags'))),
   updateAttachment: (attId, body) => data(http.patch(`/seller/attachments/${attId}`, body)),
   deleteAttachment: (attId) => http.delete(`/seller/attachments/${attId}`),
 

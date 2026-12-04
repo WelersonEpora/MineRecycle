@@ -75,6 +75,10 @@ const Lot = sequelize.define(
     sheetStorage: { type: DataTypes.STRING(60) },
     storageEditedBy: { type: DataTypes.UUID },
     storageEditedAt: { type: DataTypes.DATE },
+    // Edição dos campos da planilha (ESP-06, 2026-12-04): o que a planilha dizia dos campos editados, e quem/quando.
+    sheetValues: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+    dataEditedBy: { type: DataTypes.UUID },
+    dataEditedAt: { type: DataTypes.DATE },
     description: { type: DataTypes.TEXT },
     sheetStatus: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "available" },
     soldBySheet: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
@@ -131,6 +135,8 @@ const Attachment = sequelize.define(
     width: { type: DataTypes.INTEGER },
     height: { type: DataTypes.INTEGER },
     sortOrder: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    // TAGs para o filtro dos arquivos na página do pacote (ESP-10, 2026-12-04).
+    tags: { type: DataTypes.ARRAY(DataTypes.STRING(60)), allowNull: false, defaultValue: [] },
     uploadedBy: { type: DataTypes.UUID }
   },
   { tableName: "attachment" }
@@ -223,6 +229,7 @@ Lot.hasMany(LotSale, { foreignKey: "lotId", as: "sales" });
 Package.hasMany(LotSale, { foreignKey: "packageId", as: "lotSales" });
 Lot.belongsTo(User, { foreignKey: "manualStatusBy", as: "manualStatusUser" });
 Lot.belongsTo(User, { foreignKey: "storageEditedBy", as: "storageEditedUser" });
+Lot.belongsTo(User, { foreignKey: "dataEditedBy", as: "dataEditedUser" });
 LotSale.belongsTo(Lot, { foreignKey: "lotId", as: "lot" });
 LotSale.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 Package.hasMany(Attachment, { foreignKey: "packageId", as: "attachments" });

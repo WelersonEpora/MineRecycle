@@ -23,13 +23,13 @@
       @update:show="(v) => !busy && (uploadOpen = v)"
     >
       <div class="row g-3">
-        <div class="col-6 col-md-3">
+        <div class="col-6">
           <label class="form-label small" for="mr-up-kind">{{ t('attachments.kind') }}</label>
           <select id="mr-up-kind" v-model="kind" class="form-select form-select-sm">
             <option v-for="k in KINDS" :key="k" :value="k">{{ f.kindLabel(k) }}</option>
           </select>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6">
           <label class="form-label small" for="mr-up-vis">{{ t('attachments.visibility') }}</label>
           <select id="mr-up-vis" v-model="visibility" class="form-select form-select-sm">
             <option value="public">{{ t('enums.visibility.public') }}</option>
@@ -40,6 +40,11 @@
         <div class="col-12">
           <label class="form-label small" for="mr-up-title">{{ t('attachments.titleSingleOnly') }}</label>
           <input id="mr-up-title" v-model="title" class="form-control form-control-sm" maxlength="200" :disabled="files.length > 1" />
+        </div>
+        <div class="col-12">
+          <label class="form-label small" for="mr-up-tags">{{ t('attachments.tags') }}</label>
+          <TagInput id="mr-up-tags" v-model="tags" :suggestions="suggestions" :disabled="busy" />
+          <div class="form-text">{{ t('attachments.tagsHint') }}</div>
         </div>
         <div class="col-12">
           <!-- Área de envio: clicar, arrastar ou colar (Ctrl+V, fora dos campos de texto). A soltura é tratada no
@@ -115,6 +120,7 @@
             <a :href="p.url" target="_blank" rel="noopener"><img :src="p.thumbUrl" class="mr-cover" alt="" loading="lazy" /></a>
             <div class="p-2 small d-flex flex-column gap-1 flex-grow-1">
               <input :value="p.title" class="form-control form-control-sm" :placeholder="t('attachments.title')" @change="patch(p, { title: $event.target.value })" />
+              <TagInput :model-value="p.tags" :suggestions="suggestions" :placeholder="t('attachments.tags')" @update:model-value="(v) => patch(p, { tags: v })" />
               <div class="d-flex align-items-center gap-1 mt-auto">
                 <VisibilityToggle :att="p" @toggle="toggleVisibility(p)" />
                 <button class="btn btn-sm btn-link px-1 ms-auto" :title="t('attachments.moveUp')" :disabled="i === 0" @click="move(photos, i, -1)"><i class="bi bi-arrow-left"></i></button>
@@ -135,6 +141,7 @@
             <tr>
               <th>{{ t('attachments.title') }}</th>
               <th>{{ t('attachments.kind') }}</th>
+              <th style="min-width: 14rem">{{ t('attachments.tags') }}</th>
               <th>{{ t('attachments.visibility') }}</th>
               <th class="mr-num">{{ t('attachments.size') }}</th>
               <th></th>
@@ -150,6 +157,9 @@
                 <select :value="d.kind" class="form-select form-select-sm" @change="patch(d, { kind: $event.target.value })">
                   <option v-for="k in KINDS.filter((x) => x !== 'photo')" :key="k" :value="k">{{ f.kindLabel(k) }}</option>
                 </select>
+              </td>
+              <td>
+                <TagInput :model-value="d.tags" :suggestions="suggestions" :placeholder="t('attachments.tags')" @update:model-value="(v) => patch(d, { tags: v })" />
               </td>
               <td><VisibilityToggle :att="d" @toggle="toggleVisibility(d)" /></td>
               <td class="mr-num small">{{ f.bytes(d.sizeBytes) }}</td>
@@ -170,6 +180,7 @@ import { useFormat, KINDS } from '../../composables/useFormat.js'
 import { confirmDialog, notify } from '../../composables/useDialog.js'
 import { api } from '../../services/api.js'
 import ModalDialog from '../ModalDialog.vue'
+import TagInput from './TagInput.vue'
 import { MAX_FILES, isImageFile, isTextField, mergeFiles, pastedFileName } from '../../utils/pending-files.js'
 
 // Dono dos anexos: { packageId } ou { lotId }. O anexo do lote aparece em todos os pacotes que contêm o lote.
@@ -182,6 +193,9 @@ const items = ref([])
 const kind = ref('photo')
 const visibility = ref('public')
 const title = ref('')
+// TAGs do envio (as mesmas para todos os arquivos) e as sugestões: família e site dos lotes e TAGs já usadas.
+const tags = ref([])
+const suggestions = ref([])
 // Arquivos escolhidos e ainda não enviados: { key, file, preview } (preview = URL local da miniatura, só imagem).
 const files = ref([])
 const fileInput = ref(null)
@@ -233,6 +247,7 @@ function openUpload(initial = []) {
   kind.value = 'photo'
   visibility.value = 'public'
   title.value = ''
+  tags.value = []
   uploadError.value = ''
   dragDepth.value = 0
   if (initial.length) {
@@ -303,6 +318,14 @@ async function load() {
   items.value = await api.attachments(props.owner)
 }
 
+async function loadSuggestions() {
+  try {
+    suggestions.value = (await api.attachmentTagSuggestions(props.owner)).items
+  } catch {
+    suggestions.value = []
+  }
+}
+
 function changed() {
   emit('changed', items.value)
 }
@@ -317,13 +340,19 @@ async function upload() {
     await api.uploadAttachments(
       props.owner,
       files.value.map((p) => p.file),
-      { kind: kind.value, visibility: kind.value === 'proposal' && visibility.value === 'public' ? 'restricted' : visibility.value, title: n === 1 ? title.value : '' },
+      {
+        kind: kind.value,
+        visibility: kind.value === 'proposal' && visibility.value === 'public' ? 'restricted' : visibility.value,
+        title: n === 1 ? title.value : '',
+        tags: tags.value.length ? JSON.stringify(tags.value) : ''
+      },
       (p) => (progress.value = p)
     )
     clearFiles()
     uploadOpen.value = false
     notify(t('attachments.uploaded', { n }, n))
     await load()
+    loadSuggestions()
     changed()
   } catch (err) {
     uploadError.value = f.errorMessage(err)
@@ -337,6 +366,7 @@ async function patch(att, body) {
   try {
     const updated = await api.updateAttachment(att.id, body)
     items.value = items.value.map((a) => (a.id === att.id ? updated : a))
+    if (body.tags) loadSuggestions()
     changed()
   } catch (err) {
     error.value = f.errorMessage(err)
@@ -406,6 +436,7 @@ onMounted(() => {
   document.addEventListener('dragleave', onDocDragLeave)
   document.addEventListener('drop', onDocDrop)
   load()
+  loadSuggestions()
 })
 onBeforeUnmount(() => {
   document.removeEventListener('paste', onPaste)

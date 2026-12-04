@@ -28,7 +28,7 @@
       </li>
     </ul>
 
-    <!-- Dados: só leitura. Os da planilha mudam só pela importação; a descrição do vendedor e o ajuste da situação
+    <!-- Dados: só leitura. "Editar" (campos da planilha, descrição do vendedor e armazenamento) e o ajuste da situação
          abrem num modal. -->
     <template v-if="tab === 'details'">
     <!-- Situação no sistema e o ajuste manual (2026-11-24). -->
@@ -66,23 +66,22 @@
           </dd>
         </dl>
         <h2 class="h6 text-secondary mt-3">{{ t('lots.fromSheet') }}</h2>
+        <!-- Campos da planilha (ESP-06, 2026-12-04): editáveis em "Editar"; a edição de cada campo vale até a importação
+             trazer outro valor para ele. -->
+        <p v-if="lot.dataEditedAt" class="small text-secondary mb-2"><i class="bi bi-pencil"></i> {{ dataLine }}. {{ t('lots.fieldsEditedHint') }}</p>
         <dl class="mr-details mb-0">
           <dt>{{ t('lots.lotNumber') }}</dt>
           <dd class="mr-mono">{{ lot.lotNumber }}</dd>
-          <dt>{{ t('lots.title') }}</dt>
-          <dd>{{ lot.title }}</dd>
-          <dt>{{ t('lots.supplier') }}</dt>
-          <dd>{{ lot.masterSupplier || '—' }}</dd>
-          <dt>{{ t('lots.site') }}</dt>
-          <dd>{{ lot.siteName || '—' }}</dd>
-          <dt>{{ t('lots.storage') }}</dt>
-          <dd>{{ lot.sheetStorage || '—' }}</dd>
-          <dt>{{ t('lots.linkedSystem') }}</dt>
-          <dd>{{ lot.linkedSystem || '—' }}</dd>
-          <dt>{{ t('lots.family') }}</dt>
-          <dd>{{ lot.commercialFamily || '—' }}</dd>
-          <dt>{{ t('lots.subfamily') }}</dt>
-          <dd>{{ lot.subfamily || '—' }}</dd>
+          <template v-for="row in sheetRows" :key="row.field">
+            <dt>{{ t(row.label) }}</dt>
+            <dd>
+              {{ row.value || '—' }}
+              <div v-if="row.edited" class="small text-secondary">
+                <span class="badge text-bg-light border">{{ t('lots.edited') }}</span>
+                {{ t('lots.storageSheet', { value: row.sheet || t('lots.emptyValue') }) }}
+              </div>
+            </dd>
+          </template>
           <dt>{{ t('lots.sheetStatus') }}</dt>
           <dd>{{ f.lotStatusLabel(lot.sheetStatus) }}</dd>
           <dt>{{ t('lots.imported') }}</dt>
@@ -123,9 +122,26 @@
       <AttachmentsPanel :owner="{ lotId: lot.id }" @changed="load" />
     </section>
 
-    <!-- "Editar lote": descrição e armazenamento. Persistente: clique fora e Esc não fecham, para não perder o que foi
-         digitado. -->
+    <!-- "Editar lote": campos da planilha (ESP-06), descrição do vendedor e armazenamento, numa gravação só.
+         Persistente: clique fora e Esc não fecham, para não perder o que foi digitado. -->
     <ModalDialog v-model:show="editing" :title="t('lots.editLot')" size="lg" persistent scrollable>
+      <p class="small text-secondary">{{ t('lots.fieldsEditIntro') }}</p>
+      <label class="form-label small fw-medium" for="mr-lot-title">{{ t('lots.title') }} *</label>
+      <textarea id="mr-lot-title" v-model="fields.title" rows="2" class="form-control" :class="{ 'is-invalid': titleMissing }" maxlength="5000"></textarea>
+      <div v-if="titleMissing" class="invalid-feedback">{{ t('errors.LOT_TITLE_REQUIRED') }}</div>
+      <SheetHint field="title" />
+      <div class="row g-3 mt-0">
+        <div v-for="field in LIST_FIELDS" :key="field" class="col-md-6">
+          <label class="form-label small fw-medium" :for="`mr-lot-${field}`">{{ t(FIELD_LABELS[field]) }}</label>
+          <!-- Só valores que já existem na base, para não surgirem grafias diferentes. -->
+          <select :id="`mr-lot-${field}`" v-model="fields[field]" class="form-select">
+            <option value="">—</option>
+            <option v-for="v in optionsFor(field)" :key="v" :value="v">{{ v }}</option>
+          </select>
+          <SheetHint :field="field" />
+        </div>
+      </div>
+      <hr />
       <label class="form-label small fw-medium" for="mr-lot-desc">{{ t('lots.description') }}<HelpTip :text="t('lots.descriptionHint')" :label="t('seller.fields.help', { field: t('lots.description') })" /></label>
       <textarea id="mr-lot-desc" v-model="description" rows="8" class="form-control"></textarea>
       <label class="form-label small fw-medium mt-3" for="mr-lot-storage">{{ t('lots.storage') }}<HelpTip :text="t('lots.storageEditIntro')" :label="t('seller.fields.help', { field: t('lots.storage') })" /></label>
@@ -143,7 +159,7 @@
       <div v-if="editError" class="alert alert-danger py-2 small mt-3">{{ editError }}</div>
       <template #footer>
         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="editing = false">{{ t('common.cancel') }}</button>
-        <button class="btn btn-accent btn-sm" :disabled="busy" @click="saveLot">{{ busy ? t('common.saving') : t('common.save') }}</button>
+        <button class="btn btn-accent btn-sm" :disabled="busy || titleMissing" @click="saveLot">{{ busy ? t('common.saving') : t('common.save') }}</button>
       </template>
     </ModalDialog>
     <!-- Ajuste manual da situação. Persistente, como a edição do lote. -->
@@ -171,7 +187,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../composables/useFormat.js'
 import { notify } from '../../composables/useDialog.js'
@@ -183,7 +199,8 @@ import ModalDialog from '../../components/ModalDialog.vue'
 import DataTableCard from '../../components/table/DataTableCard.vue'
 import AttachmentsPanel from '../../components/seller/AttachmentsPanel.vue'
 
-// Página do lote, no mesmo arranjo da página do pacote: Dados (situação, planilha e descrição do vendedor), Pacotes em
+// Página do lote, no mesmo arranjo da página do pacote: Dados (situação, campos da planilha, editáveis desde 2026-12-04,
+// e descrição do vendedor), Pacotes em
 // que o lote está e Fotos e arquivos do lote (acompanham o lote em todos os pacotes).
 const f = useFormat()
 const t = f.t
@@ -203,6 +220,19 @@ const statusNote = ref('')
 const statusError = ref('')
 const storage = ref('')
 const storageSuggestions = ref([])
+// Campos da planilha no formulário (ESP-06) e os valores existentes para os selects.
+const EDIT_FIELDS = ['title', 'masterSupplier', 'siteName', 'linkedSystem', 'commercialFamily']
+const LIST_FIELDS = EDIT_FIELDS.slice(1)
+const FIELD_LABELS = {
+  title: 'lots.title',
+  masterSupplier: 'lots.supplier',
+  siteName: 'lots.site',
+  linkedSystem: 'lots.linkedSystem',
+  commercialFamily: 'lots.family'
+}
+const fields = reactive(Object.fromEntries(EDIT_FIELDS.map((f) => [f, ''])))
+const fieldValues = ref({})
+const titleMissing = computed(() => editing.value && !fields.title.trim())
 const tab = ref(TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
@@ -220,6 +250,48 @@ const manualLine = computed(() => {
   const date = f.dateTime(l.manualStatusAt)
   return l.manualStatusByName ? t('lots.manualBy', { name: l.manualStatusByName, date }) : t('lots.manualByUnknown', { date })
 })
+
+// O que a planilha diz do campo (o guardado, se o campo foi editado).
+const sheetValue = (field) => (lot.value && Object.hasOwn(lot.value.sheetValues || {}, field) ? lot.value.sheetValues[field] : lot.value?.[field]) ?? null
+
+// Linhas da seção da planilha na aba Dados (o armazenamento da planilha fica no meio, como na planilha).
+const sheetRows = computed(() => {
+  const rows = EDIT_FIELDS.map((field) => ({
+    field,
+    label: FIELD_LABELS[field],
+    value: lot.value[field],
+    edited: Object.hasOwn(lot.value.sheetValues || {}, field),
+    sheet: sheetValue(field)
+  }))
+  rows.splice(3, 0, { field: 'storage', label: 'lots.storage', value: lot.value.sheetStorage, edited: false })
+  return rows
+})
+
+const dataLine = computed(() => {
+  const l = lot.value
+  if (!l?.dataEditedAt) return ''
+  const date = f.dateTime(l.dataEditedAt)
+  return l.dataEditedByName ? t('lots.storageEditedBy', { name: l.dataEditedByName, date }) : t('lots.storageEditedByUnknown', { date })
+})
+
+// Opções do select: valores da base, mais o atual e o da planilha (para poder voltar a eles).
+function optionsFor(field) {
+  const set = new Set(fieldValues.value[field] || [])
+  for (const v of [lot.value?.[field], sheetValue(field)]) if (v) set.add(v)
+  return [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+}
+
+// "Na planilha: X" e o atalho para voltar ao valor da planilha, quando o campo difere dela.
+const SheetHint = (p) => {
+  const sheet = sheetValue(p.field) ?? ''
+  if ((fields[p.field] || '').trim() === sheet) return null
+  return h('div', { class: 'small text-secondary mt-1' }, [
+    t('lots.storageSheet', { value: sheet || t('lots.emptyValue') }),
+    ' ',
+    h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 align-baseline ms-1', onClick: () => (fields[p.field] = sheet) }, t('lots.storageUseSheet'))
+  ])
+}
+SheetHint.props = ['field']
 
 const storageLine = computed(() => {
   const l = lot.value
@@ -251,12 +323,14 @@ async function load() {
 // Cada abertura parte do que está gravado.
 // Sugestões de armazenamento: os valores já usados nos lotes.
 async function openEdit() {
+  for (const field of EDIT_FIELDS) fields[field] = lot.value[field] || ''
   description.value = lot.value.description || ''
   storage.value = lot.value.storage || ''
   editError.value = ''
   editing.value = true
-  const facets = await api.lotFacets().catch(() => null)
+  const [facets, values] = await Promise.all([api.lotFacets().catch(() => null), api.lotFieldValues().catch(() => ({}))])
   storageSuggestions.value = (facets?.storage || []).map((o) => o.value).filter(Boolean)
+  fieldValues.value = values
 }
 
 // Igual ao gravado não muda nada (nem marca o armazenamento como editado).
@@ -264,7 +338,7 @@ async function saveLot() {
   busy.value = true
   editError.value = ''
   try {
-    await api.updateLot(lot.value.id, { description: description.value, storage: storage.value })
+    await api.updateLot(lot.value.id, { ...fields, description: description.value, storage: storage.value })
     await load()
     editing.value = false
     notify(t('seller.saved'))

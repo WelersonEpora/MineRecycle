@@ -54,11 +54,14 @@ const LOTS = [
   {
     id: "c",
     lotNumber: "3",
-    siteName: "Site B",
     title: "Fictitious truck",
     masterSupplier: "Beta",
     linkedSystem: "Fleet",
-    commercialFamily: null,
+    // Campos editados pelo vendedor (ESP-06): a planilha diz Site B e família vazia.
+    siteName: "Site C",
+    commercialFamily: "Trucks",
+    sheetValues: { siteName: "Site B", commercialFamily: null },
+    dataEditedAt: new Date("2026-12-04T12:00:00Z"),
     subfamily: null,
     sheetStatus: "unavailable",
     soldBySheet: false,
@@ -91,6 +94,7 @@ test("one sheet in the import format, natural lot order, extra columns after", (
     "Situação no sistema",
     "Ajuste manual",
     "Storage editado",
+    "Dados editados",
     "Pacotes",
     "Descrição do vendedor",
     "Arquivos"
@@ -103,8 +107,9 @@ test("one sheet in the import format, natural lot order, extra columns after", (
   assert.equal(pump[9], "Vendido");
   assert.equal(pump[10], "");
   assert.equal(pump[11], "");
-  assert.equal(pump[12], "#3 Water; #9 Pump set");
-  assert.equal(pump[13], "Checked on site");
+  assert.equal(pump[12], "");
+  assert.equal(pump[13], "#3 Water; #9 Pump set");
+  assert.equal(pump[14], "Checked on site");
   // Ajuste manual: STATUS continua o da planilha; o ajuste aparece só na coluna informativa.
   assert.equal(rows[1][7], "Sold");
   // Storage editado: a coluna da importação leva o da planilha; a edição vai na coluna informativa.
@@ -114,6 +119,10 @@ test("one sheet in the import format, natural lot order, extra columns after", (
   assert.equal(rows[1][10], "Disponível");
   assert.equal(rows[2][7], "Collected by court officer");
   assert.equal(rows[2][8], "");
+  // Campos editados: as colunas da importação levam o da planilha; a edição vai em "Dados editados".
+  assert.equal(rows[2][1], "Site B");
+  assert.equal(rows[2][5], "");
+  assert.equal(rows[2][12], "Site: Site C; Família comercial: Trucks");
   assert.ok(!rows[0].some((h) => /price|preço|valor|value/i.test(h)));
 });
 
@@ -136,6 +145,8 @@ test("importing the export back changes nothing", () => {
   assert.equal(plan.summary.updated, 0);
   assert.equal(plan.summary.withdrawn, 0);
   assert.equal(plan.summary.packagesCreated, 0);
+  // As edições dos campos continuam valendo depois da volta.
+  assert.deepEqual(plan.fieldsCleared, []);
 });
 
 test("file name uses the Brazil date", () => {

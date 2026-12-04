@@ -107,6 +107,34 @@ test("a seller edit of Storage stays while the sheet says the same, and is repla
   assert.equal(plan([row("1")], [edited("1")]).lots.update.length, 0);
 });
 
+test("seller edits of sheet fields stay while the sheet says the same, and packages follow the sheet", () => {
+  const at = new Date("2026-12-04T12:00:00Z");
+  const edited = existing("1", { title: "Pump 10 HP", commercialFamily: "Motors", sheetValues: { title: "Item 1", commercialFamily: null }, dataEditedAt: at, dataEditedBy: "u1" });
+  const same = plan([row("1")], [edited]);
+  assert.equal(same.lots.update.length, 0);
+  assert.deepEqual(same.fieldsCleared, []);
+  // A família editada não vira pacote automático: os pacotes novos se formam pelo que a planilha diz.
+  assert.ok(!same.packages.create.some((c) => c.sourceValue === "Motors"));
+
+  const familyChanged = plan([row("1", { commercialFamily: "Pumps" })], [edited]);
+  const u = familyChanged.lots.update[0];
+  assert.deepEqual(u.changes, { commercialFamily: { from: "Motors", to: "Pumps" } });
+  assert.equal(u.data.title, "Pump 10 HP");
+  assert.deepEqual(u.data.sheetValues, { title: "Item 1" });
+  assert.equal(u.data.dataEditedAt, undefined);
+  assert.deepEqual(familyChanged.fieldsCleared, [{ lotNumber: "1", field: "commercialFamily", value: "Motors", sheetValue: "Pumps" }]);
+
+  // A planilha muda os dois campos: nenhuma edição sobra, e quem/quando sai junto.
+  const both = plan([row("1", { commercialFamily: "Pumps", title: "Pump" })], [edited]);
+  assert.deepEqual(both.lots.update[0].data.sheetValues, {});
+  assert.equal(both.lots.update[0].data.dataEditedAt, null);
+  // A planilha passou a dizer o mesmo que a edição: a marcação sai sem aviso, e o lote é gravado.
+  const agreed = plan([row("1", { commercialFamily: "Motors", title: "Pump 10 HP" })], [edited]);
+  assert.equal(agreed.lots.update.length, 1);
+  assert.deepEqual(agreed.lots.update[0].changes, {});
+  assert.deepEqual(agreed.fieldsCleared, []);
+});
+
 test("lots missing from the sheet are withdrawn, and come back when they reappear", () => {
   const gone = plan([row("1")], [existing("1"), existing("2")]);
   assert.deepEqual(gone.lots.withdraw, [{ id: "id-2", lotNumber: "2" }]);

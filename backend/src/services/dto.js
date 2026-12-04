@@ -40,6 +40,9 @@ function lotDto(l, { seller = false, extra = {} } = {}) {
     out.storage = l.storage ?? null;
     out.sheetStorage = l.sheetStorage ?? null;
     out.storageEditedAt = l.storageEditedAt ?? null;
+    // Campos editados pelo vendedor (ESP-06): o que a planilha dizia de cada um, e quando.
+    out.sheetValues = l.sheetValues || {};
+    out.dataEditedAt = l.dataEditedAt ?? null;
     out.sheetStatus = l.sheetStatus;
     out.soldBySheet = l.soldBySheet;
     out.manualStatus = l.manualStatus ?? null;
@@ -61,6 +64,8 @@ function attachmentDto(a, { full }) {
     kind: a.kind,
     visibility: a.visibility,
     title: a.title,
+    // TAGs (ESP-10): também para o público, que filtra a galeria e os documentos pelo filtro dos lotes.
+    tags: a.tags || [],
     originalName: full || !isPhoto ? a.originalName : null,
     mimeType: full || !isPhoto ? a.mimeType : "image/webp",
     sizeBytes: full || !isPhoto ? Number(a.sizeBytes) : null,

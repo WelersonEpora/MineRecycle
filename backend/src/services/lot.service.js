@@ -5,14 +5,15 @@ const { sequelize, Lot, Package, PackageLot, LotSale, Attachment, User } = requi
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { planManualStatus } = require("../domain/lot-status");
 const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
+const { planLotEdit, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
 const { LOCK_KEY } = require("./lot-import.service");
 const { optionalString, uuid, isUuid, pagination } = require("../shared/validate");
 const { LOT_STATUSES } = require("../domain/constants");
 const { lotDto, packageDto, attachmentDto } = require("./dto");
 const { buildLotWorkbook, lotExportFileName } = require("../export/lot-export");
 
-// Lotes na área do vendedor (2026-11-19): lista com filtros, detalhe e a descrição do vendedor. Os campos da
-// planilha só mudam pela importação.
+// Lotes na área do vendedor (2026-11-19): lista com filtros, detalhe e "Editar lote" (descrição do vendedor,
+// armazenamento e, desde 2026-12-04, os campos da planilha, com a regra de domain/lot-edit.js).
 
 function escapeLike(s) {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -116,7 +117,8 @@ async function get(id) {
   const lot = await Lot.findByPk(uuid(id, "id"), {
     include: [
       { model: User, as: "manualStatusUser", attributes: ["name"] },
-      { model: User, as: "storageEditedUser", attributes: ["name"] }
+      { model: User, as: "storageEditedUser", attributes: ["name"] },
+      { model: User, as: "dataEditedUser", attributes: ["name"] }
     ]
   });
   if (!lot) throw new NotFoundError("Lot not found.");
@@ -128,24 +130,75 @@ async function get(id) {
   const soldBy = new Set(sales.map((s) => s.packageId));
   const attachments = await Attachment.findAll({ where: { lotId: lot.id }, order: [["sortOrder", "ASC"], ["createdAt", "ASC"]] });
   return {
-    ...lotDto(lot, { seller: true, extra: { manualStatusByName: lot.manualStatusUser?.name ?? null, storageEditedByName: lot.storageEditedUser?.name ?? null } }),
+    ...lotDto(lot, { seller: true, extra: {
+        manualStatusByName: lot.manualStatusUser?.name ?? null,
+        storageEditedByName: lot.storageEditedUser?.name ?? null,
+        dataEditedByName: lot.dataEditedUser?.name ?? null
+      }
+    }),
     packages: packages.map((p) => packageDto(p, { soldThisLot: soldBy.has(p.id) })),
     attachments: attachments.map((a) => attachmentDto(a, { full: true }))
   };
 }
 
-// "Editar lote": o vendedor altera a descrição e o armazenamento (2026-11-30); o resto vem da planilha. O
-// armazenamento segue a regra da edição (setStorage); os dois são validados antes de gravar qualquer um.
-async function update(id, body, userId) {
-  const lot = await Lot.findByPk(uuid(id, "id"));
-  if (!lot) throw new NotFoundError("Lot not found.");
-  const description = body.description === undefined ? undefined : optionalString(body.description, "description", { max: 20000 });
-  if (body.storage !== undefined && planStorageEdit(lot, body.storage).error) {
-    throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
+const LIST_COLUMNS = { masterSupplier: "master_supplier", siteName: "site_name", linkedSystem: "linked_system", commercialFamily: "commercial_family" };
+
+// Valores existentes na base para os campos de lista (selects de "Editar lote"), de todos os lotes.
+async function fieldValues() {
+  const out = {};
+  for (const field of LOT_LIST_FIELDS) {
+    const column = LIST_COLUMNS[field];
+    const rows = await sequelize.query(`SELECT DISTINCT ${column} AS value FROM lot WHERE ${column} IS NOT NULL ORDER BY ${column}`, { type: "SELECT" });
+    out[field] = rows.map((r) => r.value);
   }
-  if (description !== undefined) await lot.update({ description, updatedBy: userId });
-  if (body.storage !== undefined) await setStorage({ lotIds: [lot.id], storage: body.storage }, userId);
-  return get(lot.id);
+  return out;
+}
+
+// Para os campos de lista enviados: o valor existe em algum lote?
+async function knownValues(input, transaction) {
+  const known = {};
+  for (const field of LOT_LIST_FIELDS) {
+    const value = typeof input[field] === "string" ? cleanField(input[field]) : null;
+    if (value && (await Lot.count({ where: { [field]: value }, transaction }))) known[field] = new Set([value]);
+  }
+  return known;
+}
+
+const LOT_EDIT_ERRORS = {
+  required: ["The lot description is required.", "LOT_TITLE_REQUIRED"],
+  unknown_value: ["Choose a value that already exists.", "LOT_VALUE_UNKNOWN"]
+};
+
+// "Editar lote" numa gravação só: descrição do vendedor, armazenamento (2026-11-30, regra de setStorage) e os seis
+// campos da planilha (ESP-06, 2026-12-04): a edição de cada campo vale até uma reimportação trazer outro valor para
+// ele. Tudo é validado antes de gravar qualquer coisa. Os pacotes do lote não mudam. Usa a trava da importação.
+async function update(id, body, userId) {
+  const lotId = uuid(id, "id");
+  const description = body.description === undefined ? undefined : optionalString(body.description, "description", { max: 20000 });
+  const input = Object.fromEntries(LOT_EDIT_FIELDS.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]));
+  await sequelize.transaction(async (transaction) => {
+    await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
+    const lot = await Lot.findByPk(lotId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!lot) throw new NotFoundError("Lot not found.");
+    if (body.storage !== undefined && planStorageEdit(lot, body.storage).error) {
+      throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
+    }
+    const plan = planLotEdit(lot.get({ plain: true }), input, await knownValues(input, transaction));
+    if (plan.error) {
+      const [message, code] = LOT_EDIT_ERRORS[plan.error.code] || ["Invalid field.", undefined];
+      throw new ValidationError(message, plan.error, code);
+    }
+    const patch = {};
+    if (description !== undefined) patch.description = description;
+    if (plan.changed) {
+      const edited = Object.keys(plan.sheetValues).length > 0;
+      Object.assign(patch, plan.changes, { sheetValues: plan.sheetValues, dataEditedBy: edited ? userId : null, dataEditedAt: edited ? new Date() : null });
+    }
+    if (Object.keys(patch).length) await lot.update({ ...patch, updatedBy: userId }, { transaction });
+  });
+  // Fora da transação acima: setStorage tem a própria (com a mesma trava). Já validado.
+  if (body.storage !== undefined) await setStorage({ lotIds: [lotId], storage: body.storage }, userId);
+  return get(lotId);
 }
 
 // Armazenamento de um ou vários lotes (2026-11-30): { lotIds, storage } (vazio = sem valor). A edição vale até a
@@ -240,4 +293,4 @@ async function exportWorkbook(lang) {
   return { buffer: buildLotWorkbook(rows, { lang: language }), fileName: lotExportFileName(new Date(), language) };
 }
 
-module.exports = { list, listIds, facets, get, update, setStatus, setStorage, lotOrder, exportWorkbook };
+module.exports = { list, listIds, facets, fieldValues, get, update, setStatus, setStorage, lotOrder, exportWorkbook };

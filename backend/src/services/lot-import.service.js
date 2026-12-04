@@ -76,6 +76,7 @@ function report(importId, { result, sheetName, sheets, headerRow }) {
     disagreements: cut(result.disagreements),
     manualCleared: cut(result.manualCleared),
     storageCleared: cut(result.storageCleared),
+    fieldsCleared: cut(result.fieldsCleared),
     packages: {
       create: result.packages.create.map((c) => ({ source: c.source, sourceValue: c.sourceValue, lotCount: c.lotNumbers.length }))
     },

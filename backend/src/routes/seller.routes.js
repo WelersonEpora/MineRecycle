@@ -23,10 +23,12 @@ router.use(requireSeller);
 const userId = (req) => req.viewer.seller.id;
 
 // ---------- Lotes (decisão de 2026-11-19) ----------
-// "/lots/ids", "/lots/facets" e "/lots/export" vêm antes de "/lots/:id" para não serem lidos como id.
+// "/lots/ids", "/lots/facets", "/lots/field-values" e "/lots/export" vêm antes de "/lots/:id" para não serem lidos como id.
 router.get("/lots", async (req, res) => res.json(await lotService.list(req.query)));
 router.get("/lots/ids", async (req, res) => res.json(await lotService.listIds(req.query)));
 router.get("/lots/facets", async (_req, res) => res.json(await lotService.facets()));
+// Valores existentes para os selects de "Editar lote" (ESP-06).
+router.get("/lots/field-values", async (_req, res) => res.json(await lotService.fieldValues()));
 // Planilha de todos os lotes, no formato da importação. Nome do arquivo só com a data.
 router.get("/lots/export", async (req, res) => {
   const { buffer, fileName } = await lotService.exportWorkbook(req.query.lang);
@@ -43,6 +45,7 @@ router.patch("/lots/:id", async (req, res) => res.json(await lotService.update(r
 router.put("/lots/:id/status", async (req, res) => res.json(await lotService.setStatus(req.params.id, req.body || {}, userId(req))));
 router.post("/lots/:id/package", async (req, res) => res.status(201).json(await packageService.createFromLot(req.params.id, userId(req))));
 router.get("/lots/:id/attachments", async (req, res) => res.json(await attachmentService.list({ lotId: req.params.id })));
+router.get("/lots/:id/attachment-tags", async (req, res) => res.json(await attachmentService.suggestTags({ lotId: req.params.id })));
 router.post("/lots/:id/attachments", upload.array("files", 30), async (req, res) =>
   res.status(201).json(await attachmentService.upload({ lotId: req.params.id }, req.files, req.body || {}, userId(req)))
 );
@@ -79,6 +82,7 @@ router.put("/packages/:id/lots/order", async (req, res) => res.json(await packag
 
 // ---------- Anexos ----------
 router.get("/packages/:id/attachments", async (req, res) => res.json(await attachmentService.list({ packageId: req.params.id })));
+router.get("/packages/:id/attachment-tags", async (req, res) => res.json(await attachmentService.suggestTags({ packageId: req.params.id })));
 router.post("/packages/:id/attachments", upload.array("files", 30), async (req, res) =>
   res.status(201).json(await attachmentService.upload({ packageId: req.params.id }, req.files, req.body || {}, userId(req)))
 );

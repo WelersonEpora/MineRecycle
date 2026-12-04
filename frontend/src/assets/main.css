@@ -327,6 +327,84 @@ body {
   align-items: center;
   gap: 0.4rem;
 }
+/* Filtro (ESP-10): selo com a contagem sobre a foto, moldura vazia e espaços guardados (legenda e miniaturas). */
+.mr-gallery-filter {
+  position: absolute;
+  left: 1rem;
+  top: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--mr-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  border-radius: 99px;
+  padding: 0.2rem 0.3rem 0.2rem 0.75rem;
+  font-size: 0.85rem;
+}
+.mr-gallery-filter button {
+  border: 0;
+  background: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--mr-muted);
+}
+.mr-gallery-filter button:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--mr-ink);
+}
+/* Mesma moldura escura da foto, com um brilho suave no centro: parece a galeria sem a imagem, não área de envio. */
+.mr-gallery-empty {
+  background: radial-gradient(ellipse at center, #2a343c 0%, #1c2329 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+  padding: 1rem;
+}
+.mr-gallery-empty-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.9rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+.mr-gallery-empty-text {
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+}
+.mr-gallery-empty-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #fff;
+  border-radius: 99px;
+  padding: 0.35rem 1.1rem;
+  font-size: 0.85rem;
+  transition: background 0.15s, border-color 0.15s;
+}
+.mr-gallery-empty-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.mr-gallery-caption {
+  min-height: 1.5em;
+}
+.mr-gallery-slot {
+  aspect-ratio: 4 / 3;
+}
 .mr-gallery-strip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

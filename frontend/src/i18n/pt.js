@@ -14,7 +14,7 @@ export default {
     language: 'Idioma'
   },
   enums: {
-    source: { linked_system: 'Sistema', family: 'Família comercial', subfamily: 'Subfamília', manual: 'Montado' },
+    source: { linked_system: 'Sistema', family: 'Família comercial', subfamily: 'Subfamília', manual: 'Personalizado' },
     lotStatus: { available: 'Disponível', sold: 'Vendido', unavailable: 'Indisponível' },
     type: { bulk: 'A granel', equipment: 'Equipamento' },
     category: {
@@ -108,7 +108,9 @@ export default {
     fullscreen: 'Tela cheia',
     seeAll: 'Ver todas',
     seeAllN: 'Ver todas as {n} fotos',
-    backToPhoto: 'Voltar à foto'
+    backToPhoto: 'Voltar à foto',
+    filterCount: '{n} de {total} fotos',
+    noPhotosForFilter: 'Nenhuma foto para este filtro.'
   },
   package: {
     number: 'Pacote {number}',
@@ -116,6 +118,8 @@ export default {
     photos: 'Fotos',
     documents: 'Documentos',
     noDocuments: 'Nenhum documento disponível.',
+    noDocumentsForFilter: 'Nenhum documento para este filtro.',
+    clearFilters: 'Limpar filtros',
     lots: 'Lotes',
     noLots: 'Nenhum lote.',
     searchLots: 'Nº, descrição, fornecedor, família ou site',
@@ -151,7 +155,7 @@ export default {
     lotCount: 'Lotes',
     soldOf: '{sold} de {total} vendidos',
     automaticNote: 'Pacote automático: a importação o criou com os lotes de valor "{value}" na coluna "{level}" da planilha. Daqui em diante, os lotes são seus: a importação não mexe mais neles.',
-    manualNote: 'Pacote montado: você escolhe os lotes.',
+    manualNote: 'Pacote personalizado: você escolhe os lotes.',
     addLots: 'Adicionar lotes',
     removeLots: 'Tirar do pacote',
     removeLotsConfirm: 'Tirar {n} lote do pacote? O lote continua no sistema e nos outros pacotes. | Tirar {n} lotes do pacote? Os lotes continuam no sistema e nos outros pacotes.',
@@ -281,7 +285,10 @@ export default {
     showWithdrawn: 'Só os retirados da planilha',
     description: 'Descrição do vendedor',
     descriptionHint: 'Texto livre sobre o lote. A importação não apaga.',
-    fromSheet: 'Dados da planilha (mudam só pela importação)',
+    fromSheet: 'Dados da planilha',
+    edited: 'Editado',
+    fieldsEditedHint: 'Cada campo editado vale até uma importação trazer outro valor para ele',
+    fieldsEditIntro: 'Os campos da planilha editados aqui valem até uma importação trazer outro valor para o campo deste lote. O lote continua nos mesmos pacotes.',
     soldBySheet: 'Vendido pela planilha',
     soldByPackage: 'vendido por este pacote',
     createPackage: 'Criar pacote deste lote',
@@ -335,6 +342,8 @@ export default {
     manualCleared: 'Ajustes manuais substituídos pela planilha',
     storageCleared: 'Edições de armazenamento substituídas pela planilha',
     storageClearedHint: 'A planilha traz outro valor de Storage (armazenamento) para estes lotes, então o valor editado deixa de valer.',
+    fieldsCleared: 'Campos editados substituídos pela planilha',
+    fieldsClearedHint: 'A planilha traz outro valor para estes campos editados no sistema, então a edição deixa de valer.',
     manualClearedHint: 'O STATUS destes lotes mudou na planilha, então a situação ajustada à mão deixa de valer.',
     packagesCreated: 'Pacotes automáticos novos (rascunho)',
     more: 'e mais {n}',
@@ -363,6 +372,10 @@ export default {
     packageLevel: 'Pacote inteiro',
     title: 'Título',
     titleSingleOnly: 'Título (só para um arquivo)',
+    tags: 'Tags',
+    tagsPlaceholder: 'Digite e tecle Enter',
+    tagsHint: 'Opcional. Na página do pacote, o filtro dos lotes mostra só os arquivos cujas tags (ou título) combinam.',
+    removeTag: 'Tirar a tag {tag}',
     chooseFiles: 'Escolher arquivos',
     dropOrPaste: 'ou arraste para cá, ou cole uma imagem com Ctrl+V',
     maxFiles: 'Até {n} arquivos por envio.',
@@ -553,7 +566,8 @@ export default {
         items: {
           a: 'Fotos, ficha técnica, desenho, lista e proposta, no pacote ou no lote.',
           b: 'Arquivo do lote acompanha o lote em todos os pacotes em que ele estiver.',
-          c: 'Cada arquivo tem uma visibilidade: Público (todos), Restrito (comprador com link) ou Interno (só vendedores). Proposta nunca é pública.'
+          c: 'Cada arquivo tem uma visibilidade: Público (todos), Restrito (comprador com link) ou Interno (só vendedores). Proposta nunca é pública.',
+          d: 'Dê tags às fotos e documentos do pacote (por exemplo, a família ou o site dos lotes): quando o comprador filtra os lotes, a galeria e os documentos mostram só os arquivos cujas tags ou título combinam.'
         },
         where: 'Pacote → aba Fotos e arquivos; Lote → Fotos e arquivos'
       },
@@ -742,7 +756,7 @@ export default {
           'A fonte é a planilha de inventário do cliente, aba "Matriz de lotes". O sistema lê só as colunas de lote dessa aba; as outras colunas e abas, inclusive as de preço e valor, são ignoradas.',
         items: {
           a: 'A planilha continua sendo mantida fora do sistema. Importar de novo atualiza os lotes; nada é gravado antes da confirmação.',
-          b: 'Os dados que vêm da planilha só mudam pela importação. O vendedor acrescenta a sua descrição, fotos e arquivos, que a importação não apaga.',
+          b: 'Os dados vêm da planilha. O vendedor pode editar descrição, fornecedor, site, sistema e família de um lote (Editar, na página do lote); a edição de cada campo vale até uma importação trazer outro valor para ele. A descrição do vendedor, as fotos e os arquivos a importação nunca apaga.',
           c: 'Exportar lotes (tela Lotes) gera a planilha de todos os lotes no mesmo formato da importação, com a situação no sistema, os pacotes, a descrição do vendedor e o nº de arquivos em colunas à parte. Serve de cópia e pode ser importada de volta.',
           d: 'Para recomeçar a carga do zero, um administrador usa a Limpeza geral (Configuração): apaga todos os lotes, pacotes, fotos e arquivos, pedidos e links, e a numeração dos pacotes recomeça do 1. Usuários e contato comercial ficam. Pede a frase de confirmação e a senha, e não tem volta: exporte os lotes antes.'
         }
@@ -772,7 +786,7 @@ export default {
             term: 'Automático',
             text: 'Um por valor das colunas Sistema vinculado, Família comercial e Subfamília, criado pela importação como rascunho, com o valor como nome. Depois de criado, é igual a um manual: o vendedor edita nome, descrição, lotes e o resto, e a reimportação não mexe mais nos lotes dele.'
           },
-          manual: { term: 'Manual', text: 'Montado pelo vendedor com os lotes que quiser: na aba Lotes do pacote, Adicionar lotes e Tirar do pacote (enquanto o pacote não estiver vendido). Inclui o pacote de um lote só ("Criar pacote deste lote").' },
+          manual: { term: 'Personalizado', text: 'Montado pelo vendedor com os lotes que quiser: na aba Lotes do pacote, Adicionar lotes e Tirar do pacote (enquanto o pacote não estiver vendido). Inclui o pacote de um lote só ("Criar pacote deste lote").' },
           id: { term: 'ID', text: 'Número do pacote, gerado ao criar e fixo depois. É o endereço público ("#12") e aparece para todos.' },
           name: { term: 'Nome e descrição', text: 'O que o comprador vê. Em inglês, como o resto do site.' },
           responsible: {
@@ -807,7 +821,8 @@ export default {
           b: 'Proposta nunca é pública: fica restrita ou interna.',
           c: 'Um arquivo pode ser do pacote (galeria e capa do catálogo) ou do lote. O do lote acompanha o lote em todos os pacotes; quem vê é decidido pelo melhor acesso entre esses pacotes.',
           d: 'Antes de enviar um PDF, confira se ele tem preço, valor ou nome de comprador. Se tiver, use Interno.',
-          e: 'Para enviar: clique em Adicionar arquivos, ou arraste os arquivos para a página, ou cole uma imagem com Ctrl+V (um print, por exemplo); as três formas abrem a janela de envio. Confira a lista e clique em Enviar. Cancelar descarta a lista.'
+          e: 'Para enviar: clique em Adicionar arquivos, ou arraste os arquivos para a página, ou cole uma imagem com Ctrl+V (um print, por exemplo); as três formas abrem a janela de envio. Confira a lista e clique em Enviar. Cancelar descarta a lista.',
+          f: 'Tags (opcionais): uma ou mais por arquivo, no envio ou depois, na lista da aba Fotos e arquivos. O campo sugere a família comercial e o site dos lotes e as tags já usadas. Na página do pacote, com algum filtro nos lotes (família, site ou busca), a galeria e os documentos do pacote mostram só os arquivos com uma tag (ou título) igual ao chip escolhido ou que contenha o texto buscado; arquivo sem tag e sem título não aparece com filtro. Maiúsculas e acentos não contam. Os arquivos dos lotes não mudam: continuam na linha de cada lote.'
         }
       },
       access: {
@@ -970,6 +985,8 @@ export default {
     LOT_SOLD_BY_PACKAGE: 'Este lote foi vendido por pacote ({packages}). Desfaça a venda do pacote antes de ajustar.',
     LOT_WITHDRAWN: 'Este lote foi retirado da planilha.',
     LOT_STATUS_INVALID: 'Escolha uma situação válida.',
+    LOT_TITLE_REQUIRED: 'A descrição do lote é obrigatória.',
+    LOT_VALUE_UNKNOWN: 'Escolha um valor que já exista na base.',
     ATTACHMENT_FILE_TYPE: 'Tipo de arquivo não aceito. Tipos aceitos: {allowed}.',
     IMPORT_FILE_TYPE: 'Envie um arquivo Excel (.xlsx, .xlsm ou .xls).',
     IMPORT_UNREADABLE: 'Não foi possível ler a planilha.',

@@ -75,6 +75,15 @@
             </li>
           </ul>
         </details>
+        <details v-if="report.fieldsCleared?.total" class="mb-2" open>
+          <summary class="small fw-medium">{{ t('lotImport.fieldsCleared') }} ({{ report.fieldsCleared.total }})</summary>
+          <p class="small text-secondary mb-1">{{ t('lotImport.fieldsClearedHint') }}</p>
+          <ul class="small mb-0">
+            <li v-for="c in report.fieldsCleared.items" :key="`${c.lotNumber}-${c.field}`">
+              <span class="mr-mono">{{ c.lotNumber }}</span> · {{ fieldLabel(c.field) }}: {{ c.value ?? t('lots.emptyValue') }} → {{ c.sheetValue ?? t('lots.emptyValue') }}
+            </li>
+          </ul>
+        </details>
         <details v-if="report.packages.create.length" class="mb-2">
           <summary class="small fw-medium">{{ t('lotImport.packagesCreated') }} ({{ report.packages.create.length }})</summary>
           <ul class="small mb-0">
