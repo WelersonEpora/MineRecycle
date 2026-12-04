@@ -91,9 +91,10 @@ async function browse(where, query, { negotiationToggle }) {
   };
 }
 
-// Catálogo público: ativos e em negociação (estes só com a caixa marcada); nunca vendido, rascunho ou inativo.
+// Catálogo público: ativos e em negociação, sempre (ESP-07, 2026-12-04: a caixa "Mostrar pacotes em negociação" saiu;
+// a opção negotiationToggle continua em filterCatalog, sem uso); nunca vendido, rascunho ou inativo.
 async function listPublic(query = {}) {
-  return browse({ status: PUBLIC_STATUSES }, query, { negotiationToggle: true });
+  return browse({ status: PUBLIC_STATUSES }, query, { negotiationToggle: false });
 }
 
 async function findAccessible(number, viewer) {

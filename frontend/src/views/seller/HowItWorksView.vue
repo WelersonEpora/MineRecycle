@@ -102,7 +102,7 @@ for (const lane of LANES) for (const step of lane.steps) step.n = ++n
 const STATES = [
   { status: 'draft', catalog: false, link: false, requests: false },
   { status: 'active', catalog: true, link: true, requests: true },
-  { status: 'under_negotiation', catalog: 'withToggle', link: true, requests: true },
+  { status: 'under_negotiation', catalog: true, link: true, requests: true },
   { status: 'sold', catalog: false, link: true, requests: false },
   { status: 'inactive', catalog: false, link: false, requests: false }
 ]

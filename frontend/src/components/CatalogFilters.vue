@@ -61,18 +61,10 @@
       />
     </div>
 
-    <div class="mr-filter-result">
-      <span class="fw-semibold" aria-live="polite">{{ t('filters.count', total) }}</span>
-      <div v-if="showNegotiation" class="form-check mb-0">
-        <input
-          :id="`${idPrefix}-neg`"
-          class="form-check-input"
-          type="checkbox"
-          :checked="filters.negotiation"
-          @change="emit('set', 'negotiation', $event.target.checked)"
-        />
-        <label class="form-check-label" :for="`${idPrefix}-neg`">{{ t('filters.showNegotiation') }}</label>
-      </div>
+    <!-- Catálogo sem a faixa "N pacotes" (ESP-07, 2026-12-04: os números dos chips já dizem quantos são); fica só o
+         "Limpar filtros", quando há filtro. O link do comprador mantém a contagem. -->
+    <div v-if="showCount || activeCount" class="mr-filter-result" :class="{ 'mr-filter-result--float': !showCount }">
+      <span v-if="showCount" class="fw-semibold" aria-live="polite">{{ t('filters.count', total) }}</span>
       <button v-if="activeCount" type="button" class="btn btn-link btn-sm mr-filter-reset" @click="emit('reset')">
         {{ t('filters.clear') }}
       </button>
@@ -93,7 +85,7 @@ const props = defineProps({
   // facets da API: { level, origin, site }, cada um com { all, options: [{ value, count, name? }] }
   facets: { type: Object, default: null },
   total: { type: Number, default: 0 },
-  showNegotiation: { type: Boolean, default: false }
+  showCount: { type: Boolean, default: true }
 })
 const emit = defineEmits(['set', 'reset'])
 const f = useFormat()

@@ -81,14 +81,12 @@ test("access links and attachment visibility", { skip }, async (t) => {
     assert.equal((await anon.get(`/api/v1/files/${publicDoc.id}/original`)).status, 200);
     assert.equal((await anon.get(`/api/v1/files/${internalDoc.id}/original`)).status, 404);
     assert.equal((await anon.get(`/api/v1/files/${draftPhoto.id}/thumb`)).status, 404);
-    // Em negociação: a página é pública; na lista, só com a caixa marcada.
+    // Em negociação: a página é pública e aparece na lista (ESP-07: sem a caixa).
     assert.equal((await anon.get("/api/v1/catalog/packages/11")).status, 200);
     assert.equal((await anon.get("/api/v1/catalog/packages/13")).status, 404);
 
     const list = (await anon.get("/api/v1/catalog/packages")).data.items.map((p) => p.number);
-    assert.deepEqual(list, [10]);
-    const withNegotiation = (await anon.get("/api/v1/catalog/packages?negotiation=1")).data.items.map((p) => p.number);
-    assert.deepEqual(withNegotiation, [10, 11, 12]);
+    assert.deepEqual(list, [10, 11, 12]);
   });
 
   await t.test("restricted files are never cached; seller reads everything", async () => {
@@ -223,7 +221,7 @@ test("access links and attachment visibility", { skip }, async (t) => {
 
   await t.test("sold packages never show publicly, but stay visible on the buyer's link", async () => {
     await seller.put(`/api/v1/seller/packages/${other.id}/status`, { json: { status: "sold" } });
-    const list = (await anon.get("/api/v1/catalog/packages?negotiation=1")).data.items.map((p) => p.number);
+    const list = (await anon.get("/api/v1/catalog/packages")).data.items.map((p) => p.number);
     assert.deepEqual(list, [10, 11]);
     assert.equal((await anon.get("/api/v1/catalog/packages/12")).status, 404);
     assert.equal((await anon.get(`/api/v1/files/${negotiatingDoc.id}/original`)).status, 404);

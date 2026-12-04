@@ -1,11 +1,11 @@
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-// Estado dos filtros do catálogo e do link do comprador, refletido na URL (?q=&level=&origin=&site=&negotiation=1)
+// Estado dos filtros do catálogo e do link do comprador, refletido na URL (?q=&level=&origin=&site=)
 // para o link filtrado poder ser compartilhado. `load(params)` busca na API; a busca por texto espera o usuário parar
 // de digitar.
 // Nível = de onde veio o pacote (sistema, família, subfamília, montado); site = onde estão os lotes (2026-11-19).
-export const EMPTY_FILTERS = { q: '', level: '', origin: '', site: '', negotiation: false }
+export const EMPTY_FILTERS = { q: '', level: '', origin: '', site: '' }
 
 export function filtersFromQuery(query) {
   const one = (v) => (Array.isArray(v) ? v[0] : v) || ''
@@ -13,8 +13,7 @@ export function filtersFromQuery(query) {
     q: String(one(query.q)).slice(0, 100),
     level: String(one(query.level)),
     origin: String(one(query.origin)).toUpperCase(),
-    site: String(one(query.site)).slice(0, 120),
-    negotiation: one(query.negotiation) === '1'
+    site: String(one(query.site)).slice(0, 120)
   }
 }
 
@@ -24,11 +23,10 @@ export function filtersToQuery(f) {
   if (f.level) q.level = f.level
   if (f.origin) q.origin = f.origin
   if (f.site) q.site = f.site
-  if (f.negotiation) q.negotiation = '1'
   return q
 }
 
-// Filtros ativos (para "Limpar filtros" e o número no botão "Filtros" do celular). A caixa de negociação não conta.
+// Filtros ativos (para "Limpar filtros" e o número no botão "Filtros" do celular).
 export function activeFilterCount(f) {
   return ['level', 'origin', 'site'].filter((k) => f[k]).length + (f.q.trim() ? 1 : 0)
 }
@@ -72,7 +70,7 @@ export function useCatalogFilters(load) {
   })
 
   function reset() {
-    Object.assign(filters, { ...EMPTY_FILTERS, negotiation: filters.negotiation })
+    Object.assign(filters, EMPTY_FILTERS)
   }
 
   run()

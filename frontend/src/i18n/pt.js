@@ -627,7 +627,7 @@ export default {
         title: 'Pacote em negociação',
         items: {
           a: 'Quando a conversa avança, mude a situação do pacote para Em negociação.',
-          b: 'No catálogo, ele só aparece com a caixa "Mostrar pacotes em negociação". Outros compradores ainda podem pedir informações.'
+          b: 'Ele continua no catálogo, com a situação "Em negociação". Outros compradores ainda podem pedir informações.'
         },
         where: 'Pacotes → Mudar situação'
       },
@@ -666,7 +666,6 @@ export default {
       catalog: 'Catálogo',
       link: 'Link do comprador',
       requests: 'Pedidos',
-      withToggle: 'Com a caixa marcada',
       path: 'Caminho comum: Rascunho → Ativo → Em negociação → Vendido. Se a negociação não avança, volta para Ativo.'
     }
   },
@@ -700,7 +699,6 @@ export default {
     all: 'Todos',
     types: { bulk: 'A granel', equipment: 'Equipamentos' },
     count: 'nenhum pacote | 1 pacote | {n} pacotes',
-    showNegotiation: 'Mostrar pacotes em negociação',
     clear: 'Limpar filtros'
   },
   users: {
@@ -830,7 +828,7 @@ export default {
         rows: {
           visitor: {
             term: 'Visitante',
-            text: 'O catálogo: pacotes ativos e, com a caixa "Mostrar pacotes em negociação" marcada, os em negociação, com os lotes em oferta e os arquivos públicos. Vendidos e rascunhos nunca aparecem.'
+            text: 'O catálogo: pacotes ativos e em negociação, com os lotes em oferta e os arquivos públicos. Vendidos e rascunhos nunca aparecem.'
           },
           buyer: {
             term: 'Comprador com link',

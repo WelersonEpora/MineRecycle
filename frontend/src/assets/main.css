@@ -787,6 +787,7 @@ body {
 /* Filtros do catálogo e do link do comprador (CatalogFilters.vue, ChipGroup.vue). Mesma largura da grade e mesmo
    cartão branco com borda e canto dos cartões de pacote. */
 .mr-filters {
+  position: relative;
   background: var(--mr-card);
   border: 1px solid var(--mr-border);
   border-radius: 0.6rem;
@@ -891,6 +892,12 @@ body {
   gap: 0.4rem 1.25rem;
   font-size: 0.9rem;
 }
+/* Sem a contagem (catálogo), o "Limpar filtros" fica no canto, na altura da última linha de chips: não abre linha nova. */
+.mr-filter-result--float {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 1.1rem;
+}
 .mr-filter-reset {
   margin-left: auto;
   color: var(--mr-accent-text);
@@ -932,6 +939,9 @@ body {
   }
   .mr-filter-reset {
     margin-left: 0;
+  }
+  .mr-filter-result--float {
+    position: static;
   }
 }
 .mr-loading {

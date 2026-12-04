@@ -63,21 +63,22 @@ test("origins and catalog filters", { skip }, async (t) => {
 
   await t.test("catalog: origin in the card, facets with counts", async () => {
     const r = await get();
-    assert.deepEqual(names(r), ["Fictitious Bricks", "Fictitious Pumps"]);
+    assert.deepEqual(names(r), ["Fictitious Bricks", "Fictitious Kiln", "Fictitious Pumps"]);
     assert.deepEqual(r.items.find((p) => p.name === "Fictitious Pumps").origin, { id: vtm, name: "Niquelândia", code: "VTM" });
-    assert.equal(count(r.facets.origin, "ANM"), 1);
+    assert.equal(count(r.facets.origin, "ANM"), 2);
     assert.equal(r.facets.origin.options.find((o) => o.value === "VTM").name, "Niquelândia");
-    assert.deepEqual(r.facets.level.options, [{ value: "manual", count: 2 }]);
+    assert.equal(count(r.facets.level, "manual"), 2);
+    assert.equal(count(r.facets.level, "family"), 1);
   });
 
-  await t.test("catalog: negotiation box, level, origin and site filters, search in lots", async () => {
-    const withNeg = await get("?negotiation=1");
+  await t.test("catalog: under negotiation listed, level, origin and site filters, search in lots", async () => {
+    const withNeg = await get("");
     assert.deepEqual(names(withNeg), ["Fictitious Bricks", "Fictitious Kiln", "Fictitious Pumps"]);
     assert.equal(count(withNeg.facets.site, "Site A"), 2);
     assert.equal(count(withNeg.facets.site, "Site C"), 1);
     assert.deepEqual(withNeg.items.find((p) => p.name === "Fictitious Kiln").sites, ["Site A", "Site C"]);
-    assert.deepEqual(names(await get("?negotiation=1&origin=anm&site=Site A")), ["Fictitious Bricks", "Fictitious Kiln"]);
-    assert.deepEqual(names(await get("?negotiation=1&level=family")), ["Fictitious Kiln"]);
+    assert.deepEqual(names(await get("?origin=anm&site=Site A")), ["Fictitious Bricks", "Fictitious Kiln"]);
+    assert.deepEqual(names(await get("?level=family")), ["Fictitious Kiln"]);
     const search = await get("?q=alumina");
     assert.deepEqual(names(search), ["Fictitious Bricks"]);
     // Contagens consideram a busca.
@@ -85,7 +86,7 @@ test("origins and catalog filters", { skip }, async (t) => {
     // Curinga do ILIKE não vaza.
     assert.deepEqual(names(await get("?q=%25")), []);
     // Vendido não aparece nem pela busca.
-    assert.deepEqual(names(await get("?negotiation=1&q=truck")), []);
+    assert.deepEqual(names(await get("?q=truck")), []);
   });
 
   await t.test("seller list filters by origin", async () => {

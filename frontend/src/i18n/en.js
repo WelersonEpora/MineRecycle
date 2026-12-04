@@ -627,7 +627,7 @@ export default {
         title: 'Package under negotiation',
         items: {
           a: 'When the conversation moves forward, set the package to Under negotiation.',
-          b: 'In the catalog, it only shows with the "Show packages under negotiation" box. Other buyers can still ask for information.'
+          b: 'It stays in the catalog, marked "Under negotiation". Other buyers can still ask for information.'
         },
         where: 'Packages → Change status'
       },
@@ -666,7 +666,6 @@ export default {
       catalog: 'Catalog',
       link: 'Buyer link',
       requests: 'Requests',
-      withToggle: 'With the box checked',
       path: 'Usual path: Draft → Active → Under negotiation → Sold. If the negotiation does not move forward, back to Active.'
     }
   },
@@ -700,7 +699,6 @@ export default {
     all: 'All',
     types: { bulk: 'Bulk', equipment: 'Equipment' },
     count: 'no packages | 1 package | {n} packages',
-    showNegotiation: 'Show packages under negotiation',
     clear: 'Clear filters'
   },
   users: {
@@ -830,7 +828,7 @@ export default {
         rows: {
           visitor: {
             term: 'Visitor',
-            text: 'The catalog: active packages and, with the "Show packages under negotiation" box checked, those under negotiation, with the lots on offer and public files. Sold packages and drafts never show.'
+            text: 'The catalog: active packages and those under negotiation, with the lots on offer and public files. Sold packages and drafts never show.'
           },
           buyer: {
             term: 'Buyer with a link',

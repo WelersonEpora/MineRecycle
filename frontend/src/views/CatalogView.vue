@@ -8,8 +8,7 @@
     id-prefix="mr-cat"
     :filters="filters"
     :facets="result?.facets"
-    :total="result?.items.length || 0"
-    show-negotiation
+    :show-count="false"
     @set="(k, v) => (filters[k] = v)"
     @reset="reset"
   />
