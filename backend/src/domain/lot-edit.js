@@ -9,14 +9,17 @@
 //   planilha dizia (chave ausente = o campo segue a planilha). Editar para o valor da planilha volta a segui-la.
 // - A edição de um campo vale até uma reimportação trazer outro valor para aquele campo do lote; aí a planilha volta a
 //   mandar naquele campo.
-// - A descrição é obrigatória; os outros quatro aceitam só valores que já existem na base (lista de seleção, para não
-//   surgirem grafias diferentes) ou vazio.
+// - A descrição é obrigatória. Os outros quatro aceitam valor novo (decisão de 2026-12-07; antes, só os existentes),
+//   mas sem criar grafia diferente do mesmo valor: se o texto bate, sem maiúsculas, acentos nem espaços repetidos, com
+//   um valor de outro lote ou com o da planilha, grava-se essa grafia ("weg" vira "WEG").
 // - Pacotes não mudam com a edição: o lote continua onde está (pacotes só a importação cria).
 // - Sem histórico por campo (decisão do usuário): só quem editou por último e quando.
 
+const { normalizeTag } = require("./attachment-tags");
+
 const LOT_FIELD_MAX = { siteName: 120, title: 5000, masterSupplier: 200, linkedSystem: 200, commercialFamily: 200, subfamily: 200 };
 const LOT_EDIT_FIELDS = ["title", "masterSupplier", "siteName", "linkedSystem", "commercialFamily"];
-// Campos de lista: só valores existentes na base.
+// Campos de lista: sugerem os valores da base e aceitam valor novo (com a grafia existente, se houver).
 const LOT_LIST_FIELDS = LOT_EDIT_FIELDS.filter((f) => f !== "title");
 
 // Texto -> valor limpo (espaços e quebras de linha juntados, como na importação), ou null se vazio.
@@ -32,29 +35,39 @@ function sheetValueOf(lot, field) {
   return Object.hasOwn(saved, field) ? (saved[field] ?? null) : (lot[field] ?? null);
 }
 
-// Edição pedida na tela. lot = { ...campos, sheetValues }; input = só os campos enviados; known = { campo: Set } com
-// os valores existentes na base, para os campos de lista enviados.
-// -> { error: { field, code } } ou { changes, sheetValues, changed } (changed: algum valor ou marcação mudou).
+// Grafia a gravar num campo de lista. candidates = o valor da planilha e os de outros lotes. Igual a um deles, fica;
+// igual sem maiúsculas, acentos e espaços, vira a grafia existente (a da planilha primeiro); senão, valor novo como
+// digitado. O valor atual do próprio lote não conta, para poder corrigir a grafia de um valor que só ele tem.
+function canonicalValue(value, candidates) {
+  if (!value) return value;
+  const list = candidates.filter(Boolean);
+  if (list.includes(value)) return value;
+  const key = normalizeTag(value);
+  return list.find((c) => normalizeTag(c) === key) ?? value;
+}
+
 // Valida um campo. -> código do erro, ou null.
-function fieldError(lot, field, raw, value, known) {
+function fieldError(field, raw, value) {
   if (raw !== null && typeof raw !== "string") return "invalid";
   if (field === "title" && !value) return "required";
   if (value && value.length > LOT_FIELD_MAX[field]) return "too_long";
-  // Lista: vale o que existe na base, o valor atual e o da planilha (para poder voltar a ele).
-  const allowed = !value || value === (lot[field] ?? null) || value === sheetValueOf(lot, field) || known[field]?.has(value);
-  if (LOT_LIST_FIELDS.includes(field) && !allowed) return "unknown_value";
   return null;
 }
+
+// Edição pedida na tela. lot = { ...campos, sheetValues }; input = só os campos enviados; known = { campo: [valores] }
+// com os valores de outros lotes para os campos de lista enviados (bastam os que batem com o enviado).
+// -> { error: { field, code } } ou { changes, sheetValues, changed } (changed: algum valor ou marcação mudou).
 
 function planLotEdit(lot, input, known = {}) {
   const changes = {};
   const sheetValues = { ...lot.sheetValues };
   for (const field of LOT_EDIT_FIELDS) {
     if (input[field] === undefined) continue;
-    const value = typeof input[field] === "string" ? cleanField(input[field]) : null;
-    const code = fieldError(lot, field, input[field], value, known);
+    let value = typeof input[field] === "string" ? cleanField(input[field]) : null;
+    const code = fieldError(field, input[field], value);
     if (code) return { error: { field, code } };
     const sheet = sheetValueOf(lot, field);
+    if (LOT_LIST_FIELDS.includes(field)) value = canonicalValue(value, [sheet, ...(known[field] || [])]);
     const current = lot[field] ?? null;
     if (value === sheet) delete sheetValues[field];
     else sheetValues[field] = sheet;
@@ -98,4 +111,4 @@ function sortKeys(obj) {
   return Object.fromEntries(Object.keys(obj).sort((a, b) => a.localeCompare(b)).map((k) => [k, obj[k]]));
 }
 
-module.exports = { LOT_FIELD_MAX, LOT_EDIT_FIELDS, LOT_LIST_FIELDS, cleanField, sheetValueOf, planLotEdit, reimportLotFields, sameSheetValues };
+module.exports = { LOT_FIELD_MAX, LOT_EDIT_FIELDS, LOT_LIST_FIELDS, cleanField, canonicalValue, sheetValueOf, planLotEdit, reimportLotFields, sameSheetValues };

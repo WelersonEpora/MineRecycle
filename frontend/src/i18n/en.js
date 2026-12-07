@@ -295,6 +295,13 @@ export default {
     noPackages: 'This lot is not in any package.',
     packagesHint: 'Packages that contain this lot. Lot files show in all of them.',
     editLot: 'Edit lot',
+    valueNewBadge: 'new',
+    valueNewHint: 'New value: no other lot uses it. It will show as a new option in the filters.',
+    valueUseNew: 'Use new value: "{value}"',
+    valueLotCount: '1 lot | {n} lots',
+    valueRespelled: 'Already exists as "{value}" and will be saved that way.',
+    valueUseExisting: 'Use it',
+    valueClear: 'Clear',
     systemStatus: 'Status in the system',
     adjustStatus: 'Adjust status',
     adjustStatusTitle: 'Adjust lot status',
@@ -754,7 +761,7 @@ export default {
           'The source is the client inventory workbook, sheet "Matriz de lotes". The system reads only the lot columns of that sheet; the other columns and sheets, including price and value, are ignored.',
         items: {
           a: 'The spreadsheet is still kept outside the system. Importing again updates the lots; nothing is saved before you confirm.',
-          b: 'Data comes from the spreadsheet. Sellers can edit the description, supplier, site, system and family of a lot (Edit, on the lot page); each edited field holds until an import brings another value for it. The import never deletes the seller description, photos or files.',
+          b: 'Data comes from the spreadsheet. Sellers can edit the description, supplier, site, system and family of a lot (Edit, on the lot page), choosing an existing value or typing a new one; each edited field holds until an import brings another value for it. The import never deletes the seller description, photos or files.',
           c: 'Export lots (Lots page) creates a spreadsheet of all lots in the same format as the import, with the system status, packages, seller description and number of files in separate columns. It works as a copy and can be imported back.',
           d: 'To start loading from scratch, an administrator uses the General cleanup (Settings): it deletes all lots, packages, photos and files, requests and links, and package numbers start again from 1. Users and the sales contact stay. It asks for the confirmation phrase and the password, and cannot be undone: export the lots first.'
         }
@@ -984,7 +991,7 @@ export default {
     LOT_WITHDRAWN: 'This lot was withdrawn from the spreadsheet.',
     LOT_STATUS_INVALID: 'Choose a valid status.',
     LOT_TITLE_REQUIRED: 'The lot description is required.',
-    LOT_VALUE_UNKNOWN: 'Choose a value that already exists.',
+    LOT_VALUE_TOO_LONG: 'The value is too long.',
     ATTACHMENT_FILE_TYPE: 'File type not accepted. Accepted types: {allowed}.',
     IMPORT_FILE_TYPE: 'Send an Excel file (.xlsx, .xlsm or .xls).',
     IMPORT_UNREADABLE: 'The spreadsheet could not be read.',

@@ -6,6 +6,7 @@ const { NotFoundError, ValidationError, ConflictError } = require("../shared/err
 const { planManualStatus } = require("../domain/lot-status");
 const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
 const { planLotEdit, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
+const { normalizeTag } = require("../domain/attachment-tags");
 const { LOCK_KEY } = require("./lot-import.service");
 const { optionalString, uuid, isUuid, pagination } = require("../shared/validate");
 const { LOT_STATUSES } = require("../domain/constants");
@@ -143,30 +144,43 @@ async function get(id) {
 
 const LIST_COLUMNS = { masterSupplier: "master_supplier", siteName: "site_name", linkedSystem: "linked_system", commercialFamily: "commercial_family" };
 
-// Valores existentes na base para os campos de lista (selects de "Editar lote"), de todos os lotes.
+// Valores existentes na base para os campos de lista (sugestões de "Editar lote"), de todos os lotes não retirados,
+// com quantos lotes usam cada um: [{ value, count }].
 async function fieldValues() {
   const out = {};
   for (const field of LOT_LIST_FIELDS) {
     const column = LIST_COLUMNS[field];
-    const rows = await sequelize.query(`SELECT DISTINCT ${column} AS value FROM lot WHERE ${column} IS NOT NULL ORDER BY ${column}`, { type: "SELECT" });
-    out[field] = rows.map((r) => r.value);
+    const rows = await sequelize.query(
+      `SELECT ${column} AS value, COUNT(*)::int AS count FROM lot WHERE ${column} IS NOT NULL AND withdrawn_at IS NULL GROUP BY ${column} ORDER BY ${column}`,
+      { type: "SELECT" }
+    );
+    out[field] = rows.map((r) => ({ value: r.value, count: r.count }));
   }
   return out;
 }
 
-// Para os campos de lista enviados: o valor existe em algum lote?
-async function knownValues(input, transaction) {
+// Para os campos de lista enviados: os valores de outros lotes (inclusive retirados) que batem com o enviado sem
+// maiúsculas, acentos nem espaços (planLotEdit escolhe a grafia). Os poucos milhares de lotes cabem na memória.
+async function knownValues(lotId, input, transaction) {
   const known = {};
   for (const field of LOT_LIST_FIELDS) {
     const value = typeof input[field] === "string" ? cleanField(input[field]) : null;
-    if (value && (await Lot.count({ where: { [field]: value }, transaction }))) known[field] = new Set([value]);
+    if (!value) continue;
+    const column = LIST_COLUMNS[field];
+    const rows = await sequelize.query(`SELECT DISTINCT ${column} AS value FROM lot WHERE ${column} IS NOT NULL AND id <> :lotId ORDER BY ${column}`, {
+      type: "SELECT",
+      replacements: { lotId },
+      transaction
+    });
+    const key = normalizeTag(value);
+    known[field] = rows.map((r) => r.value).filter((v) => normalizeTag(v) === key);
   }
   return known;
 }
 
 const LOT_EDIT_ERRORS = {
   required: ["The lot description is required.", "LOT_TITLE_REQUIRED"],
-  unknown_value: ["Choose a value that already exists.", "LOT_VALUE_UNKNOWN"]
+  too_long: ["The value is too long.", "LOT_VALUE_TOO_LONG"]
 };
 
 // "Editar lote" numa gravação só: descrição do vendedor, armazenamento (2026-11-30, regra de setStorage) e os seis
@@ -183,7 +197,7 @@ async function update(id, body, userId) {
     if (body.storage !== undefined && planStorageEdit(lot, body.storage).error) {
       throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
     }
-    const plan = planLotEdit(lot.get({ plain: true }), input, await knownValues(input, transaction));
+    const plan = planLotEdit(lot.get({ plain: true }), input, await knownValues(lotId, input, transaction));
     if (plan.error) {
       const [message, code] = LOT_EDIT_ERRORS[plan.error.code] || ["Invalid field.", undefined];
       throw new ValidationError(message, plan.error, code);

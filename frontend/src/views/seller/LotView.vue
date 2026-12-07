@@ -133,11 +133,8 @@
       <div class="row g-3 mt-0">
         <div v-for="field in LIST_FIELDS" :key="field" class="col-md-6">
           <label class="form-label small fw-medium" :for="`mr-lot-${field}`">{{ t(FIELD_LABELS[field]) }}</label>
-          <!-- Só valores que já existem na base, para não surgirem grafias diferentes. -->
-          <select :id="`mr-lot-${field}`" v-model="fields[field]" class="form-select">
-            <option value="">—</option>
-            <option v-for="v in optionsFor(field)" :key="v" :value="v">{{ v }}</option>
-          </select>
+          <!-- Valores da base ou um novo; a grafia existente vence (decisão de 2026-12-07). -->
+          <ValueCombobox :id="`mr-lot-${field}`" v-model="fields[field]" :options="optionsFor(field)" :maxlength="LOT_FIELD_MAX[field]" />
           <SheetHint :field="field" />
         </div>
       </div>
@@ -198,6 +195,8 @@ import LotStatusBadge from '../../components/LotStatusBadge.vue'
 import ModalDialog from '../../components/ModalDialog.vue'
 import DataTableCard from '../../components/table/DataTableCard.vue'
 import AttachmentsPanel from '../../components/seller/AttachmentsPanel.vue'
+import ValueCombobox from '../../components/seller/ValueCombobox.vue'
+import { mergeOptions } from '../../utils/value-options.js'
 
 // Página do lote, no mesmo arranjo da página do pacote: Dados (situação, campos da planilha, editáveis desde 2026-12-04,
 // e descrição do vendedor), Pacotes em
@@ -221,6 +220,8 @@ const statusError = ref('')
 const storage = ref('')
 const storageSuggestions = ref([])
 // Campos da planilha no formulário (ESP-06) e os valores existentes para os selects.
+// Tamanho máximo, como no backend (domain/lot-edit.js).
+const LOT_FIELD_MAX = { masterSupplier: 200, siteName: 120, linkedSystem: 200, commercialFamily: 200 }
 const EDIT_FIELDS = ['title', 'masterSupplier', 'siteName', 'linkedSystem', 'commercialFamily']
 const LIST_FIELDS = EDIT_FIELDS.slice(1)
 const FIELD_LABELS = {
@@ -274,11 +275,9 @@ const dataLine = computed(() => {
   return l.dataEditedByName ? t('lots.storageEditedBy', { name: l.dataEditedByName, date }) : t('lots.storageEditedByUnknown', { date })
 })
 
-// Opções do select: valores da base, mais o atual e o da planilha (para poder voltar a eles).
+// Sugestões do campo: valores da base (com quantos lotes usam), mais o atual e o da planilha (para poder voltar a eles).
 function optionsFor(field) {
-  const set = new Set(fieldValues.value[field] || [])
-  for (const v of [lot.value?.[field], sheetValue(field)]) if (v) set.add(v)
-  return [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+  return mergeOptions(fieldValues.value[field] || [], [lot.value?.[field], sheetValue(field)])
 }
 
 // "Na planilha: X" e o atalho para voltar ao valor da planilha, quando o campo difere dela.

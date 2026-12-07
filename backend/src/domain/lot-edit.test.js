@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { planLotEdit, reimportLotFields, sheetValueOf, cleanField } = require("./lot-edit");
 
 const lot = { title: "Pump 10HP", masterSupplier: "ACME", siteName: "Site A", linkedSystem: "Water", commercialFamily: "Pumps", subfamily: null, sheetValues: {} };
-const known = { commercialFamily: new Set(["Pumps", "Motors"]), siteName: new Set(["Site A", "Site B"]), masterSupplier: new Set(["ACME"]) };
+const known = { commercialFamily: ["Pumps", "Motors"], siteName: ["Site A", "Site B"], masterSupplier: ["ACME"] };
 
 test("cleanField joins spaces and line breaks, like the import", () => {
   assert.equal(cleanField("  Site   A "), "Site A");
@@ -32,9 +32,30 @@ test("nothing changes when the values are the same", () => {
   assert.equal(planLotEdit(lot, { title: "Pump 10HP", commercialFamily: "Pumps" }, known).changed, false);
 });
 
-test("validation: title required, list values must exist, lengths and types", () => {
+test("list fields accept new values, but keep the existing spelling of a value that only differs in case or accents", () => {
+  const r = planLotEdit(lot, { commercialFamily: "Valves" }, known);
+  assert.deepEqual(r.changes, { commercialFamily: "Valves" });
+  assert.deepEqual(r.sheetValues, { commercialFamily: "Pumps" });
+  assert.equal(planLotEdit(lot, { commercialFamily: "  motors " }, known).changes.commercialFamily, "Motors");
+  assert.equal(planLotEdit(lot, { siteName: "SITÉ  b" }, known).changes.siteName, "Site B");
+  // A grafia da planilha vence: volta a seguir a planilha.
+  const edited = { ...lot, masterSupplier: "Other", sheetValues: { masterSupplier: "ACME" } };
+  const back = planLotEdit(edited, { masterSupplier: "acme" }, { masterSupplier: ["Acme"] });
+  assert.equal(back.changes.masterSupplier, "ACME");
+  assert.deepEqual(back.sheetValues, {});
+});
+
+test("canonicalValue: exact match first, then the first match without case or accents, else as typed", () => {
+  const { canonicalValue } = require("./lot-edit");
+  assert.equal(canonicalValue("Weg", ["WEG", "Weg"]), "Weg");
+  assert.equal(canonicalValue("wég", [null, "WEG"]), "WEG");
+  assert.equal(canonicalValue("New", ["WEG"]), "New");
+  assert.equal(canonicalValue(null, ["WEG"]), null);
+});
+
+test("validation: title required, lengths and types", () => {
   assert.deepEqual(planLotEdit(lot, { title: "  " }, known), { error: { field: "title", code: "required" } });
-  assert.deepEqual(planLotEdit(lot, { commercialFamily: "Valves" }, known), { error: { field: "commercialFamily", code: "unknown_value" } });
+  assert.deepEqual(planLotEdit(lot, { masterSupplier: "x".repeat(201) }, known), { error: { field: "masterSupplier", code: "too_long" } });
   assert.deepEqual(planLotEdit(lot, { siteName: 3 }, known), { error: { field: "siteName", code: "invalid" } });
   assert.deepEqual(planLotEdit(lot, { title: "x".repeat(5001) }, known), { error: { field: "title", code: "too_long" } });
   // Vazio é aceito nos campos de lista; o valor da planilha também, mesmo que nenhum outro lote o tenha.

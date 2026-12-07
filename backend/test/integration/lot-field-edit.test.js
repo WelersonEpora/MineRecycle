@@ -38,24 +38,40 @@ test("lot field edit", { skip }, async (t) => {
   const packagesOf = async (lotId) => (await PackageLot.findAll({ where: { lotId } })).map((pl) => pl.packageId).sort();
   const before = await packagesOf(lot1.id);
 
-  await t.test("the selects list the values that exist", async () => {
+  await t.test("the suggestions list the values that exist, with how many lots use each", async () => {
     const res = await seller.get("/api/v1/seller/lots/field-values");
     assert.equal(res.status, 200);
-    assert.deepEqual(res.data.commercialFamily, ["Motors", "Pumps"]);
+    assert.deepEqual(res.data.commercialFamily, [
+      { value: "Motors", count: 1 },
+      { value: "Pumps", count: 1 }
+    ]);
     assert.equal(res.data.subfamily, undefined);
     assert.equal((await anon.get("/api/v1/seller/lots/field-values")).status, 401);
   });
 
-  await t.test("empty description and unknown values are refused, and nothing is saved", async () => {
+  await t.test("empty description and too long values are refused, and nothing is saved", async () => {
     const empty = await edit({ title: "  ", commercialFamily: "Motors" });
     assert.equal(empty.status, 400);
     assert.equal(empty.data.error.code, "LOT_TITLE_REQUIRED");
-    const unknown = await edit({ commercialFamily: "Valves" });
-    assert.equal(unknown.status, 400);
-    assert.equal(unknown.data.error.code, "LOT_VALUE_UNKNOWN");
-    assert.equal(unknown.data.error.details.field, "commercialFamily");
+    const long = await edit({ commercialFamily: "x".repeat(201) });
+    assert.equal(long.status, 400);
+    assert.equal(long.data.error.code, "LOT_VALUE_TOO_LONG");
+    assert.equal(long.data.error.details.field, "commercialFamily");
     await lot1.reload();
     assert.equal(lot1.commercialFamily, "Pumps");
+  });
+
+  await t.test("a new value is saved as typed; a value that differs only in case takes the existing spelling", async () => {
+    const created = await edit({ commercialFamily: "Valves", masterSupplier: "bÉTA" });
+    assert.equal(created.status, 200, JSON.stringify(created.data));
+    assert.equal(created.data.commercialFamily, "Valves");
+    assert.equal(created.data.masterSupplier, "Beta");
+    const values = (await seller.get("/api/v1/seller/lots/field-values")).data;
+    assert.ok(values.commercialFamily.some((o) => o.value === "Valves" && o.count === 1));
+    // Valor que só este lote tem: a grafia pode ser corrigida.
+    const fixed = await edit({ commercialFamily: "VALVES" });
+    assert.equal(fixed.data.commercialFamily, "VALVES");
+    assert.deepEqual(await packagesOf(lot1.id), before);
   });
 
   await t.test("five fields, description and storage in one save, with who and when; packages stay", async () => {

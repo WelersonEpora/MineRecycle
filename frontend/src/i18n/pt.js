@@ -295,6 +295,13 @@ export default {
     noPackages: 'Este lote não está em nenhum pacote.',
     packagesHint: 'Pacotes em que este lote está. Arquivos do lote aparecem em todos eles.',
     editLot: 'Editar lote',
+    valueNewBadge: 'novo',
+    valueNewHint: 'Valor novo: nenhum outro lote o usa. Vai aparecer como uma opção nova nos filtros.',
+    valueUseNew: 'Usar novo valor: "{value}"',
+    valueLotCount: '1 lote | {n} lotes',
+    valueRespelled: 'Já existe como "{value}" e será gravado assim.',
+    valueUseExisting: 'Usar este',
+    valueClear: 'Limpar',
     systemStatus: 'Situação no sistema',
     adjustStatus: 'Ajustar situação',
     adjustStatusTitle: 'Ajustar situação do lote',
@@ -754,7 +761,7 @@ export default {
           'A fonte é a planilha de inventário do cliente, aba "Matriz de lotes". O sistema lê só as colunas de lote dessa aba; as outras colunas e abas, inclusive as de preço e valor, são ignoradas.',
         items: {
           a: 'A planilha continua sendo mantida fora do sistema. Importar de novo atualiza os lotes; nada é gravado antes da confirmação.',
-          b: 'Os dados vêm da planilha. O vendedor pode editar descrição, fornecedor, site, sistema e família de um lote (Editar, na página do lote); a edição de cada campo vale até uma importação trazer outro valor para ele. A descrição do vendedor, as fotos e os arquivos a importação nunca apaga.',
+          b: 'Os dados vêm da planilha. O vendedor pode editar descrição, fornecedor, site, sistema e família de um lote (Editar, na página do lote), escolhendo um valor que já existe ou digitando um novo; a edição de cada campo vale até uma importação trazer outro valor para ele. A descrição do vendedor, as fotos e os arquivos a importação nunca apaga.',
           c: 'Exportar lotes (tela Lotes) gera a planilha de todos os lotes no mesmo formato da importação, com a situação no sistema, os pacotes, a descrição do vendedor e o nº de arquivos em colunas à parte. Serve de cópia e pode ser importada de volta.',
           d: 'Para recomeçar a carga do zero, um administrador usa a Limpeza geral (Configuração): apaga todos os lotes, pacotes, fotos e arquivos, pedidos e links, e a numeração dos pacotes recomeça do 1. Usuários e contato comercial ficam. Pede a frase de confirmação e a senha, e não tem volta: exporte os lotes antes.'
         }
@@ -984,7 +991,7 @@ export default {
     LOT_WITHDRAWN: 'Este lote foi retirado da planilha.',
     LOT_STATUS_INVALID: 'Escolha uma situação válida.',
     LOT_TITLE_REQUIRED: 'A descrição do lote é obrigatória.',
-    LOT_VALUE_UNKNOWN: 'Escolha um valor que já exista na base.',
+    LOT_VALUE_TOO_LONG: 'O valor é longo demais.',
     ATTACHMENT_FILE_TYPE: 'Tipo de arquivo não aceito. Tipos aceitos: {allowed}.',
     IMPORT_FILE_TYPE: 'Envie um arquivo Excel (.xlsx, .xlsm ou .xls).',
     IMPORT_UNREADABLE: 'Não foi possível ler a planilha.',
