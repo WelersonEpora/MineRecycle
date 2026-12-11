@@ -1,5 +1,6 @@
 # Dados reais do cliente: confidenciais, nunca versionar (ver README, "Dados de amostra")
 _sample-data/
+docs/Espec/
 
 .env
 node_modules/

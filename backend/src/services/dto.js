@@ -50,6 +50,9 @@ function lotDto(l, { seller = false, extra = {} } = {}) {
     out.manualStatusAt = l.manualStatusAt ?? null;
     out.withdrawnAt = l.withdrawnAt;
     out.importedAt = l.importedAt;
+    // Lote criado no sistema (ESP-13): "system", com quando foi criado (o nome de quem criou vem no detalhe).
+    out.source = l.source ?? "sheet";
+    out.createdAt = l.createdAt;
     out.updatedAt = l.updatedAt;
   }
   return { ...out, ...extra };
@@ -69,6 +72,8 @@ function attachmentDto(a, { full }) {
     originalName: full || !isPhoto ? a.originalName : null,
     mimeType: full || !isPhoto ? a.mimeType : "image/webp",
     sizeBytes: full || !isPhoto ? Number(a.sizeBytes) : null,
+    // Origem do arquivo (ESP-11): do pacote ou de um lote (com o id do lote). Não aparece na tela.
+    origin: a.lotId ? "lot" : "package",
     packageId: a.packageId,
     lotId: a.lotId,
     sortOrder: a.sortOrder,

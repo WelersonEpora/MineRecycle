@@ -24,6 +24,9 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 // - Campos editados pelo vendedor (ESP-06, 2026-12-04): a edição de cada campo fica enquanto a planilha disser o mesmo
 //   daquele campo do lote (reimportLotFields em domain/lot-edit.js). Os pacotes automáticos novos se formam pelo que a
 //   planilha diz, não pela edição.
+// - Lotes criados no sistema (ESP-13, 2026-12-11): a planilha nunca mexe neles. Linha cujo nº é de um lote criado no
+//   sistema é ignorada e listada em `ignored` (a prévia avisa, sem impedir o resto); o lote nunca vira retirado e não
+//   entra na formação dos pacotes automáticos.
 
 const LIMITS = { lotNumber: 40, ...LOT_FIELD_MAX, storage: 60 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
@@ -31,7 +34,7 @@ const OPTIONAL_FIELDS = ["storage"];
 // Campos comparados para dizer se o lote mudou (mais os opcionais que a planilha trouxer).
 const COMPARED_FIELDS = [...SHEET_FIELDS, "sheetStatus", "status", "manualStatus"];
 // Estado do banco na impressão digital.
-const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage", "sheetValues"];
+const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage", "sheetValues", "source"];
 
 function cleanText(value) {
   return cleanGroupValue(value);
@@ -82,7 +85,17 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     firstRow.set(read.lotNumber, row.rowNumber);
   }
 
-  const existingByNumber = new Map(existingLots.map((l) => [l.lotNumber, l]));
+  // Lotes criados no sistema: fora do plano (a planilha não os cria, atualiza nem retira).
+  const isSystem = (l) => l.source === "system";
+  const systemNumbers = new Set(existingLots.filter(isSystem).map((l) => l.lotNumber));
+  const ignored = [];
+  for (const lotNumber of [...incoming.keys()]) {
+    if (!systemNumbers.has(lotNumber)) continue;
+    ignored.push({ lotNumber, row: firstRow.get(lotNumber) });
+    incoming.delete(lotNumber);
+  }
+  const sheetLots = existingLots.filter((l) => !isSystem(l));
+  const existingByNumber = new Map(sheetLots.map((l) => [l.lotNumber, l]));
   const create = [];
   const update = [];
   const restore = [];
@@ -134,7 +147,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     if (current.withdrawnAt || marksChanged || Object.keys(changes).length) update.push({ id: current.id, lotNumber, changes, data, restored: Boolean(current.withdrawnAt) });
     else unchanged += 1;
   }
-  for (const lot of existingLots) {
+  for (const lot of sheetLots) {
     if (incoming.has(lot.lotNumber)) continue;
     if (lot.withdrawnAt) unchanged += 1;
     else withdraw.push({ id: lot.id, lotNumber: lot.lotNumber });
@@ -143,12 +156,12 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   // Lotes como ficam depois da importação, para formar os pacotes automáticos novos (pelo que a planilha diz).
   const resulting = [
     ...[...incoming].map(([lotNumber, d]) => ({ lotNumber, ...d, withdrawn: false })),
-    ...existingLots.filter((l) => !incoming.has(l.lotNumber)).map((l) => ({ ...l, withdrawn: true }))
+    ...sheetLots.filter((l) => !incoming.has(l.lotNumber)).map((l) => ({ ...l, withdrawn: true }))
   ];
   const packages = planAutoPackages(resulting, autoPackages);
 
   const byNumber = (a, b) => compareLotNumbers(a.lotNumber, b.lotNumber);
-  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared, fieldsCleared]) list.sort(byNumber);
+  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared, fieldsCleared, ignored]) list.sort(byNumber);
 
   // Impressão digital: o arquivo e o estado do banco usados no plano. Mudou qualquer um, a prévia está velha.
   const fingerprint = createHash("sha256")
@@ -163,6 +176,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     manualCleared,
     storageCleared,
     fieldsCleared,
+    ignored,
     packages,
     summary: {
       rows: sheet.rows.length,
@@ -171,6 +185,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
       restored: restore.length,
       withdrawn: withdraw.length,
       unchanged,
+      ignored: ignored.length,
       packagesCreated: packages.create.length
     },
     fingerprint

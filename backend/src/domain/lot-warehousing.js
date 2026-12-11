@@ -17,12 +17,13 @@ function cleanStorage(value) {
   return text === "" ? null : text;
 }
 
-// Edição pedida na tela. lot = { sheetStorage }; value = texto (vazio = sem valor).
-// -> { error } ou { storage, edited } (edited = false: o lote segue a planilha).
+// Edição pedida na tela. lot = { sheetStorage, source }; value = texto (vazio = sem valor).
+// -> { error } ou { storage, edited } (edited = false: o lote segue a planilha). Lote criado no sistema (ESP-13) não
+// tem planilha a seguir: o valor é só o valor, nunca "editado".
 function planStorageEdit(lot, value) {
   const storage = cleanStorage(value);
   if (storage && storage.length > STORAGE_MAX) return { error: "too_long" };
-  return { storage, edited: storage !== (lot.sheetStorage ?? null) };
+  return { storage, edited: lot.source !== "system" && storage !== (lot.sheetStorage ?? null) };
 }
 
 // Reimportação com a coluna na planilha. current = { storage, sheetStorage, storageEditedAt } (ou undefined, lote

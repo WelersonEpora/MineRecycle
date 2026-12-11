@@ -7,11 +7,8 @@
   </main>
   <footer class="mr-footer small text-secondary">
     <div class="container-xl mr-footer-inner">
-      <span class="d-none d-sm-inline">MineRecycle · {{ t('app.tagline') }}</span>
-      <span class="mr-footer-owner">
-        {{ t('app.assetSaleOf') }}
-        <img src="/brand/horizonte-minerals.svg" alt="Horizonte Minerals" width="172" height="27" />
-      </span>
+      <!-- ESP-14 (2026-12-11): saiu o bloco da direita ("Asset sale of" + logo da Horizonte); fica só este texto. -->
+      <span>MineRecycle · {{ t('app.tagline') }}</span>
     </div>
   </footer>
   <AppDialogs />

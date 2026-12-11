@@ -36,10 +36,11 @@
     <div v-else-if="detail.access === 'seller'" class="alert alert-secondary small"><i class="bi bi-eye"></i> {{ t('package.sellerBanner') }}</div>
 
     <!-- Com filtro nos lotes, os arquivos do pacote seguem as TAGs (ESP-10, 2026-12-04). A galeria mantém o tamanho
-         enquanto se filtra: contagem num selo sobre a foto, ou a moldura vazia com "Limpar filtros". -->
+         enquanto se filtra: contagem num selo sobre a foto, ou a moldura vazia com "Limpar filtros".
+         Galeria (ESP-11, 2026-12-11): fotos do pacote primeiro e, depois, as fotos dos lotes (as dos lotes filtrados). -->
     <div class="row g-4">
       <div class="col-lg-7">
-        <PhotoGallery :photos="packagePhotos" :filtered="fileFilterActive && allPhotoCount > 0" :total="allPhotoCount" @clear="clearFilters" />
+        <PhotoGallery :photos="galleryPhotos" :filtered="fileFilterActive && galleryTotal > 0" :total="galleryTotal" @clear="clearFilters" />
       </div>
       <div class="col-lg-5">
         <InquiryPanel :pkg="pkg" :access="detail.access" :can-inquire="Boolean(detail.canInquire)" :contact="detail.contact" />
@@ -189,6 +190,14 @@ const packageFiles = computed(() => filterFiles(detail.value?.attachments || [],
 const packagePhotos = computed(() => packageFiles.value.filter((a) => a.kind === 'photo' && a.webUrl))
 const packageDocuments = computed(() => packageFiles.value.filter((a) => a.kind !== 'photo'))
 const allPhotoCount = computed(() => (detail.value?.attachments || []).filter((a) => a.kind === 'photo' && a.webUrl).length)
+// Fotos dos lotes (ESP-11): vêm com a lista de lotes, já filtradas pelo mesmo filtro da tabela e na ordem do pacote.
+const lotPhotos = ref([])
+const lotPhotoTotal = ref(0)
+const galleryPhotos = computed(() => {
+  const seen = new Set()
+  return [...packagePhotos.value, ...lotPhotos.value].filter((a) => a.webUrl && !seen.has(a.id) && seen.add(a.id))
+})
+const galleryTotal = computed(() => allPhotoCount.value + lotPhotoTotal.value)
 const allDocumentCount = computed(() => (detail.value?.attachments || []).filter((a) => a.kind !== 'photo').length)
 
 const lots = reactive({ items: [], total: 0 })
@@ -242,6 +251,8 @@ async function loadLots() {
     lots.items = r.items
     lots.total = r.total
     facets.value = r.facets || null
+    lotPhotos.value = r.lotPhotos || []
+    lotPhotoTotal.value = r.lotPhotoTotal || 0
   } catch (err) {
     if (mine === seq) error.value = f.errorMessage(err)
   } finally {

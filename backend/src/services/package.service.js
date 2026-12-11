@@ -1,7 +1,8 @@
 "use strict";
 
 const { Op } = require("sequelize");
-const { sequelize, Package, Origin, Lot, PackageLot, Attachment, AccessLinkPackage, LotSale, User } = require("../models");
+const { sequelize, Package, Origin, Lot, PackageLot, PackageLotEvent, Attachment, AccessLinkPackage, LotSale, User } = require("../models");
+const { compareLotNumbers } = require("../domain/auto-packages");
 const { NotFoundError, ConflictError, ValidationError } = require("../shared/errors");
 const { oneOf, positiveInt, uuid, isUuid, pagination } = require("../shared/validate");
 const { parsePackageInput } = require("../domain/package-input");
@@ -53,7 +54,9 @@ function textConditions(q, { sellerOnly = false } = {}) {
   return conditions;
 }
 
-// Primeira foto pública de cada pacote, para a miniatura do cartão.
+// Capa de cada pacote (cartão do catálogo, link do comprador e lista do vendedor; a mesma nas três, ESP-11): a primeira
+// foto pública do pacote ou, se ele não tiver nenhuma, a primeira foto pública de lote, na ordem dos lotes no pacote e,
+// dentro do lote, na ordem das fotos. Só lote em oferta (nem retirado, nem fora da venda), como o público vê.
 async function coverThumbs(packageIds) {
   if (!packageIds.length) return new Map();
   const photos = await Attachment.findAll({
@@ -63,6 +66,19 @@ async function coverThumbs(packageIds) {
   });
   const map = new Map();
   for (const p of photos) if (!map.has(p.packageId)) map.set(p.packageId, `/api/v1/files/${p.id}/thumb`);
+  const missing = packageIds.filter((id) => !map.has(id));
+  if (!missing.length) return map;
+  const lotPhotos = await sequelize.query(
+    `SELECT DISTINCT ON (pl.package_id) pl.package_id AS "packageId", a.id
+       FROM package_lot pl
+       JOIN lot l ON l.id = pl.lot_id
+       JOIN attachment a ON a.lot_id = l.id
+      WHERE pl.package_id IN (:ids) AND a.kind = 'photo' AND a.visibility = 'public' AND a.thumb_key IS NOT NULL
+        AND l.withdrawn_at IS NULL AND l.status <> 'unavailable'
+      ORDER BY pl.package_id, pl.position, l.lot_number, a.sort_order, a.created_at`,
+    { type: "SELECT", replacements: { ids: missing } }
+  );
+  for (const p of lotPhotos) map.set(p.packageId, `/api/v1/files/${p.id}/thumb`);
   return map;
 }
 
@@ -138,10 +154,41 @@ const VISIBLE_ATTACHMENT_SQL = {
   public: "AND a.visibility = 'public' AND a.kind <> 'proposal'"
 };
 
+// Lotes do pacote que este acesso vê: `seller` todos; os outros, só os em oferta (nem retirados, nem fora da venda).
+const visibleLotsWhere = (access) => (access === "seller" ? {} : { withdrawnAt: null, status: { [Op.ne]: "unavailable" } });
+
+// Fotos dos lotes do pacote (ESP-11, 2026-12-11), para a galeria: na ordem dos lotes no pacote (nunca a ordenação da
+// tabela) e, dentro do lote, na ordem das fotos; só as que este acesso pode ver. `where` = filtro dos lotes.
+async function lotPhotos(pkg, access, where) {
+  const lots = await Lot.findAll({
+    where,
+    include: [{ model: PackageLot, as: "packageLots", where: { packageId: pkg.id }, attributes: ["position"] }],
+    attributes: ["id", "lotNumber"]
+  });
+  const rank = new Map(
+    lots
+      .map((l) => ({ id: l.id, position: l.packageLots[0]?.position ?? 0, lotNumber: l.lotNumber }))
+      .sort((a, b) => a.position - b.position || compareLotNumbers(a.lotNumber, b.lotNumber))
+      .map((l, i) => [l.id, i])
+  );
+  if (!rank.size) return [];
+  const photos = await Attachment.findAll({
+    where: { lotId: [...rank.keys()], kind: "photo", webKey: { [Op.ne]: null } },
+    order: [["sortOrder", "ASC"], ["createdAt", "ASC"]]
+  });
+  return photos
+    .filter((a) => attachmentVisibleTo(a, access))
+    .sort((a, b) => rank.get(a.lotId) - rank.get(b.lotId))
+    .map((a) => attachmentDto(a, { full: access !== "public" }));
+}
+
 // Lotes do pacote, paginados, na ordem do pacote. `seller`: todos, com os campos internos; senão, só os visíveis.
-async function lotsPage(pkg, access, query = {}) {
+// Junto (ESP-11): `lotPhotos`, as fotos dos lotes que passam no filtro (todas, não só as da página), e
+// `lotPhotoTotal`, quantas fotos de lote há sem filtro (para a galeria dizer "3 de 40 fotos").
+async function lotsPage(pkg, access, query = {}, { withPhotos = false } = {}) {
   const { page, pageSize, offset } = pagination(query, { defaultSize: 50, maxSize: 500 });
-  const base = access === "seller" ? {} : { withdrawnAt: null, status: { [Op.ne]: "unavailable" } };
+  const visible = visibleLotsWhere(access);
+  const base = { ...visible };
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   if (q) {
     const like = { [Op.iLike]: `%${escapeLike(q)}%` };
@@ -157,6 +204,10 @@ async function lotsPage(pkg, access, query = {}) {
     if (f[key] === LOT_FACET_NONE) where[field] = { [Op.or]: [null, ""] };
     else if (f[key]) where[field] = f[key];
   }
+  const filtered = Boolean(q || f.family || f.site);
+  const photos = withPhotos ? await lotPhotos(pkg, access, where) : undefined;
+  let lotPhotoTotal;
+  if (withPhotos) lotPhotoTotal = filtered ? (await lotPhotos(pkg, access, visible)).length : photos.length;
   const { rows, count } = await Lot.findAndCountAll({
     where,
     include: inPackage,
@@ -183,7 +234,9 @@ async function lotsPage(pkg, access, query = {}) {
     total: count,
     page,
     pageSize,
-    facets
+    facets,
+    lotPhotos: photos,
+    lotPhotoTotal
   };
 }
 
@@ -201,7 +254,7 @@ async function lotCovers(lotIds, access) {
 
 async function listLotsForViewer(number, viewer, query) {
   const { pkg, access } = await findAccessible(number, viewer);
-  return lotsPage(pkg, access, query);
+  return lotsPage(pkg, access, query, { withPhotos: true });
 }
 
 // Um lote dentro do pacote, com os anexos do lote que o visitante pode ver.
@@ -408,27 +461,84 @@ function assertLotsEditable(pkg) {
   if (pkg.status === "sold") throw new ConflictError("A sold package cannot change its lots.", null, "PACKAGE_SOLD_LOCKED");
 }
 
-async function addLots(id, body) {
-  const lotIds = await parseLotIds(body?.lotIds);
-  await sequelize.transaction(async (transaction) => {
-    const pkg = await findPackage(id, { transaction, lock: transaction.LOCK.UPDATE });
-    assertLotsEditable(pkg);
-    const existing = new Set((await PackageLot.findAll({ where: { packageId: pkg.id }, attributes: ["lotId"], transaction })).map((r) => r.lotId));
-    const start = ((await PackageLot.max("position", { where: { packageId: pkg.id }, transaction })) ?? -1) + 1;
-    const fresh = lotIds.filter((lotId) => !existing.has(lotId));
-    if (fresh.length) await PackageLot.bulkCreate(fresh.map((lotId, i) => ({ packageId: pkg.id, lotId, position: start + i })), { transaction });
-  });
-  return getForSeller(id);
+// Ids pedidos (formato válido, sem repetição), sem exigir que existam: a inclusão e a retirada respondem lote a lote.
+function lotIdList(value) {
+  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one lot.", { field: "lotIds", code: "required" });
+  if (value.length > 5000) throw new ValidationError("Too many lots.", { field: "lotIds", code: "too_long" });
+  return [...new Set(value.map((v) => uuid(v, "lotIds")))];
 }
 
-async function removeLots(id, body) {
-  const lotIds = await parseLotIds(body?.lotIds);
-  await sequelize.transaction(async (transaction) => {
+// Nºs dos lotes pelo id (para o resultado e o registro).
+async function lotNumbersById(ids, transaction) {
+  const lots = await Lot.findAll({ where: { id: ids }, attributes: ["id", "lotNumber"], transaction });
+  return new Map(lots.map((l) => [l.id, l.lotNumber]));
+}
+
+function recordLotEvent(packageId, action, lotNumbers, userId, transaction) {
+  if (!lotNumbers.length) return null;
+  return PackageLotEvent.create({ packageId, action, lotNumbers: [...lotNumbers].sort(compareLotNumbers), userId }, { transaction });
+}
+
+// Inclusão de lotes num pacote (ESP-12, 2026-12-11): resultado lote a lote. Os válidos entram no fim, na ordem pedida;
+// os outros voltam com o motivo (lote inexistente, ou já no pacote), sem impedir os válidos. Repetir o pedido não cria
+// vínculo nem registro novo. A situação do lote não muda e não impede a inclusão. Registra quem incluiu quais lotes.
+// -> pacote (como getForSeller) + lotChanges: { added: [{ lotId, lotNumber }], rejected: [{ lotId, lotNumber, reason }] }.
+async function addLots(id, body, userId) {
+  const lotIds = lotIdList(body?.lotIds);
+  const lotChanges = await sequelize.transaction(async (transaction) => {
     const pkg = await findPackage(id, { transaction, lock: transaction.LOCK.UPDATE });
     assertLotsEditable(pkg);
-    await PackageLot.destroy({ where: { packageId: pkg.id, lotId: lotIds }, transaction });
+    const numbers = await lotNumbersById(lotIds, transaction);
+    const existing = new Set((await PackageLot.findAll({ where: { packageId: pkg.id }, attributes: ["lotId"], transaction })).map((r) => r.lotId));
+    const added = [];
+    const rejected = [];
+    for (const lotId of lotIds) {
+      const lotNumber = numbers.get(lotId) ?? null;
+      if (!lotNumber) rejected.push({ lotId, lotNumber, reason: "LOT_NOT_FOUND" });
+      else if (existing.has(lotId)) rejected.push({ lotId, lotNumber, reason: "LOT_ALREADY_IN_PACKAGE" });
+      else added.push({ lotId, lotNumber });
+    }
+    const start = ((await PackageLot.max("position", { where: { packageId: pkg.id }, transaction })) ?? -1) + 1;
+    if (added.length) await PackageLot.bulkCreate(added.map((a, i) => ({ packageId: pkg.id, lotId: a.lotId, position: start + i })), { transaction });
+    await recordLotEvent(pkg.id, "add", added.map((a) => a.lotNumber), userId, transaction);
+    return { added, rejected };
   });
-  return getForSeller(id);
+  return { ...(await getForSeller(id)), lotChanges };
+}
+
+// Retirada de lotes de um pacote: mesmo formato da inclusão (motivo: lote que não está no pacote). Registra quem
+// retirou quais lotes.
+async function removeLots(id, body, userId) {
+  const lotIds = lotIdList(body?.lotIds);
+  const lotChanges = await sequelize.transaction(async (transaction) => {
+    const pkg = await findPackage(id, { transaction, lock: transaction.LOCK.UPDATE });
+    assertLotsEditable(pkg);
+    const numbers = await lotNumbersById(lotIds, transaction);
+    const inPackage = new Set((await PackageLot.findAll({ where: { packageId: pkg.id, lotId: lotIds }, attributes: ["lotId"], transaction })).map((r) => r.lotId));
+    const removed = [];
+    const rejected = [];
+    for (const lotId of lotIds) {
+      const lotNumber = numbers.get(lotId) ?? null;
+      if (inPackage.has(lotId)) removed.push({ lotId, lotNumber });
+      else rejected.push({ lotId, lotNumber, reason: lotNumber ? "LOT_NOT_IN_PACKAGE" : "LOT_NOT_FOUND" });
+    }
+    if (removed.length) await PackageLot.destroy({ where: { packageId: pkg.id, lotId: removed.map((r) => r.lotId) }, transaction });
+    await recordLotEvent(pkg.id, "remove", removed.map((r) => r.lotNumber), userId, transaction);
+    return { removed, rejected };
+  });
+  return { ...(await getForSeller(id)), lotChanges };
+}
+
+// Histórico de inclusões e retiradas de lotes do pacote, mais recente primeiro.
+async function lotEvents(id) {
+  const pkg = await findPackage(id, { attributes: ["id"] });
+  const events = await PackageLotEvent.findAll({
+    where: { packageId: pkg.id },
+    include: [{ model: User, as: "user", attributes: ["name"] }],
+    order: [["createdAt", "DESC"], ["id", "DESC"]],
+    limit: 500
+  });
+  return events.map((e) => ({ id: e.id, action: e.action, lotNumbers: e.lotNumbers, userName: e.user?.name ?? null, createdAt: e.createdAt }));
 }
 
 // Nova ordem dos lotes (lista completa dos ids do pacote).
@@ -460,6 +570,7 @@ async function remove(id) {
 }
 
 module.exports = {
+  lotEvents,
   listPublic,
   browse,
   ORIGIN_INCLUDE,
@@ -470,6 +581,7 @@ module.exports = {
   listForSeller,
   getForSeller,
   listLotsForSeller,
+  coverThumbs,
   create,
   createFromLot,
   update,

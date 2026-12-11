@@ -46,35 +46,68 @@ function canonicalValue(value, candidates) {
   return list.find((c) => normalizeTag(c) === key) ?? value;
 }
 
+// Obrigatórios: a descrição do lote e, desde 2026-12-11 (ESP-13, opção "a" do usuário), o sistema vinculado, na
+// criação e em qualquer edição de qualquer lote (lote da planilha sem ele é completado na primeira edição).
+const LOT_REQUIRED_FIELDS = ["title", "linkedSystem"];
+
 // Valida um campo. -> código do erro, ou null.
 function fieldError(field, raw, value) {
   if (raw !== null && typeof raw !== "string") return "invalid";
-  if (field === "title" && !value) return "required";
+  if (LOT_REQUIRED_FIELDS.includes(field) && !value) return "required";
   if (value && value.length > LOT_FIELD_MAX[field]) return "too_long";
   return null;
 }
 
-// Edição pedida na tela. lot = { ...campos, sheetValues }; input = só os campos enviados; known = { campo: [valores] }
-// com os valores de outros lotes para os campos de lista enviados (bastam os que batem com o enviado).
+// Edição pedida na tela. lot = { ...campos, sheetValues, source }; input = só os campos enviados; known = { campo:
+// [valores] } com os valores de outros lotes para os campos de lista enviados (bastam os que batem com o enviado).
 // -> { error: { field, code } } ou { changes, sheetValues, changed } (changed: algum valor ou marcação mudou).
-
+// Os obrigatórios valem sobre o resultado: campo não enviado e vazio no lote também é erro.
+// Lote criado no sistema (ESP-13): não há planilha, então nada fica marcado como "editado" (sheetValues vazio).
 function planLotEdit(lot, input, known = {}) {
+  const system = lot.source === "system";
   const changes = {};
-  const sheetValues = { ...lot.sheetValues };
+  const sheetValues = system ? {} : { ...lot.sheetValues };
   for (const field of LOT_EDIT_FIELDS) {
-    if (input[field] === undefined) continue;
-    let value = typeof input[field] === "string" ? cleanField(input[field]) : null;
-    const code = fieldError(field, input[field], value);
-    if (code) return { error: { field, code } };
-    const sheet = sheetValueOf(lot, field);
-    if (LOT_LIST_FIELDS.includes(field)) value = canonicalValue(value, [sheet, ...(known[field] || [])]);
-    const current = lot[field] ?? null;
-    if (value === sheet) delete sheetValues[field];
-    else sheetValues[field] = sheet;
-    if (value !== current) changes[field] = value;
+    const result = planField(lot, field, input[field], known[field], system);
+    if (result.error) return result;
+    if (result.skip) continue;
+    if (!system) {
+      if (result.value === result.sheet) delete sheetValues[field];
+      else sheetValues[field] = result.sheet;
+    }
+    if (result.value !== (lot[field] ?? null)) changes[field] = result.value;
   }
   const changed = Object.keys(changes).length > 0 || !sameSheetValues(lot.sheetValues, sheetValues);
   return { changes, sheetValues: sortKeys(sheetValues), changed };
+}
+
+// Um campo da edição. -> { error } | { skip } (não enviado) | { value, sheet }.
+function planField(lot, field, raw, knownValues, system) {
+  if (raw === undefined) {
+    if (LOT_REQUIRED_FIELDS.includes(field) && !(lot[field] ?? null)) return { error: { field, code: "required" } };
+    return { skip: true };
+  }
+  const cleaned = typeof raw === "string" ? cleanField(raw) : null;
+  const code = fieldError(field, raw, cleaned);
+  if (code) return { error: { field, code } };
+  const sheet = system ? null : sheetValueOf(lot, field);
+  const value = LOT_LIST_FIELDS.includes(field) ? canonicalValue(cleaned, [sheet, ...(knownValues || [])]) : cleaned;
+  return { value, sheet };
+}
+
+// Novo lote criado no sistema (ESP-13). input = { title, masterSupplier, siteName, linkedSystem, commercialFamily };
+// known como em planLotEdit (grafia existente vence). -> { error } ou { values }.
+function planLotCreate(input, known = {}) {
+  const values = {};
+  for (const field of LOT_EDIT_FIELDS) {
+    const raw = input[field] === undefined ? null : input[field];
+    let value = typeof raw === "string" ? cleanField(raw) : null;
+    const code = fieldError(field, raw, value);
+    if (code) return { error: { field, code } };
+    if (LOT_LIST_FIELDS.includes(field)) value = canonicalValue(value, known[field] || []);
+    values[field] = value;
+  }
+  return { values };
 }
 
 // Reimportação. current = lote no banco (ou undefined, lote novo); sheetData = campos lidos da planilha (já limpos).
@@ -111,4 +144,16 @@ function sortKeys(obj) {
   return Object.fromEntries(Object.keys(obj).sort((a, b) => a.localeCompare(b)).map((k) => [k, obj[k]]));
 }
 
-module.exports = { LOT_FIELD_MAX, LOT_EDIT_FIELDS, LOT_LIST_FIELDS, cleanField, canonicalValue, sheetValueOf, planLotEdit, reimportLotFields, sameSheetValues };
+module.exports = {
+  LOT_FIELD_MAX,
+  LOT_EDIT_FIELDS,
+  LOT_LIST_FIELDS,
+  LOT_REQUIRED_FIELDS,
+  cleanField,
+  canonicalValue,
+  sheetValueOf,
+  planLotEdit,
+  planLotCreate,
+  reimportLotFields,
+  sameSheetValues
+};

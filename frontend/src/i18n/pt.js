@@ -2,7 +2,6 @@ export default {
   app: {
     name: 'MineRecycle',
     tagline: 'Ativos de mineração à venda',
-    assetSaleOf: 'Venda de ativos da',
     hmlBanner: 'HOMOLOGAÇÃO: ambiente de testes. Nada aqui vale para a produção.'
   },
   nav: {
@@ -161,6 +160,18 @@ export default {
     removeLotsConfirm: 'Tirar {n} lote do pacote? O lote continua no sistema e nos outros pacotes. | Tirar {n} lotes do pacote? Os lotes continuam no sistema e nos outros pacotes.',
     lotsAdded: '{n} lote adicionado. | {n} lotes adicionados.',
     lotsRemoved: '{n} lote retirado do pacote. | {n} lotes retirados do pacote.',
+    // Resultado lote a lote (ESP-12): os que não entraram ou não saíram, com o motivo.
+    lotsRejected: {
+      LOT_ALREADY_IN_PACKAGE: 'Já estava no pacote: {lots}.',
+      LOT_NOT_IN_PACKAGE: 'Não estava no pacote: {lots}.',
+      LOT_NOT_FOUND: 'Lote não encontrado (pode ter sido apagado na Limpeza geral): {n}.'
+    },
+    lotHistory: 'Histórico de lotes',
+    lotHistoryHint: 'Quem incluiu ou retirou lotes deste pacote, e quando. A reordenação não entra.',
+    lotHistoryEmpty: 'Nenhuma inclusão ou retirada registrada.',
+    lotHistoryAdd: '{name} incluiu {n} lote | {name} incluiu {n} lotes',
+    lotHistoryRemove: '{name} retirou {n} lote | {name} retirou {n} lotes',
+    lotHistoryUnknown: 'Usuário excluído',
     saleConfirmTitle: 'Lotes já vendidos',
     saleConfirmMessage: '{n} lote deste pacote já foi vendido (pela planilha ou em outro pacote). Marcar o pacote como vendido mesmo assim? | {n} lotes deste pacote já foram vendidos (pela planilha ou em outro pacote). Marcar o pacote como vendido mesmo assim?',
     saleConfirmLabel: 'Marcar como vendido',
@@ -256,6 +267,20 @@ export default {
     last: 'Última página'
   },
   lots: {
+    newLot: 'Novo lote',
+    newLotIntro: 'O número é gerado pelo sistema (a partir de 10000). A importação da planilha nunca mexe neste lote: ele só muda por esta tela. Não é possível excluí-lo depois.',
+    newLotStatusHint: 'Indisponível: o comprador não vê o lote até ele ser posto à venda.',
+    newLotPackagesHint: 'O lote não entra sozinho em nenhum pacote: inclua-o pela aba Pacotes do lote ou pela página do pacote.',
+    newLotCreated: 'Lote {number} criado.',
+    createdInSystem: 'Criado no sistema',
+    createdBy: 'Criado no sistema por {name} em {date}',
+    createdByUnknown: 'Criado no sistema em {date}',
+    systemLotHint: 'A importação da planilha não mexe neste lote: ele só muda por esta tela.',
+    lotData: 'Dados do lote',
+    systemEditIntro: 'Lote criado no sistema: os campos só mudam por aqui. O lote continua nos mesmos pacotes.',
+    systemStatusIntro: 'Lote criado no sistema: não há planilha a seguir, então a situação é sempre a escolhida aqui. A venda de pacote continua valendo antes.',
+    statusSetBy: 'Situação definida por {name} em {date}',
+    statusSetByUnknown: 'Situação definida em {date}',
     menu: 'Lotes',
     lotNumber: 'Lote',
     title: 'Descrição',
@@ -329,6 +354,7 @@ export default {
     imported: 'Importado em'
   },
   lotImport: {
+    ignored: 'O lote {lots} foi ignorado por ter sido criado no sistema. Para alterá-lo, use a tela do lote. | Os lotes {lots} foram ignorados por terem sido criados no sistema. Para alterá-los, use a tela do lote.',
     title: 'Importar lotes',
     intro: 'Envie a planilha de lotes (aba "Matriz de lotes"). Só as colunas de lote são lidas; colunas de preço e as demais são ignoradas. Nada é gravado antes de você confirmar.',
     chooseFile: 'Escolher arquivo',
@@ -990,6 +1016,7 @@ export default {
     LOT_SOLD_BY_PACKAGE: 'Este lote foi vendido por pacote ({packages}). Desfaça a venda do pacote antes de ajustar.',
     LOT_WITHDRAWN: 'Este lote foi retirado da planilha.',
     LOT_STATUS_INVALID: 'Escolha uma situação válida.',
+    LOT_LINKED_SYSTEM_REQUIRED: 'O sistema vinculado é obrigatório.',
     LOT_TITLE_REQUIRED: 'A descrição do lote é obrigatória.',
     LOT_VALUE_TOO_LONG: 'O valor é longo demais.',
     ATTACHMENT_FILE_TYPE: 'Tipo de arquivo não aceito. Tipos aceitos: {allowed}.',

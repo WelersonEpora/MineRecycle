@@ -41,6 +41,11 @@
           </div>
         </div>
         <p v-if="nothing" class="alert alert-light border small">{{ t('lotImport.nothing') }}</p>
+        <!-- Lotes criados no sistema (ESP-13): a planilha não mexe neles; a linha é ignorada, sem impedir o resto. -->
+        <div v-if="report.ignored?.total" class="alert alert-warning py-2 small">
+          <i class="bi bi-exclamation-triangle"></i>
+          {{ t('lotImport.ignored', { lots: ignoredList }, report.ignored.total) }}
+        </div>
 
         <details v-if="report.statusChanges.total" class="mb-2" open>
           <summary class="small fw-medium">{{ t('lotImport.statusChanges') }} ({{ report.statusChanges.total }})</summary>
@@ -165,6 +170,13 @@ const counters = computed(() => {
     { key: 'unchanged', value: s.unchanged },
     { key: 'packagesCreated', value: s.packagesCreated }
   ]
+})
+// "10000, 10001 e mais 3": os nºs dos lotes criados no sistema que a planilha trouxe (ESP-13).
+const ignoredList = computed(() => {
+  const r = report.value?.ignored
+  if (!r?.total) return ''
+  const list = r.items.map((i) => i.lotNumber).join(', ')
+  return r.total > r.items.length ? `${list} ${t('lotImport.more', { n: r.total - r.items.length })}` : list
 })
 const nothing = computed(() => {
   const s = report.value?.summary

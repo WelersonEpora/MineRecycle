@@ -202,13 +202,8 @@ async function buyerSession(viewerLink) {
       ["number", "ASC"]
     ]
   });
-  const covers = await Attachment.findAll({
-    where: { packageId: packages.map((p) => p.id), kind: "photo", thumbKey: { [Op.ne]: null } },
-    order: [["sortOrder", "ASC"], ["createdAt", "ASC"]],
-    attributes: ["id", "packageId"]
-  });
-  const coverByPackage = new Map();
-  for (const c of covers) if (!coverByPackage.has(c.packageId)) coverByPackage.set(c.packageId, `/api/v1/files/${c.id}/thumb`);
+  // Mesma capa do catálogo, com a foto de lote quando o pacote não tem foto (ESP-11).
+  const coverByPackage = await require("./package.service").coverThumbs(packages.map((p) => p.id));
   return {
     label: viewerLink.label,
     expiresAt: viewerLink.expiresAt,

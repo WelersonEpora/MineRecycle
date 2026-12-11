@@ -37,7 +37,7 @@
 import { reactive, ref, watch } from 'vue'
 import { useFormat } from '../../composables/useFormat.js'
 import { EMPTY_LOT_FILTERS, lotFiltersToQuery } from '../../composables/lotFilters.js'
-import { notify } from '../../composables/useDialog.js'
+import { notifyLotChanges } from '../../utils/lot-changes.js'
 import { PAGE_SIZES } from '../../utils/pagination.js'
 import { api } from '../../services/api.js'
 import ModalDialog from '../ModalDialog.vue'
@@ -101,8 +101,8 @@ async function add() {
   busy.value = true
   error.value = ''
   try {
-    await api.addPackageLots(props.packageId, selected.value)
-    notify(t('seller.lotsAdded', { n: selected.value.length }, selected.value.length))
+    const { lotChanges } = await api.addPackageLots(props.packageId, selected.value)
+    notifyLotChanges(t, lotChanges.added.length, lotChanges.rejected, 'seller.lotsAdded')
     emit('added')
     emit('update:show', false)
   } catch (err) {

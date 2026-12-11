@@ -77,6 +77,7 @@ function report(importId, { result, sheetName, sheets, headerRow }) {
     manualCleared: cut(result.manualCleared),
     storageCleared: cut(result.storageCleared),
     fieldsCleared: cut(result.fieldsCleared),
+    ignored: cut(result.ignored),
     packages: {
       create: result.packages.create.map((c) => ({ source: c.source, sourceValue: c.sourceValue, lotCount: c.lotNumbers.length }))
     },
@@ -121,7 +122,8 @@ async function apply(result, state, userId, transaction) {
     await Lot.update({ withdrawnAt: now, updatedBy: userId }, { where: { id: result.lots.withdraw.map((w) => w.id) }, transaction });
   }
   // Lotes que estavam iguais também foram conferidos nesta importação.
-  await Lot.update({ importedAt: now }, { where: { withdrawnAt: null }, transaction });
+  // (Os criados no sistema não: a planilha não fala deles.)
+  await Lot.update({ importedAt: now }, { where: { withdrawnAt: null, source: "sheet" }, transaction });
 
   let number = (await Package.max("number", { transaction })) || 0;
   for (const c of result.packages.create) {

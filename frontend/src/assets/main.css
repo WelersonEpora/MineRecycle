@@ -111,24 +111,12 @@ body {
   min-height: var(--mr-footer-h);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1.5rem;
   padding-block: 0.4rem;
 }
 @media (max-width: 575.98px) {
   .mr-footer-inner {
     justify-content: center;
   }
-}
-.mr-footer-owner {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-/* Logo do dono dos ativos, em /brand (há também a versão branca, para fundo escuro). */
-.mr-footer-owner img {
-  height: 27px;
-  width: auto;
 }
 
 .btn-accent {
