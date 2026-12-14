@@ -12,7 +12,8 @@
         </div>
         <h1 class="h4 mb-1">{{ lot.title }}</h1>
         <LotStatusBadge :status="lot.status" :withdrawn="Boolean(lot.withdrawnAt)" />
-        <span v-if="lot.manualStatus" class="small text-secondary ms-2"><i class="bi bi-hand-index"></i> {{ manualLine }}</span>
+        <span v-if="isSystem" class="badge text-bg-light border ms-2"><i class="bi bi-plus-square"></i> {{ t('lots.createdInSystem') }}</span>
+        <span v-if="lot.manualStatus && !isSystem" class="small text-secondary ms-2"><i class="bi bi-hand-index"></i> {{ manualLine }}</span>
         <span v-else-if="lot.soldBySheet" class="small text-secondary ms-2">{{ t('lots.soldBySheet') }}</span>
       </div>
     </div>
@@ -39,7 +40,7 @@
           <dd>
             <LotStatusBadge :status="lot.status" :withdrawn="Boolean(lot.withdrawnAt)" />
             <div v-if="lot.manualStatus" class="small text-secondary mt-1">
-              {{ manualLine }}. {{ t('lots.manualHint') }}
+              {{ manualLine }}.<template v-if="!isSystem"> {{ t('lots.manualHint') }}</template>
               <div v-if="lot.manualStatusNote" class="fst-italic" style="white-space: pre-line">“{{ lot.manualStatusNote }}”</div>
             </div>
             <div v-else-if="soldByPackage" class="small text-secondary mt-1">{{ t('lots.soldByPackageBlock') }}</div>
@@ -65,10 +66,12 @@
             </div>
           </dd>
         </dl>
-        <h2 class="h6 text-secondary mt-3">{{ t('lots.fromSheet') }}</h2>
+        <h2 class="h6 text-secondary mt-3">{{ t(isSystem ? 'lots.lotData' : 'lots.fromSheet') }}</h2>
+        <!-- Lote criado no sistema (ESP-13): quem criou e quando; a planilha não mexe nele. -->
+        <p v-if="isSystem" class="small text-secondary mb-2"><i class="bi bi-plus-square"></i> {{ createdLine }}. {{ t('lots.systemLotHint') }}</p>
         <!-- Campos da planilha (ESP-06, 2026-12-04): editáveis em "Editar"; a edição de cada campo vale até a importação
              trazer outro valor para ele. -->
-        <p v-if="lot.dataEditedAt" class="small text-secondary mb-2"><i class="bi bi-pencil"></i> {{ dataLine }}. {{ t('lots.fieldsEditedHint') }}</p>
+        <p v-if="lot.dataEditedAt && !isSystem" class="small text-secondary mb-2"><i class="bi bi-pencil"></i> {{ dataLine }}. {{ t('lots.fieldsEditedHint') }}</p>
         <dl class="mr-details mb-0">
           <dt>{{ t('lots.lotNumber') }}</dt>
           <dd class="mr-mono">{{ lot.lotNumber }}</dd>
@@ -82,10 +85,16 @@
               </div>
             </dd>
           </template>
-          <dt>{{ t('lots.sheetStatus') }}</dt>
-          <dd>{{ f.lotStatusLabel(lot.sheetStatus) }}</dd>
-          <dt>{{ t('lots.imported') }}</dt>
-          <dd>{{ lot.importedAt ? f.dateTime(lot.importedAt) : '—' }}</dd>
+          <template v-if="!isSystem">
+            <dt>{{ t('lots.sheetStatus') }}</dt>
+            <dd>{{ f.lotStatusLabel(lot.sheetStatus) }}</dd>
+            <dt>{{ t('lots.imported') }}</dt>
+            <dd>{{ lot.importedAt ? f.dateTime(lot.importedAt) : '—' }}</dd>
+          </template>
+          <template v-else-if="lot.dataEditedAt">
+            <dt>{{ t('seller.updated') }}</dt>
+            <dd>{{ dataLine }}</dd>
+          </template>
         </dl>
       </div>
       <button class="btn btn-accent btn-sm align-self-end align-self-sm-start text-nowrap" @click="openEdit"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</button>
@@ -125,16 +134,17 @@
     <!-- "Editar lote": campos da planilha (ESP-06), descrição do vendedor e armazenamento, numa gravação só.
          Persistente: clique fora e Esc não fecham, para não perder o que foi digitado. -->
     <ModalDialog v-model:show="editing" :title="t('lots.editLot')" size="lg" persistent scrollable>
-      <p class="small text-secondary">{{ t('lots.fieldsEditIntro') }}</p>
+      <p class="small text-secondary">{{ t(isSystem ? 'lots.systemEditIntro' : 'lots.fieldsEditIntro') }}</p>
       <label class="form-label small fw-medium" for="mr-lot-title">{{ t('lots.title') }} *</label>
       <textarea id="mr-lot-title" v-model="fields.title" rows="2" class="form-control" :class="{ 'is-invalid': titleMissing }" maxlength="5000"></textarea>
       <div v-if="titleMissing" class="invalid-feedback">{{ t('errors.LOT_TITLE_REQUIRED') }}</div>
       <SheetHint field="title" />
       <div class="row g-3 mt-0">
         <div v-for="field in LIST_FIELDS" :key="field" class="col-md-6">
-          <label class="form-label small fw-medium" :for="`mr-lot-${field}`">{{ t(FIELD_LABELS[field]) }}</label>
+          <label class="form-label small fw-medium" :for="`mr-lot-${field}`">{{ t(FIELD_LABELS[field]) }}<template v-if="field === 'linkedSystem'"> *</template></label>
           <!-- Valores da base ou um novo; a grafia existente vence (decisão de 2026-12-07). -->
           <ValueCombobox :id="`mr-lot-${field}`" v-model="fields[field]" :options="optionsFor(field)" :maxlength="LOT_FIELD_MAX[field]" />
+          <div v-if="field === 'linkedSystem' && systemMissing" class="small text-danger mt-1">{{ t('errors.LOT_LINKED_SYSTEM_REQUIRED') }}</div>
           <SheetHint :field="field" />
         </div>
       </div>
@@ -147,7 +157,7 @@
       <datalist id="mr-lot-storage-options">
         <option v-for="s in storageSuggestions" :key="s" :value="s"></option>
       </datalist>
-      <div class="small text-secondary mt-1">
+      <div v-if="!isSystem" class="small text-secondary mt-1">
         {{ t('lots.storageSheet', { value: lot.sheetStorage || t('lots.emptyValue') }) }}
         <button v-if="(lot.sheetStorage || '') !== storage.trim()" type="button" class="btn btn-link btn-sm p-0 align-baseline ms-1" @click="storage = lot.sheetStorage || ''">
           {{ t('lots.storageUseSheet') }}
@@ -156,12 +166,12 @@
       <div v-if="editError" class="alert alert-danger py-2 small mt-3">{{ editError }}</div>
       <template #footer>
         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="editing = false">{{ t('common.cancel') }}</button>
-        <button class="btn btn-accent btn-sm" :disabled="busy || titleMissing" @click="saveLot">{{ busy ? t('common.saving') : t('common.save') }}</button>
+        <button class="btn btn-accent btn-sm" :disabled="busy || titleMissing || systemMissing" @click="saveLot">{{ busy ? t('common.saving') : t('common.save') }}</button>
       </template>
     </ModalDialog>
     <!-- Ajuste manual da situação. Persistente, como a edição do lote. -->
     <ModalDialog v-model:show="adjusting" :title="t('lots.adjustStatusTitle')" persistent scrollable>
-      <p class="small text-secondary">{{ t('lots.adjustStatusIntro') }}</p>
+      <p class="small text-secondary">{{ t(isSystem ? 'lots.systemStatusIntro' : 'lots.adjustStatusIntro') }}</p>
       <div v-if="soldByPackage" class="alert alert-warning py-2 small">{{ t('lots.soldByPackageBlock') }}</div>
       <template v-else>
         <div v-for="opt in statusOptions" :key="opt.value ?? 'sheet'" class="form-check mb-2">
@@ -234,6 +244,16 @@ const FIELD_LABELS = {
 const fields = reactive(Object.fromEntries(EDIT_FIELDS.map((f) => [f, ''])))
 const fieldValues = ref({})
 const titleMissing = computed(() => editing.value && !fields.title.trim())
+// Sistema vinculado obrigatório em qualquer edição (ESP-13, 2026-12-11).
+const systemMissing = computed(() => editing.value && !fields.linkedSystem.trim())
+// Lote criado no sistema (ESP-13): sem planilha a seguir.
+const isSystem = computed(() => lot.value?.source === 'system')
+const createdLine = computed(() => {
+  const l = lot.value
+  if (!l) return ''
+  const date = f.dateTime(l.createdAt)
+  return l.createdByName ? t('lots.createdBy', { name: l.createdByName, date }) : t('lots.createdByUnknown', { date })
+})
 const tab = ref(TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
@@ -249,6 +269,7 @@ const manualLine = computed(() => {
   const l = lot.value
   if (!l?.manualStatus) return ''
   const date = f.dateTime(l.manualStatusAt)
+  if (l.source === 'system') return l.manualStatusByName ? t('lots.statusSetBy', { name: l.manualStatusByName, date }) : t('lots.statusSetByUnknown', { date })
   return l.manualStatusByName ? t('lots.manualBy', { name: l.manualStatusByName, date }) : t('lots.manualByUnknown', { date })
 })
 
@@ -264,7 +285,7 @@ const sheetRows = computed(() => {
     edited: Object.hasOwn(lot.value.sheetValues || {}, field),
     sheet: sheetValue(field)
   }))
-  rows.splice(3, 0, { field: 'storage', label: 'lots.storage', value: lot.value.sheetStorage, edited: false })
+  if (!isSystem.value) rows.splice(3, 0, { field: 'storage', label: 'lots.storage', value: lot.value.sheetStorage, edited: false })
   return rows
 })
 
@@ -282,6 +303,7 @@ function optionsFor(field) {
 
 // "Na planilha: X" e o atalho para voltar ao valor da planilha, quando o campo difere dela.
 const SheetHint = (p) => {
+  if (isSystem.value) return null
   const sheet = sheetValue(p.field) ?? ''
   if ((fields[p.field] || '').trim() === sheet) return null
   return h('div', { class: 'small text-secondary mt-1' }, [
@@ -299,9 +321,9 @@ const storageLine = computed(() => {
   return l.storageEditedByName ? t('lots.storageEditedBy', { name: l.storageEditedByName, date }) : t('lots.storageEditedByUnknown', { date })
 })
 
-// null = seguir a planilha (sem ajuste).
+// null = seguir a planilha (sem ajuste). Lote criado no sistema não tem essa opção.
 const statusOptions = computed(() => [
-  { value: null, label: t('lots.followSheet'), hint: `${t('lots.followSheetHint')} ${t('lots.sheetStatus')}: ${f.lotStatusLabel(lot.value?.sheetStatus)}${lot.value?.soldBySheet ? ` (${t('lots.soldBySheet').toLowerCase()})` : ''}.` },
+  ...(isSystem.value ? [] : [{ value: null, label: t('lots.followSheet'), hint: `${t('lots.followSheetHint')} ${t('lots.sheetStatus')}: ${f.lotStatusLabel(lot.value?.sheetStatus)}${lot.value?.soldBySheet ? ` (${t('lots.soldBySheet').toLowerCase()})` : ''}.` }]),
   ...['available', 'sold', 'unavailable'].map((value) => ({ value, label: f.lotStatusLabel(value) }))
 ])
 

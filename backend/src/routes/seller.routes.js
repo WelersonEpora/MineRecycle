@@ -25,6 +25,8 @@ const userId = (req) => req.viewer.seller.id;
 // ---------- Lotes (decisão de 2026-11-19) ----------
 // "/lots/ids", "/lots/facets", "/lots/field-values" e "/lots/export" vêm antes de "/lots/:id" para não serem lidos como id.
 router.get("/lots", async (req, res) => res.json(await lotService.list(req.query)));
+// Novo lote criado no sistema (ESP-13): o nº é gerado no servidor.
+router.post("/lots", async (req, res) => res.status(201).json(await lotService.create(req.body || {}, userId(req))));
 router.get("/lots/ids", async (req, res) => res.json(await lotService.listIds(req.query)));
 router.get("/lots/facets", async (_req, res) => res.json(await lotService.facets()));
 // Valores existentes para os selects de "Editar lote" (ESP-06).
@@ -76,8 +78,10 @@ router.delete("/packages/:id", async (req, res) => {
 });
 // Lotes do pacote (só pacote manual muda de lotes).
 router.get("/packages/:id/lots", async (req, res) => res.json(await packageService.listLotsForSeller(req.params.id, req.query)));
-router.post("/packages/:id/lots", async (req, res) => res.json(await packageService.addLots(req.params.id, req.body || {})));
-router.post("/packages/:id/lots/remove", async (req, res) => res.json(await packageService.removeLots(req.params.id, req.body || {})));
+router.post("/packages/:id/lots", async (req, res) => res.json(await packageService.addLots(req.params.id, req.body || {}, userId(req))));
+router.post("/packages/:id/lots/remove", async (req, res) => res.json(await packageService.removeLots(req.params.id, req.body || {}, userId(req))));
+// Histórico de inclusões e retiradas de lotes (ESP-12).
+router.get("/packages/:id/lot-events", async (req, res) => res.json(await packageService.lotEvents(req.params.id)));
 router.put("/packages/:id/lots/order", async (req, res) => res.json(await packageService.reorderLots(req.params.id, req.body || {})));
 
 // ---------- Anexos ----------

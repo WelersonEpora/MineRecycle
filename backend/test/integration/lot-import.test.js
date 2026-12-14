@@ -189,10 +189,11 @@ test("lot import", { skip }, async (t) => {
     assert.equal(l2[8], ""); // Storage: a planilha de teste não tem a coluna
     assert.equal(l2[9], "Vendido");
     // Coluna "Ajuste manual" (2026-11-24): vazia, o lote não foi ajustado à mão.
-    assert.equal(l2[10], "");
-    assert.equal(l2[11], ""); // Storage editado
-    assert.equal(l2[12], ""); // Dados editados (ESP-06)
-    assert.match(l2[13], /Water System/);
+    assert.equal(l2[10], ""); // Criado no sistema (ESP-13)
+    assert.equal(l2[11], ""); // Ajuste manual
+    assert.equal(l2[12], ""); // Storage editado
+    assert.equal(l2[13], ""); // Dados editados (ESP-06)
+    assert.match(l2[14], /Water System/);
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);

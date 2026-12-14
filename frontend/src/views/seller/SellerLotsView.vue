@@ -18,7 +18,8 @@
       <LotFilters id="lots" v-model="filters" :facets="facets" with-withdrawn with-storage />
       <div class="d-flex gap-2 ms-auto">
         <a class="btn btn-outline-secondary btn-sm" :href="api.lotExportUrl(locale)" :title="t('lots.exportHint')"><i class="bi bi-download"></i> {{ t('lots.exportLots') }}</a>
-        <button class="btn btn-accent btn-sm" @click="importing = true"><i class="bi bi-upload"></i> {{ t('lots.importLots') }}</button>
+        <button class="btn btn-outline-secondary btn-sm" @click="importing = true"><i class="bi bi-upload"></i> {{ t('lots.importLots') }}</button>
+        <button class="btn btn-accent btn-sm" @click="creating = true"><i class="bi bi-plus-lg"></i> {{ t('lots.newLot') }}</button>
       </div>
     </template>
     <!-- Ação em massa sobre os lotes marcados (podem ser de outras páginas). -->
@@ -36,6 +37,7 @@
 
   <LotImportModal v-model:show="importing" @imported="afterImport" />
   <StorageEditModal v-model:show="editingStorage" :lot-ids="selected" :suggestions="storageSuggestions" @saved="storageSaved" />
+  <NewLotModal v-model:show="creating" :storage-suggestions="storageSuggestions" @created="lotCreated" />
 </template>
 
 <script setup>
@@ -51,6 +53,7 @@ import LotFilters from '../../components/seller/LotFilters.vue'
 import LotsTable from '../../components/seller/LotsTable.vue'
 import LotImportModal from '../../components/seller/LotImportModal.vue'
 import StorageEditModal from '../../components/seller/StorageEditModal.vue'
+import NewLotModal from '../../components/seller/NewLotModal.vue'
 
 // Lotes da planilha (decisão de 2026-11-19). Filtros, ordenação, página e tamanho da página na URL, para voltar à
 // lista como estava.
@@ -70,6 +73,7 @@ const total = ref(0)
 const loading = ref(true)
 const error = ref('')
 const importing = ref(false)
+const creating = ref(false)
 // Seleção para a ação em massa (Storage, 2026-11-30). Mudar filtro limpa a seleção.
 const selected = ref([])
 const selectingAll = ref(false)
@@ -118,6 +122,12 @@ function open(lot) {
 
 async function afterImport() {
   await Promise.all([load(), loadFacets()])
+}
+
+// Lote criado no sistema (ESP-13): abre a página dele (Pacotes e Fotos estão lá).
+function lotCreated(lot) {
+  notify(t('lots.newLotCreated', { number: lot.lotNumber }))
+  router.push({ name: 'seller-lot', params: { id: lot.id } })
 }
 
 // Todos os lotes do filtro, não só os da página.

@@ -15,6 +15,8 @@ const { sheetValueOf, LOT_EDIT_FIELDS } = require("../domain/lot-edit");
 // - Campos editados pelo vendedor (ESP-06, 2026-12-04): como o Storage, as colunas da importação levam o que a
 //   planilha disse, e a edição vai na coluna informativa "Dados editados" (senão a volta tiraria a edição da regra).
 // - Sempre todos os lotes, sem filtro, e só os não retirados: lote fora do arquivo vira retirado na importação.
+// - Lotes criados no sistema (ESP-13, 2026-12-11): saem com a coluna informativa "Criado no sistema". A importação os
+//   ignora (pelo nº, não pela coluna), então STATUS e Storage saem com o que vale no sistema (não há planilha).
 // Nunca há coluna de preço ou valor (o modelo não tem).
 
 const SHEET_NAME = "Matriz de lotes";
@@ -28,11 +30,15 @@ const IMPORT_COLUMNS = [
   { header: "Equipamento ou sistema vinculado", value: (l) => sheetValueOf(l, "linkedSystem") },
   { header: "Família comercial", value: (l) => sheetValueOf(l, "commercialFamily") },
   { header: "Subfamília", value: (l) => sheetValueOf(l, "subfamily") },
-  { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[l.sheetStatus] ?? "" },
+  { header: "STATUS", value: (l) => SHEET_STATUS_TEXT[isSystem(l) ? l.status : l.sheetStatus] ?? "" },
   // Coluna opcional da importação (2026-11-30). Sai sempre e, como o STATUS, com o que a planilha disse: a edição do
   // vendedor vai na coluna informativa "Storage editado" (senão a volta tiraria a edição da regra de reimportação).
-  { header: "Storage", value: (l) => l.sheetStorage }
+  { header: "Storage", value: (l) => (isSystem(l) ? l.storage : l.sheetStorage) }
 ];
+
+function isSystem(lot) {
+  return lot.source === "system";
+}
 
 // Texto que a importação reconhece (domain/lot-status.js). Disponível sai vazio, como na planilha do cliente.
 const SHEET_STATUS_TEXT = { available: "", sold: "Sold", unavailable: "Collected by court officer" };
@@ -41,6 +47,8 @@ const SHEET_STATUS_TEXT = { available: "", sold: "Sold", unavailable: "Collected
 const LABELS = {
   en: {
     systemStatus: "System status",
+    createdInSystem: "Created in the system",
+    yes: "Yes",
     manualStatus: "Manual adjustment",
     storageEdited: "Edited storage",
     dataEdited: "Edited data",
@@ -53,6 +61,8 @@ const LABELS = {
   },
   pt: {
     systemStatus: "Situação no sistema",
+    createdInSystem: "Criado no sistema",
+    yes: "Sim",
     manualStatus: "Ajuste manual",
     storageEdited: "Storage editado",
     dataEdited: "Dados editados",
@@ -65,16 +75,17 @@ const LABELS = {
   }
 };
 
-// lots = [{ lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, storage, sheetStorage,
+// lots = [{ source, lotNumber, siteName, title, masterSupplier, linkedSystem, commercialFamily, subfamily, sheetStatus, storage, sheetStorage,
 //           storageEditedAt, status, manualStatus, description, packages: [{ number, name }], attachmentCount }]
 function buildLotWorkbook(lots, { lang = "en" } = {}) {
   const t = LABELS[lang] || LABELS.en;
-  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.manualStatus, t.storageEdited, t.dataEdited, t.packages, t.sellerDescription, t.files];
+  const header = [...IMPORT_COLUMNS.map((c) => c.header), t.systemStatus, t.createdInSystem, t.manualStatus, t.storageEdited, t.dataEdited, t.packages, t.sellerDescription, t.files];
   const sorted = [...lots].sort((a, b) => compareLotNumbers(a.lotNumber, b.lotNumber));
   const rows = sorted.map((l) => [
     ...IMPORT_COLUMNS.map((c) => c.value(l) ?? ""),
     t.status[l.status] ?? l.status,
-    l.manualStatus ? (t.status[l.manualStatus] ?? l.manualStatus) : "",
+    isSystem(l) ? t.yes : "",
+    l.manualStatus && !isSystem(l) ? (t.status[l.manualStatus] ?? l.manualStatus) : "",
     l.storageEditedAt ? (l.storage ?? t.empty) : "",
     editedData(l, t),
     (l.packages || []).map((p) => `#${p.number} ${p.name}`).join("; "),
@@ -87,7 +98,7 @@ function buildLotWorkbook(lots, { lang = "en" } = {}) {
     const cell = sheet[XLSX.utils.encode_cell({ r, c: 0 })];
     if (cell) cell.t = "s";
   }
-  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 16, 40, 40, 40, 8].map((wch) => ({ wch }));
+  sheet["!cols"] = [14, 18, 60, 28, 32, 28, 28, 26, 12, 16, 16, 16, 16, 40, 40, 40, 8].map((wch) => ({ wch }));
   sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: header.length - 1 } }) };
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, SHEET_NAME);

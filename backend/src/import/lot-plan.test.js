@@ -217,3 +217,21 @@ test("manual adjustment to sold is reported as a sheet disagreement", () => {
   const p = plan([row("1")], [existing("1", { status: "sold", manualStatus: "sold" })]);
   assert.deepEqual(p.disagreements, [{ lotNumber: "1", sheetStatus: "available" }]);
 });
+
+test("lots created in the system (ESP-13): sheet rows with their number are ignored, never withdrawn or grouped", () => {
+  const created = existing("10000", { source: "system", linkedSystem: "Boiler", status: "unavailable", manualStatus: "unavailable" });
+  const p = plan(
+    [row("1"), row("10000", { title: "Changed in Excel", linkedSystem: "Boiler", status: "Sold" })],
+    [existing("1"), created, existing("10001", { source: "system", linkedSystem: "Boiler" })]
+  );
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.ignored.map((i) => i.lotNumber), ["10000"]);
+  assert.equal(p.summary.ignored, 1);
+  assert.deepEqual(p.lots.create, []);
+  assert.deepEqual(p.lots.update, []);
+  // Fora da planilha, o lote criado no sistema não é retirado.
+  assert.deepEqual(p.lots.withdraw, []);
+  assert.deepEqual(p.statusChanges, []);
+  // Nem forma pacote automático (o "Boiler" só existe nos lotes criados no sistema).
+  assert.ok(!p.packages.create.some((c) => c.sourceValue === "Boiler"));
+});

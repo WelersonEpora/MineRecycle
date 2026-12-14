@@ -51,6 +51,8 @@ export const api = {
   packageSellerLots: (id, params) => data(http.get(`/seller/packages/${id}/lots`, { params })),
   addPackageLots: (id, lotIds) => data(http.post(`/seller/packages/${id}/lots`, { lotIds })),
   removePackageLots: (id, lotIds) => data(http.post(`/seller/packages/${id}/lots/remove`, { lotIds })),
+  // Histórico de inclusões e retiradas de lotes (ESP-12).
+  packageLotEvents: (id) => data(http.get(`/seller/packages/${id}/lot-events`)),
 
   // Vendedor: lotes
   lots: (params) => data(http.get('/seller/lots', { params })),
@@ -58,6 +60,8 @@ export const api = {
   lotFacets: () => data(http.get('/seller/lots/facets')),
   lotFieldValues: () => data(http.get('/seller/lots/field-values')),
   lot: (id) => data(http.get(`/seller/lots/${id}`)),
+  // Lote criado no sistema (ESP-13): o nº vem do servidor.
+  createLot: (body) => data(http.post('/seller/lots', body)),
   updateLot: (id, body) => data(http.patch(`/seller/lots/${id}`, body)),
   setLotStatus: (id, body) => data(http.put(`/seller/lots/${id}/status`, body)),
   setLotsStorage: (lotIds, storage) => data(http.put('/seller/lots/storage', { lotIds, storage })),

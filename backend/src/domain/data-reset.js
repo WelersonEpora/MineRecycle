@@ -11,7 +11,7 @@ function isResetPhrase(text) {
 
 // Tabelas apagadas, na ordem das dependências. Ficam usuários, configuração (contato comercial e o registro da
 // própria limpeza) e origens.
-const RESET_TABLES = ["inquiry", "access_log", "access_link_package", "access_link", "lot_sale", "package_lot", "attachment", "package", "lot"];
+const RESET_TABLES = ["inquiry", "access_log", "access_link_package", "access_link", "lot_sale", "package_lot_event", "package_lot", "attachment", "package", "lot"];
 
 // Pastas do armazenamento com os arquivos dos anexos (as importações pendentes ficam: o órfão recolhe depois).
 const RESET_STORAGE_PREFIXES = ["packages", "lots"];

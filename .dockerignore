@@ -1,5 +1,6 @@
 # Os contextos de build são backend/ e frontend/; este arquivo cobre um build feito da raiz.
 _sample-data/
+docs/Espec/
 **/_sample-data/
 .env
 .git

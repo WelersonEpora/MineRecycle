@@ -90,6 +90,9 @@ const Lot = sequelize.define(
     manualStatusAt: { type: DataTypes.DATE },
     withdrawnAt: { type: DataTypes.DATE },
     importedAt: { type: DataTypes.DATE },
+    // Lote criado no sistema (ESP-13, 2026-12-11): "system"; a importação não mexe nele. Quem criou.
+    source: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "sheet" },
+    createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },
   { tableName: "lot" }
@@ -103,6 +106,19 @@ const PackageLot = sequelize.define(
     position: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }
   },
   { tableName: "package_lot", updatedAt: false }
+);
+
+// Inclusão ou retirada de lotes de um pacote (ESP-12, 2026-12-11): quem, quando e os nºs dos lotes.
+const PackageLotEvent = sequelize.define(
+  "PackageLotEvent",
+  {
+    id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
+    packageId: { type: DataTypes.UUID, allowNull: false },
+    action: { type: DataTypes.STRING(8), allowNull: false },
+    lotNumbers: { type: DataTypes.ARRAY(DataTypes.STRING(40)), allowNull: false },
+    userId: { type: DataTypes.UUID }
+  },
+  { tableName: "package_lot_event", updatedAt: false }
 );
 
 // Pacote vendido que contém o lote (o lote fica vendido em todos os pacotes de que participa).
@@ -226,10 +242,12 @@ Lot.hasMany(PackageLot, { foreignKey: "lotId", as: "packageLots" });
 PackageLot.belongsTo(Lot, { foreignKey: "lotId", as: "lot" });
 PackageLot.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 Lot.hasMany(LotSale, { foreignKey: "lotId", as: "sales" });
+PackageLotEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
 Package.hasMany(LotSale, { foreignKey: "packageId", as: "lotSales" });
 Lot.belongsTo(User, { foreignKey: "manualStatusBy", as: "manualStatusUser" });
 Lot.belongsTo(User, { foreignKey: "storageEditedBy", as: "storageEditedUser" });
 Lot.belongsTo(User, { foreignKey: "dataEditedBy", as: "dataEditedUser" });
+Lot.belongsTo(User, { foreignKey: "createdBy", as: "creator" });
 LotSale.belongsTo(Lot, { foreignKey: "lotId", as: "lot" });
 LotSale.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 Package.hasMany(Attachment, { foreignKey: "packageId", as: "attachments" });
@@ -246,4 +264,4 @@ Inquiry.belongsTo(User, { foreignKey: "assignedTo", as: "assignee" });
 Inquiry.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 Inquiry.belongsTo(User, { foreignKey: "createdBy", as: "creator" });
 
-module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry };
+module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry };

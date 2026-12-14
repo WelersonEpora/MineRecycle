@@ -32,6 +32,7 @@
         </template>
       </template>
     </LotsTable>
+    <PackageLotHistory :package-id="pkg.id" :version="historyVersion" class="mt-3" />
     <LotPickerModal v-if="editable" v-model:show="picking" :package-id="pkg.id" @added="changed" />
   </div>
 </template>
@@ -40,11 +41,13 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useFormat } from '../../composables/useFormat.js'
-import { confirmDialog, notify } from '../../composables/useDialog.js'
+import { confirmDialog } from '../../composables/useDialog.js'
+import { notifyLotChanges } from '../../utils/lot-changes.js'
 import { PAGE_SIZES } from '../../utils/pagination.js'
 import { api } from '../../services/api.js'
 import LotsTable from './LotsTable.vue'
 import LotPickerModal from './LotPickerModal.vue'
+import PackageLotHistory from './PackageLotHistory.vue'
 
 // Lotes do pacote: adicionar e tirar lotes, manual ou automático (decisão de 2026-11-26), a não ser que o pacote já
 // esteja vendido. Sem ordenação escolhida, a ordem é a do pacote.
@@ -67,6 +70,8 @@ const loading = ref(false)
 const busy = ref(false)
 const picking = ref(false)
 const error = ref('')
+// Muda a cada inclusão ou retirada, para o histórico recarregar.
+const historyVersion = ref(0)
 let seq = 0
 let timer = null
 
@@ -94,8 +99,8 @@ async function removeSelected() {
   if (!ok) return
   busy.value = true
   try {
-    await api.removePackageLots(props.pkg.id, selected.value)
-    notify(t('seller.lotsRemoved', { n }, n))
+    const { lotChanges } = await api.removePackageLots(props.pkg.id, selected.value)
+    notifyLotChanges(t, lotChanges.removed.length, lotChanges.rejected, 'seller.lotsRemoved')
     await changed()
   } catch (err) {
     error.value = f.errorMessage(err)
@@ -106,6 +111,7 @@ async function removeSelected() {
 
 async function changed() {
   selected.value = []
+  historyVersion.value += 1
   await load()
   emit('changed')
 }

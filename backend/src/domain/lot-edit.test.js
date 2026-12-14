@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { planLotEdit, reimportLotFields, sheetValueOf, cleanField } = require("./lot-edit");
+const { planLotEdit, planLotCreate, reimportLotFields, sheetValueOf, cleanField } = require("./lot-edit");
 
 const lot = { title: "Pump 10HP", masterSupplier: "ACME", siteName: "Site A", linkedSystem: "Water", commercialFamily: "Pumps", subfamily: null, sheetValues: {} };
 const known = { commercialFamily: ["Pumps", "Motors"], siteName: ["Site A", "Site B"], masterSupplier: ["ACME"] };
@@ -53,13 +53,16 @@ test("canonicalValue: exact match first, then the first match without case or ac
   assert.equal(canonicalValue(null, ["WEG"]), null);
 });
 
-test("validation: title required, lengths and types", () => {
+test("validation: title and linked system required, lengths and types", () => {
   assert.deepEqual(planLotEdit(lot, { title: "  " }, known), { error: { field: "title", code: "required" } });
   assert.deepEqual(planLotEdit(lot, { masterSupplier: "x".repeat(201) }, known), { error: { field: "masterSupplier", code: "too_long" } });
   assert.deepEqual(planLotEdit(lot, { siteName: 3 }, known), { error: { field: "siteName", code: "invalid" } });
   assert.deepEqual(planLotEdit(lot, { title: "x".repeat(5001) }, known), { error: { field: "title", code: "too_long" } });
-  // Vazio é aceito nos campos de lista; o valor da planilha também, mesmo que nenhum outro lote o tenha.
-  assert.equal(planLotEdit(lot, { linkedSystem: "" }, known).changes.linkedSystem, null);
+  // Sistema vinculado obrigatório em qualquer edição (ESP-13, 2026-12-11), mesmo sem ser enviado.
+  assert.deepEqual(planLotEdit(lot, { linkedSystem: "" }, known), { error: { field: "linkedSystem", code: "required" } });
+  assert.deepEqual(planLotEdit({ ...lot, linkedSystem: null }, { title: "Pump" }, known), { error: { field: "linkedSystem", code: "required" } });
+  // Vazio é aceito nos outros campos de lista; o valor da planilha também, mesmo que nenhum outro lote o tenha.
+  assert.equal(planLotEdit(lot, { siteName: "" }, known).changes.siteName, null);
   const edited = { ...lot, linkedSystem: null, sheetValues: { linkedSystem: "Water" } };
   assert.deepEqual(planLotEdit(edited, { linkedSystem: "Water" }, {}).sheetValues, {});
 });
@@ -88,4 +91,20 @@ test("sameSheetValues ignores key order", () => {
   assert.equal(sameSheetValues({ title: "a", siteName: "b" }, { siteName: "b", title: "a" }), true);
   assert.equal(sameSheetValues({ title: "a" }, {}), false);
   assert.equal(sameSheetValues(null, {}), true);
+});
+
+test("lot created in the system: edits never mark the sheet (there is none)", () => {
+  const created = { ...lot, source: "system", sheetValues: {} };
+  const r = planLotEdit(created, { commercialFamily: "Motors", title: "Pump 12HP" }, known);
+  assert.deepEqual(r.changes, { commercialFamily: "Motors", title: "Pump 12HP" });
+  assert.deepEqual(r.sheetValues, {});
+  assert.equal(r.changed, true);
+  assert.equal(planLotEdit(created, { title: "Pump 10HP" }, known).changed, false);
+});
+
+test("planLotCreate: title and linked system required, existing spelling wins", () => {
+  assert.deepEqual(planLotCreate({ title: "Pump", linkedSystem: "" }), { error: { field: "linkedSystem", code: "required" } });
+  assert.deepEqual(planLotCreate({ linkedSystem: "Water" }), { error: { field: "title", code: "required" } });
+  const r = planLotCreate({ title: " Pump  5HP ", linkedSystem: "Water", commercialFamily: "pumps", siteName: "New site" }, { commercialFamily: ["Pumps"] });
+  assert.deepEqual(r.values, { title: "Pump 5HP", masterSupplier: null, siteName: "New site", linkedSystem: "Water", commercialFamily: "Pumps" });
 });

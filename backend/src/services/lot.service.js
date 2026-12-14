@@ -5,7 +5,7 @@ const { sequelize, Lot, Package, PackageLot, LotSale, Attachment, User } = requi
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { planManualStatus } = require("../domain/lot-status");
 const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
-const { planLotEdit, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
+const { planLotEdit, planLotCreate, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
 const { normalizeTag } = require("../domain/attachment-tags");
 const { LOCK_KEY } = require("./lot-import.service");
 const { optionalString, uuid, isUuid, pagination } = require("../shared/validate");
@@ -119,7 +119,8 @@ async function get(id) {
     include: [
       { model: User, as: "manualStatusUser", attributes: ["name"] },
       { model: User, as: "storageEditedUser", attributes: ["name"] },
-      { model: User, as: "dataEditedUser", attributes: ["name"] }
+      { model: User, as: "dataEditedUser", attributes: ["name"] },
+      { model: User, as: "creator", attributes: ["name"] }
     ]
   });
   if (!lot) throw new NotFoundError("Lot not found.");
@@ -134,7 +135,8 @@ async function get(id) {
     ...lotDto(lot, { seller: true, extra: {
         manualStatusByName: lot.manualStatusUser?.name ?? null,
         storageEditedByName: lot.storageEditedUser?.name ?? null,
-        dataEditedByName: lot.dataEditedUser?.name ?? null
+        dataEditedByName: lot.dataEditedUser?.name ?? null,
+        createdByName: lot.creator?.name ?? null
       }
     }),
     packages: packages.map((p) => packageDto(p, { soldThisLot: soldBy.has(p.id) })),
@@ -182,6 +184,12 @@ const LOT_EDIT_ERRORS = {
   required: ["The lot description is required.", "LOT_TITLE_REQUIRED"],
   too_long: ["The value is too long.", "LOT_VALUE_TOO_LONG"]
 };
+const LOT_REQUIRED_ERRORS = { linkedSystem: ["The linked system is required.", "LOT_LINKED_SYSTEM_REQUIRED"] };
+
+function lotEditError(error) {
+  const [message, code] = (error.code === "required" && LOT_REQUIRED_ERRORS[error.field]) || LOT_EDIT_ERRORS[error.code] || ["Invalid field.", undefined];
+  return new ValidationError(message, error, code);
+}
 
 // "Editar lote" numa gravação só: descrição do vendedor, armazenamento (2026-11-30, regra de setStorage) e os seis
 // campos da planilha (ESP-06, 2026-12-04): a edição de cada campo vale até uma reimportação trazer outro valor para
@@ -198,14 +206,12 @@ async function update(id, body, userId) {
       throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
     }
     const plan = planLotEdit(lot.get({ plain: true }), input, await knownValues(lotId, input, transaction));
-    if (plan.error) {
-      const [message, code] = LOT_EDIT_ERRORS[plan.error.code] || ["Invalid field.", undefined];
-      throw new ValidationError(message, plan.error, code);
-    }
+    if (plan.error) throw lotEditError(plan.error);
     const patch = {};
     if (description !== undefined) patch.description = description;
     if (plan.changed) {
-      const edited = Object.keys(plan.sheetValues).length > 0;
+      // Lote da planilha: "editado" enquanto algum campo difere da planilha. Criado no sistema: só a última edição.
+      const edited = lot.source === "system" || Object.keys(plan.sheetValues).length > 0;
       Object.assign(patch, plan.changes, { sheetValues: plan.sheetValues, dataEditedBy: edited ? userId : null, dataEditedAt: edited ? new Date() : null });
     }
     if (Object.keys(patch).length) await lot.update({ ...patch, updatedBy: userId }, { transaction });
@@ -213,6 +219,58 @@ async function update(id, body, userId) {
   // Fora da transação acima: setStorage tem a própria (com a mesma trava). Já validado.
   if (body.storage !== undefined) await setStorage({ lotIds: [lotId], storage: body.storage }, userId);
   return get(lotId);
+}
+
+// Nenhum lote tem este id: knownValues de um lote que ainda não existe (criação) olha todos os outros.
+const NO_LOT = "00000000-0000-0000-0000-000000000000";
+
+// Próximo nº da sequência dos lotes criados no sistema (a partir de 10000), pulando número que já exista (ex.: a
+// planilha trouxe um lote 10003). Número usado não volta.
+async function nextSystemNumber(transaction) {
+  for (;;) {
+    const [[{ n }]] = await sequelize.query(`SELECT nextval('lot_system_number_seq')::text AS n`, { transaction });
+    if (!(await Lot.count({ where: { lotNumber: n }, transaction }))) return n;
+  }
+}
+
+// Novo lote criado no sistema (ESP-13, decisões de 2026-12-11). body = { title, linkedSystem (obrigatórios),
+// masterSupplier, siteName, commercialFamily, storage, description, status (padrão "unavailable"), note }.
+// O nº é gerado aqui. A situação fica no ajuste manual (não há planilha a seguir), com quem e quando. O lote não entra
+// em pacote nenhum sozinho. Usa a trava da importação (uma importação em andamento não se cruza com o nº novo).
+async function create(body, userId) {
+  const status = body.status === undefined || body.status === null || body.status === "" ? "unavailable" : body.status;
+  if (!LOT_STATUSES.includes(status)) throw new ValidationError("Invalid lot status.", { field: "status" }, "LOT_STATUS_INVALID");
+  const note = optionalString(body.note, "note", { max: 2000 });
+  const description = optionalString(body.description, "description", { max: 20000 });
+  const storage = planStorageEdit({ source: "system" }, body.storage);
+  if (storage.error) throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
+  const input = Object.fromEntries(LOT_EDIT_FIELDS.map((f) => [f, body[f] ?? null]));
+  const id = await sequelize.transaction(async (transaction) => {
+    await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
+    const plan = planLotCreate(input, await knownValues(NO_LOT, input, transaction));
+    if (plan.error) throw lotEditError(plan.error);
+    const now = new Date();
+    const lot = await Lot.create(
+      {
+        lotNumber: await nextSystemNumber(transaction),
+        ...plan.values,
+        description,
+        storage: storage.storage,
+        source: "system",
+        sheetStatus: "available",
+        status,
+        manualStatus: status,
+        manualStatusNote: note,
+        manualStatusBy: userId,
+        manualStatusAt: now,
+        createdBy: userId,
+        updatedBy: userId
+      },
+      { transaction }
+    );
+    return lot.id;
+  });
+  return get(id);
 }
 
 // Armazenamento de um ou vários lotes (2026-11-30): { lotIds, storage } (vazio = sem valor). A edição vale até a
@@ -228,7 +286,7 @@ async function setStorage(body, userId) {
   }
   return sequelize.transaction(async (transaction) => {
     await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
-    const lots = await Lot.findAll({ where: { id: ids }, attributes: ["id", "storage", "sheetStorage", "storageEditedAt"], transaction, lock: transaction.LOCK.UPDATE });
+    const lots = await Lot.findAll({ where: { id: ids }, attributes: ["id", "source", "storage", "sheetStorage", "storageEditedAt"], transaction, lock: transaction.LOCK.UPDATE });
     if (lots.length !== ids.length) throw new ValidationError("Lot not found.", { field: "lotIds", code: "invalid" });
     const now = new Date();
     let updated = 0;
@@ -264,6 +322,8 @@ async function setStatus(id, body, userId) {
       include: [{ model: Package, as: "package", attributes: ["number"] }],
       transaction
     });
+    // Lote criado no sistema não tem planilha a seguir: a situação é sempre a escolhida (ESP-13).
+    if (to === null && lot.source === "system") throw new ValidationError("Choose a status for this lot.", { field: "status" }, "LOT_STATUS_INVALID");
     const plan = planManualStatus({ ...lot.get({ plain: true }), saleCount: sales.length }, to);
     if (plan.error === "LOT_STATUS_INVALID") throw new ValidationError("Invalid lot status.", { field: "status" }, plan.error);
     if (plan.error === "LOT_WITHDRAWN") throw new ConflictError("This lot was withdrawn from the spreadsheet.", null, plan.error);
@@ -307,4 +367,4 @@ async function exportWorkbook(lang) {
   return { buffer: buildLotWorkbook(rows, { lang: language }), fileName: lotExportFileName(new Date(), language) };
 }
 
-module.exports = { list, listIds, facets, fieldValues, get, update, setStatus, setStorage, lotOrder, exportWorkbook };
+module.exports = { list, listIds, facets, fieldValues, get, create, update, setStatus, setStorage, lotOrder, exportWorkbook };

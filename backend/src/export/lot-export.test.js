@@ -70,6 +70,28 @@ const LOTS = [
     description: null,
     packages: [],
     attachmentCount: 0
+  },
+  {
+    // Lote criado no sistema (ESP-13): situação sempre no ajuste manual, sem planilha.
+    id: "d",
+    lotNumber: "10000",
+    source: "system",
+    siteName: null,
+    title: "Fictitious generator",
+    masterSupplier: null,
+    linkedSystem: "Power",
+    commercialFamily: null,
+    subfamily: null,
+    storage: "Erect",
+    sheetStorage: null,
+    sheetStatus: "available",
+    soldBySheet: false,
+    status: "unavailable",
+    manualStatus: "unavailable",
+    saleCount: 0,
+    description: null,
+    packages: [],
+    attachmentCount: 0
   }
 ];
 
@@ -92,6 +114,7 @@ test("one sheet in the import format, natural lot order, extra columns after", (
     "STATUS",
     "Storage",
     "Situação no sistema",
+    "Criado no sistema",
     "Ajuste manual",
     "Storage editado",
     "Dados editados",
@@ -99,7 +122,7 @@ test("one sheet in the import format, natural lot order, extra columns after", (
     "Descrição do vendedor",
     "Arquivos"
   ]);
-  assert.deepEqual(rows.slice(1).map((r) => r[0]), ["2", "3", "010"]);
+  assert.deepEqual(rows.slice(1).map((r) => r[0]), ["2", "3", "010", "10000"]);
   const pump = rows[3];
   // Vendido por pacote: STATUS fica como a planilha disse; a situação do sistema vai na coluna extra.
   assert.equal(pump[7], "");
@@ -108,21 +131,28 @@ test("one sheet in the import format, natural lot order, extra columns after", (
   assert.equal(pump[10], "");
   assert.equal(pump[11], "");
   assert.equal(pump[12], "");
-  assert.equal(pump[13], "#3 Water; #9 Pump set");
-  assert.equal(pump[14], "Checked on site");
+  assert.equal(pump[13], "");
+  assert.equal(pump[14], "#3 Water; #9 Pump set");
+  assert.equal(pump[15], "Checked on site");
   // Ajuste manual: STATUS continua o da planilha; o ajuste aparece só na coluna informativa.
   assert.equal(rows[1][7], "Sold");
   // Storage editado: a coluna da importação leva o da planilha; a edição vai na coluna informativa.
   assert.equal(rows[1][8], "Stock");
-  assert.equal(rows[1][11], "Erect");
+  assert.equal(rows[1][12], "Erect");
   assert.equal(rows[1][9], "Disponível");
-  assert.equal(rows[1][10], "Disponível");
+  assert.equal(rows[1][11], "Disponível");
   assert.equal(rows[2][7], "Collected by court officer");
   assert.equal(rows[2][8], "");
   // Campos editados: as colunas da importação levam o da planilha; a edição vai em "Dados editados".
   assert.equal(rows[2][1], "Site B");
   assert.equal(rows[2][5], "");
-  assert.equal(rows[2][12], "Site: Site C; Família comercial: Trucks");
+  assert.equal(rows[2][13], "Site: Site C; Família comercial: Trucks");
+  // Criado no sistema (ESP-13): marcado, e STATUS/Storage com o que vale no sistema (não há planilha).
+  const created = rows[4];
+  assert.equal(created[7], "Collected by court officer");
+  assert.equal(created[8], "Erect");
+  assert.equal(created[10], "Sim");
+  assert.equal(created[11], "");
   assert.ok(!rows[0].some((h) => /price|preço|valor|value/i.test(h)));
 });
 
@@ -147,6 +177,9 @@ test("importing the export back changes nothing", () => {
   assert.equal(plan.summary.packagesCreated, 0);
   // As edições dos campos continuam valendo depois da volta.
   assert.deepEqual(plan.fieldsCleared, []);
+  // O lote criado no sistema volta no arquivo e é ignorado (ESP-13).
+  assert.deepEqual(plan.ignored.map((i) => i.lotNumber), ["10000"]);
+  assert.equal(plan.summary.ignored, 1);
 });
 
 test("file name uses the Brazil date", () => {
