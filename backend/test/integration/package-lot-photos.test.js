@@ -67,11 +67,33 @@ test("package lot photos", { skip }, async (t) => {
     assert.deepEqual(none.lotPhotos, []);
   });
 
+  await t.test("the search also finds a lot by the tags and titles of its files, only the ones the visitor may see", async () => {
+    // Decisão de 2026-12-14: a TAG da foto do lote filtra o lote; o lote achado traz todas as fotos dele.
+    const tagged = await upLot(lots[0].id, { tags: JSON.stringify(["Catana"]) });
+    const r = await pageLots(anon, "?q=catana");
+    assert.deepEqual(r.items.map((l) => l.lotNumber), ["F-1"]);
+    assert.deepEqual(r.lotPhotos.map((a) => a.id), [f1a.id, f1b.id, tagged.id]);
+    // Título do arquivo (documento) vale como TAG.
+    await seller.post(`/api/v1/seller/lots/${lots[1].id}/attachments`, {
+      form: h.fileForm({ kind: "drawing", visibility: "public", title: "Manual Zephyr" }, [{ name: "m.pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") }])
+    });
+    assert.deepEqual((await pageLots(anon, "?q=zephyr")).items.map((l) => l.lotNumber), ["F-2"]);
+    // TAG de arquivo restrito ou interno não acha o lote para quem não vê o arquivo; o vendedor acha.
+    await upLot(lots[1].id, { visibility: "internal", tags: JSON.stringify(["Secretword"]) });
+    await upLot(lots[0].id, { visibility: "restricted", tags: JSON.stringify(["Hushword"]) });
+    assert.deepEqual((await pageLots(anon, "?q=secretword")).items, []);
+    assert.deepEqual((await pageLots(anon, "?q=hushword")).items, []);
+    assert.deepEqual((await pageLots(seller, "?q=secretword")).items.map((l) => l.lotNumber), ["F-2"]);
+    assert.deepEqual((await pageLots(seller, "?q=hushword")).items.map((l) => l.lotNumber), ["F-1"]);
+    // Os chips continuam só pelos dados do lote.
+    assert.deepEqual((await pageLots(anon, "?q=catana&family=Motors")).items, []);
+  });
+
   await t.test("with a package photo, it becomes the cover and comes first; lot photos still come after", async () => {
     const own = await upPkg(pkg.id);
     assert.equal(await catalogCover(), `/api/v1/files/${own.id}/thumb`);
     const detail = (await anon.get("/api/v1/catalog/packages/40")).data;
     assert.deepEqual(detail.attachments.map((a) => [a.id, a.origin]), [[own.id, "package"]]);
-    assert.equal((await pageLots(anon)).lotPhotos.length, 3);
+    assert.equal((await pageLots(anon)).lotPhotos.length, 4);
   });
 });

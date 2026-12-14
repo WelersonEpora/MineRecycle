@@ -157,6 +157,15 @@ const VISIBLE_ATTACHMENT_SQL = {
 // Lotes do pacote que este acesso vê: `seller` todos; os outros, só os em oferta (nem retirados, nem fora da venda).
 const visibleLotsWhere = (access) => (access === "seller" ? {} : { withdrawnAt: null, status: { [Op.ne]: "unavailable" } });
 
+// Busca dos lotes do pacote pelos arquivos do lote (decisão de 2026-12-14): o lote também é achado quando uma TAG ou o
+// título de um arquivo dele (foto ou documento) contém o texto buscado. Só contam os arquivos que este acesso pode ver
+// (senão a busca revelaria um arquivo interno ou restrito). Vale só para a busca, não para os chips de família e site.
+function lotFileTextCondition(q, access) {
+  const like = sequelize.escape(`%${escapeLike(q)}%`);
+  return sequelize.literal(`EXISTS (SELECT 1 FROM attachment a WHERE a.lot_id = "Lot"."id" ${VISIBLE_ATTACHMENT_SQL[access]}
+    AND (a.title ILIKE ${like} OR EXISTS (SELECT 1 FROM unnest(a.tags) AS tag WHERE tag ILIKE ${like})))`);
+}
+
 // Fotos dos lotes do pacote (ESP-11, 2026-12-11), para a galeria: na ordem dos lotes no pacote (nunca a ordenação da
 // tabela) e, dentro do lote, na ordem das fotos; só as que este acesso pode ver. `where` = filtro dos lotes.
 async function lotPhotos(pkg, access, where) {
@@ -192,7 +201,15 @@ async function lotsPage(pkg, access, query = {}, { withPhotos = false } = {}) {
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   if (q) {
     const like = { [Op.iLike]: `%${escapeLike(q)}%` };
-    base[Op.or] = [{ lotNumber: like }, { title: like }, { masterSupplier: like }, { description: like }, { commercialFamily: like }, { siteName: like }];
+    base[Op.or] = [
+      { lotNumber: like },
+      { title: like },
+      { masterSupplier: like },
+      { description: like },
+      { commercialFamily: like },
+      { siteName: like },
+      lotFileTextCondition(q, access)
+    ];
   }
   const inPackage = [{ model: PackageLot, as: "packageLots", where: { packageId: pkg.id }, attributes: [] }];
   // Chips de Família e Site (2026-12-03): contagens sobre os lotes do pacote que este acesso vê e a busca acha.
