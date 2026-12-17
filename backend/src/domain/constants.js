@@ -13,12 +13,14 @@ const PACKAGE_SOURCES = ["manual", ...AUTO_PACKAGE_SOURCES.map((s) => s.source)]
 // Situação do lote: disponível, vendido (pela planilha ou por um pacote vendido) ou indisponível (saiu da venda sem ser
 // vendido, ex.: recolhido por oficial de justiça).
 const LOT_STATUSES = ["available", "sold", "unavailable"];
-const PACKAGE_STATUSES = ["draft", "active", "under_negotiation", "sold", "inactive"];
+// "awaiting_release" (Aguardando liberação, 2026-12-17): montado pelo vendedor, ainda não publicado.
+const PACKAGE_STATUSES = ["draft", "awaiting_release", "active", "under_negotiation", "sold", "inactive"];
 // Catálogo público (regra fixa, decisão de 2026-11-17): ativos e em negociação. A lista só mostra os em negociação
-// quando o visitante marca a caixa; vendidos, rascunhos e inativos nunca aparecem para o público.
+// quando o visitante marca a caixa; vendidos, rascunhos, aguardando liberação e inativos nunca aparecem para o público.
 const PUBLIC_STATUSES = ["active", "under_negotiation"];
-// O comprador vê, pelo link, os pacotes do escopo, menos rascunho e inativo.
-const BUYER_HIDDEN_STATUSES = ["draft", "inactive"];
+// O comprador vê, pelo link, os pacotes do escopo, menos rascunho, aguardando liberação e inativo (estes três também não
+// podem ser postos num link).
+const BUYER_HIDDEN_STATUSES = ["draft", "awaiting_release", "inactive"];
 
 const ATTACHMENT_KINDS = ["photo", "datasheet", "drawing", "list", "proposal"];
 // public: todos; restricted: vendedor e comprador com link; internal: só vendedor logado.

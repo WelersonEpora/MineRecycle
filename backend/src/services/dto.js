@@ -40,6 +40,10 @@ function lotDto(l, { seller = false, extra = {} } = {}) {
     out.storage = l.storage ?? null;
     out.sheetStorage = l.sheetStorage ?? null;
     out.storageEditedAt = l.storageEditedAt ?? null;
+    // Prioridade de venda (coluna "Priority"): só a equipe (decisão de 2026-12-17).
+    out.priority = l.priority ?? null;
+    out.sheetPriority = l.sheetPriority ?? null;
+    out.priorityEditedAt = l.priorityEditedAt ?? null;
     // Campos editados pelo vendedor (ESP-06): o que a planilha dizia de cada um, e quando.
     out.sheetValues = l.sheetValues || {};
     out.dataEditedAt = l.dataEditedAt ?? null;

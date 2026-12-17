@@ -50,8 +50,10 @@ const groups = [
   { key: 'family', facet: 'family', label: 'lots.family' },
   { key: 'subfamily', facet: 'subfamily', label: 'lots.subfamily' },
   { key: 'site', facet: 'site', label: 'lots.site' },
-  // Armazenamento (2026-11-30): só para a equipe (`withStorage`): lista de lotes e, desde 2026-12-02, "Adicionar lotes".
-  { key: 'storage', facet: 'storage', label: 'lots.storage', only: 'withStorage' }
+  // Armazenamento (2026-11-30) e prioridade (`withStorage` = campos só da equipe): só para a equipe (`withStorage`): lista de lotes e, desde 2026-12-02, "Adicionar lotes".
+  { key: 'storage', facet: 'storage', label: 'lots.storage', only: 'withStorage' },
+  // Prioridade de venda (2026-12-17): também só para a equipe, nos mesmos lugares do armazenamento.
+  { key: 'priority', facet: 'priority', label: 'lots.priority', only: 'withStorage' }
 ]
 // Coluna ainda sem nenhum valor na planilha (ex.: subfamília): o filtro não aparece.
 const shownGroups = computed(() =>

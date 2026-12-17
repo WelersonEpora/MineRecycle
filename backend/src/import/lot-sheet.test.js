@@ -57,10 +57,21 @@ test("finds the header below title rows and reads only the known columns", () =>
   // Nenhum valor de preço é lido.
   const read = JSON.stringify(sheet.rows);
   assert.ok(!read.includes("1000") && !read.includes("1100"));
-  assert.deepEqual(Object.keys(sheet.rows[0].values).sort(), ["commercialFamily", "linkedSystem", "lotNumber", "masterSupplier", "siteName", "status", "storage", "subfamily", "title"]);
+  assert.deepEqual(Object.keys(sheet.rows[0].values).sort(), ["commercialFamily", "linkedSystem", "lotNumber", "masterSupplier", "priority", "siteName", "status", "storage", "subfamily", "title"]);
   // Storage é opcional: sem a coluna, não falta nada e o valor vem nulo.
   assert.equal(sheet.columns.storage, undefined);
   assert.equal(sheet.rows[0].values.storage, null);
+  assert.equal(sheet.columns.priority, undefined);
+  assert.equal(sheet.rows[0].values.priority, null);
+});
+
+test("reads the optional Priority column when present (as text, converted by the plan)", () => {
+  const header = [...HEADER, "Priority"];
+  const wb = workbook({ header, rows: [[...row("1", "A"), 2], [...row("2", "B"), null], [...row("3", "C"), "P1"]] });
+  const sheet = readLotSheet(wb, "Matriz de lotes");
+  assert.deepEqual(sheet.missing, []);
+  assert.equal(sheet.columns.priority, HEADER.length);
+  assert.deepEqual(sheet.rows.map((r) => r.values.priority), ["2", null, "P1"]);
 });
 
 test("reads the optional Storage column when present", () => {

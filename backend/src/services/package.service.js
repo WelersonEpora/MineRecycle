@@ -34,6 +34,9 @@ const RESPONSIBLE_INCLUDE = { model: User, as: "responsible", attributes: ["id",
 const ATTACHMENT_COUNT = [sequelize.literal(`(SELECT count(*) FROM attachment a WHERE a.package_id = "Package"."id")::int`), "attachmentCount"];
 // Todos os lotes ligados (o vendedor vê também os retirados e os fora da venda).
 const ALL_LOT_COUNT = [sequelize.literal(`(SELECT count(*) FROM package_lot pl WHERE pl.package_id = "Package"."id")::int`), "allLotCount"];
+// Prioridade do pacote (2026-12-17, só a equipe): a menor (a mais urgente) entre os lotes não retirados dele.
+const PRIORITY_SQL = `(SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = "Package"."id" AND l.withdrawn_at IS NULL)`;
+const PACKAGE_PRIORITY = [sequelize.literal(`${PRIORITY_SQL}::int`), "priority"];
 
 function escapeLike(s) {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -335,6 +338,9 @@ function sellerWhere(query) {
       sequelize.literal(`EXISTS (SELECT 1 FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = "Package"."id" AND l.site_name = ${sequelize.escape(site)})`)
     );
   }
+  // Prioridade do pacote (a menor entre os lotes): número, ou "-" para os pacotes sem lote com prioridade.
+  if (query.priority === "-") conditions.push(sequelize.literal(`${PRIORITY_SQL} IS NULL`));
+  else if (/^\d{1,2}$/.test(String(query.priority ?? ""))) conditions.push(sequelize.literal(`${PRIORITY_SQL} = ${Number(query.priority)}`));
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   if (q) conditions.push({ [Op.or]: textConditions(q, { sellerOnly: true }) });
   return { [Op.and]: conditions };
@@ -343,7 +349,7 @@ function sellerWhere(query) {
 async function listForSeller(query = {}) {
   const packages = await Package.findAll({
     where: sellerWhere(query),
-    attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT] },
+    attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT, PACKAGE_PRIORITY] },
     include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE],
     order: PACKAGE_ORDER
   });
@@ -354,6 +360,7 @@ async function listForSeller(query = {}) {
       ...responsibleExtra(p),
       allLotCount: p.get("allLotCount"),
       attachmentCount: p.get("attachmentCount"),
+      priority: p.get("priority") ?? null,
       coverUrl: covers.get(p.id) || null
     })
   );

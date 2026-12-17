@@ -80,6 +80,15 @@
             </li>
           </ul>
         </details>
+        <details v-if="report.priorityCleared?.total" class="mb-2" open>
+          <summary class="small fw-medium">{{ t('lotImport.priorityCleared') }} ({{ report.priorityCleared.total }})</summary>
+          <p class="small text-secondary mb-1">{{ t('lotImport.priorityClearedHint') }}</p>
+          <ul class="small mb-0">
+            <li v-for="s in report.priorityCleared.items" :key="s.lotNumber">
+              <span class="mr-mono">{{ s.lotNumber }}</span>: {{ s.priority ?? t('lots.emptyValue') }} → {{ s.sheetPriority ?? t('lots.emptyValue') }}
+            </li>
+          </ul>
+        </details>
         <details v-if="report.fieldsCleared?.total" class="mb-2" open>
           <summary class="small fw-medium">{{ t('lotImport.fieldsCleared') }} ({{ report.fieldsCleared.total }})</summary>
           <p class="small text-secondary mb-1">{{ t('lotImport.fieldsClearedHint') }}</p>
@@ -152,6 +161,8 @@ const FIELD_LABELS = {
   subfamily: 'lots.subfamily',
   storage: 'lots.storage',
   sheetStorage: 'lots.sheetStorage',
+  priority: 'lots.priority',
+  sheetPriority: 'lots.sheetPriority',
   status: 'lots.status',
   sheetStatus: 'lots.sheetStatus'
 }

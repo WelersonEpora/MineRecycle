@@ -13,6 +13,7 @@ const cls = computed(
   () =>
     ({
       draft: 'text-bg-secondary',
+      awaiting_release: 'text-bg-info',
       active: 'text-bg-success',
       under_negotiation: 'text-bg-warning',
       sold: 'text-bg-dark',

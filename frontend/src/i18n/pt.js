@@ -34,6 +34,7 @@ export default {
     },
     status: {
       draft: 'Rascunho',
+      awaiting_release: 'Aguardando liberação',
       active: 'Ativo',
       under_negotiation: 'Em negociação',
       sold: 'Vendido',
@@ -237,7 +238,8 @@ export default {
       under_negotiation: 'Marcar em negociação',
       sold: 'Marcar como vendido',
       inactive: 'Desativar',
-      draft: 'Voltar para rascunho'
+      draft: 'Voltar para rascunho',
+      awaiting_release: 'Marcar aguardando liberação'
     },
     responsibleMine: 'Meus pacotes',
     selectPage: 'Selecionar os pacotes desta página',
@@ -299,6 +301,13 @@ export default {
     storageEditedBy: 'Editado por {name} em {date}',
     storageEditedByUnknown: 'Editado em {date}',
     storageBulkDone: 'Nenhum lote mudou. | {n} lote alterado. | {n} lotes alterados.',
+    priority: 'Prioridade',
+    sheetPriority: 'Prioridade na planilha',
+    priorityBulkTitle: 'Definir prioridade',
+    priorityBulkIntro: 'Define a prioridade de venda do {n} lote selecionado. | Define a prioridade de venda dos {n} lotes selecionados.',
+    priorityEditIntro: 'Prioridade de venda (fase): número inteiro de 1 a 99, 1 primeiro. Só a equipe vê. Deixe vazio para tirar o valor. A edição vale até uma reimportação trazer outro valor para o lote.',
+    priorityBulkDone: 'Nenhum lote mudou. | {n} lote alterado. | {n} lotes alterados.',
+    priorityPackageHint: 'A prioridade do pacote é a menor entre os lotes dele.',
     selectedCount: '{n} lote selecionado | {n} lotes selecionados',
     status: 'Situação',
     sheetStatus: 'Situação na planilha',
@@ -375,6 +384,8 @@ export default {
     manualCleared: 'Ajustes manuais substituídos pela planilha',
     storageCleared: 'Edições de armazenamento substituídas pela planilha',
     storageClearedHint: 'A planilha traz outro valor de Storage (armazenamento) para estes lotes, então o valor editado deixa de valer.',
+    priorityCleared: 'Edições de prioridade substituídas pela planilha',
+    priorityClearedHint: 'A planilha traz outro valor de Priority (prioridade) para estes lotes, então o valor editado deixa de valer.',
     fieldsCleared: 'Campos editados substituídos pela planilha',
     fieldsClearedHint: 'A planilha traz outro valor para estes campos editados no sistema, então a edição deixa de valer.',
     manualClearedHint: 'O STATUS destes lotes mudou na planilha, então a situação ajustada à mão deixa de valer.',
@@ -392,6 +403,7 @@ export default {
       LOT_NUMBER_DUPLICATE: 'Número de lote repetido ({value}; primeira vez na linha {firstRow}).',
       LOT_TITLE_EMPTY: 'Lote sem descrição (Title / Equipment Description).',
       LOT_STATUS_UNKNOWN: 'STATUS desconhecido: "{value}". Use "Sold", "Collected by court officer" ou deixe vazio.',
+      LOT_PRIORITY_INVALID: 'Priority inválida: "{value}". Use um número inteiro de 1 a 99 ou deixe vazio.',
       LOT_VALUE_TOO_LONG: 'Texto longo demais em {field} (máximo {max}).'
     }
   },
@@ -456,7 +468,7 @@ export default {
     empty: 'Nenhum link de acesso ainda.',
     createdTitle: 'Link criado',
     createdInfo: 'Envie este link ao comprador. Por segurança ele só aparece agora: copie antes de fechar.',
-    noEligible: 'Só pacotes que não estão em rascunho nem inativos podem ser compartilhados.',
+    noEligible: 'Só pacotes que não estão em rascunho, aguardando liberação nem inativos podem ser compartilhados.',
     when: 'Quando',
     what: 'O quê',
     from: 'IP / navegador'
@@ -589,7 +601,7 @@ export default {
           a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília, com os lotes desse valor. Depois de criado, o vendedor mexe nos lotes como num pacote manual.',
           b: 'O vendedor monta pacotes manuais com os lotes que quiser ("Novo pacote" e a aba Lotes do pacote).',
           c: 'Pacote de um lote só: "Criar pacote deste lote", na página do lote.',
-          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar.',
+          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar. Pronto, marque "Aguardando liberação": ele continua fora do catálogo e dos links até alguém ativar.',
           e: 'Defina o responsável de cada pacote (Editar, ou vários de uma vez, marcando-os na lista): a página do pacote mostra o contato dele.'
         },
         where: 'Pacotes e Lotes'
@@ -699,7 +711,7 @@ export default {
       catalog: 'Catálogo',
       link: 'Link do comprador',
       requests: 'Pedidos',
-      path: 'Caminho comum: Rascunho → Ativo → Em negociação → Vendido. Se a negociação não avança, volta para Ativo.'
+      path: 'Caminho comum: Rascunho → Aguardando liberação → Ativo → Em negociação → Vendido. "Aguardando liberação" é o pacote já montado que ainda não foi publicado; qualquer vendedor libera (Ativar). Se a negociação não avança, volta para Ativo.'
     }
   },
   origins: {
@@ -861,11 +873,11 @@ export default {
         rows: {
           visitor: {
             term: 'Visitante',
-            text: 'O catálogo: pacotes ativos e em negociação, com os lotes em oferta e os arquivos públicos. Vendidos e rascunhos nunca aparecem.'
+            text: 'O catálogo: pacotes ativos e em negociação, com os lotes em oferta e os arquivos públicos. Vendidos, rascunhos e aguardando liberação nunca aparecem.'
           },
           buyer: {
             term: 'Comprador com link',
-            text: 'Os pacotes do link, menos rascunho e inativo (vendidos aparecem: podem ser dele), com os arquivos públicos e restritos do pacote e dos lotes. O link vale até a data definida (no máximo um ano) e pode ser revogado a qualquer momento.'
+            text: 'Os pacotes do link, menos rascunho, aguardando liberação e inativo (vendidos aparecem: podem ser dele), com os arquivos públicos e restritos do pacote e dos lotes. O link vale até a data definida (no máximo um ano) e pode ser revogado a qualquer momento.'
           },
           seller: { term: 'Vendedor', text: 'Tudo: todos os pacotes e situações, todos os lotes (inclusive retirados e fora da venda) e os arquivos internos.' },
           admin: { term: 'Administrador', text: 'O mesmo que o vendedor, mais a gestão de usuários, o contato comercial e a Limpeza geral (Configuração). A Limpeza geral apaga todos os lotes, pacotes, arquivos, pedidos e links para recomeçar a carga do zero; pede a frase de confirmação e a senha, e não tem volta.' }
@@ -933,7 +945,7 @@ export default {
       intro: 'Use a planilha de inventário do cliente (.xlsx, .xlsm ou .xls). O sistema abre a aba "Matriz de lotes"; se ela não existir, a primeira aba, e você pode escolher outra na prévia.',
       items: {
         a: 'O cabeçalho pode estar em qualquer uma das 30 primeiras linhas e as colunas podem estar em qualquer ordem: o sistema acha cada coluna pelo nome.',
-        b: 'As colunas da tabela abaixo são obrigatórias, menos Storage. Coluna obrigatória faltando impede a importação, para não apagar um campo em todos os lotes.',
+        b: 'As colunas da tabela abaixo são obrigatórias, menos Storage e Priority. Coluna obrigatória faltando impede a importação, para não apagar um campo em todos os lotes.',
         c: 'Todas as outras colunas são ignoradas, inclusive as de preço e valor.'
       }
     },
@@ -961,7 +973,8 @@ export default {
         commercialFamily: 'Cada valor vira um pacote automático.',
         subfamily: 'Cada valor vira um pacote automático.',
         status: 'Vazio ou "Available": disponível. "Sold": vendido. "Collected by court officer": fora da venda. Outro valor impede a importação.',
-        storage: 'Opcional (por exemplo Stock, Erect, Removable), mostrado como está na planilha e só para a equipe, nunca para o comprador. Sem a coluna, a importação mantém o que está gravado; com ela, célula vazia limpa o valor daquele lote. O vendedor pode editar (na página do lote, ou em vários lotes pela lista de Lotes); a edição vale até a planilha trazer outro valor para aquele lote, e a prévia lista as edições que vão ser substituídas. A exportação leva nesta coluna o valor da planilha e a edição numa coluna à parte.'
+        storage: 'Opcional (por exemplo Stock, Erect, Removable), mostrado como está na planilha e só para a equipe, nunca para o comprador. Sem a coluna, a importação mantém o que está gravado; com ela, célula vazia limpa o valor daquele lote. O vendedor pode editar (na página do lote, ou em vários lotes pela lista de Lotes); a edição vale até a planilha trazer outro valor para aquele lote, e a prévia lista as edições que vão ser substituídas. A exportação leva nesta coluna o valor da planilha e a edição numa coluna à parte.',
+        priority: 'Opcional: a prioridade de venda (fase), número inteiro de 1 a 99, 1 primeiro (hoje 1 a 4). Só a equipe vê, nunca o comprador. Outro valor (como "P1" ou 1,5) impede a importação. Sem a coluna, a importação mantém o que está gravado; com ela, célula vazia limpa o valor daquele lote. O vendedor pode editar (na página do lote, ou em vários lotes pela lista de Lotes); a edição vale até a planilha trazer outro valor para aquele lote. A exportação leva nesta coluna o valor da planilha e a edição numa coluna à parte. Na lista de pacotes do vendedor, a prioridade do pacote é a menor entre os lotes dele.'
       },
       discarded: 'Os nomes das colunas são comparados sem acento, maiúsculas ou pontuação, e alguns sinônimos em inglês e português também são aceitos.'
     },
@@ -1018,6 +1031,7 @@ export default {
     LOT_STATUS_INVALID: 'Escolha uma situação válida.',
     LOT_LINKED_SYSTEM_REQUIRED: 'O sistema vinculado é obrigatório.',
     LOT_TITLE_REQUIRED: 'A descrição do lote é obrigatória.',
+    LOT_PRIORITY_INVALID: 'A prioridade deve ser um número inteiro de 1 a 99.',
     LOT_VALUE_TOO_LONG: 'O valor é longo demais.',
     ATTACHMENT_FILE_TYPE: 'Tipo de arquivo não aceito. Tipos aceitos: {allowed}.',
     IMPORT_FILE_TYPE: 'Envie um arquivo Excel (.xlsx, .xlsm ou .xls).',

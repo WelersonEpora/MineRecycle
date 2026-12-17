@@ -139,7 +139,8 @@ const props = defineProps({
 const f = useFormat()
 const t = f.t
 
-const HIDDEN = ['draft', 'inactive']
+// Fora do link do comprador (BUYER_HIDDEN_STATUSES no backend).
+const HIDDEN = ['draft', 'awaiting_release', 'inactive']
 const links = ref([])
 const packages = ref([])
 const loading = ref(true)

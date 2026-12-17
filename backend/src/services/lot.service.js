@@ -5,6 +5,7 @@ const { sequelize, Lot, Package, PackageLot, LotSale, Attachment, User } = requi
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { planManualStatus } = require("../domain/lot-status");
 const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
+const { parsePriority, planPriorityEdit, PRIORITY_MIN, PRIORITY_MAX } = require("../domain/lot-priority");
 const { planLotEdit, planLotCreate, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
 const { normalizeTag } = require("../domain/attachment-tags");
 const { LOCK_KEY } = require("./lot-import.service");
@@ -41,6 +42,12 @@ function listWhere(query) {
     if (query[param] === "-") where[field] = null;
     else if (text(query[param])) where[field] = text(query[param]);
   }
+  // Prioridade (2026-12-17, só a equipe): número, ou "-" para os lotes sem prioridade.
+  if (query.priority === "-") where.priority = null;
+  else if (query.priority !== undefined && query.priority !== "") {
+    const p = parsePriority(query.priority);
+    if (p.value) where.priority = p.value;
+  }
   if (LOT_STATUSES.includes(query.status)) where.status = query.status;
   where.withdrawnAt = query.withdrawn === "1" ? { [Op.ne]: null } : null;
   const and = [];
@@ -54,10 +61,10 @@ function listWhere(query) {
   return where;
 }
 
-// Ordenação pela coluna da tabela (?sort=&order=asc|desc). Desempate pelo nº do lote. Armazenamento só para a equipe
-// (`seller`): ordenar por ele mostraria ao público como os lotes se agrupam.
+// Ordenação pela coluna da tabela (?sort=&order=asc|desc). Desempate pelo nº do lote. Armazenamento e prioridade só
+// para a equipe (`seller`): ordenar por eles mostraria ao público como os lotes se agrupam.
 const SORTS = ["lotNumber", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily", "siteName", "status"];
-const SELLER_SORTS = [...SORTS, "storage"];
+const SELLER_SORTS = [...SORTS, "storage", "priority"];
 function lotOrder(query, fallback = [["lotNumber", "ASC"]], { seller = false } = {}) {
   if (!(seller ? SELLER_SORTS : SORTS).includes(query.sort)) return fallback;
   const dir = query.order === "desc" ? "DESC" : "ASC";
@@ -102,16 +109,17 @@ async function facets() {
       `SELECT ${column} AS value, count(*)::int AS count FROM lot WHERE withdrawn_at IS NULL GROUP BY ${column} ORDER BY ${column} NULLS LAST`,
       { type: "SELECT" }
     );
-  const [linkedSystem, family, subfamily, site, storage, status] = await Promise.all([
+  const [linkedSystem, family, subfamily, site, storage, priority, status] = await Promise.all([
     group("linked_system"),
     group("commercial_family"),
     group("subfamily"),
     group("site_name"),
     group("storage"),
+    group("priority"),
     group("status")
   ]);
   const withdrawn = await Lot.count({ where: { withdrawnAt: { [Op.ne]: null } } });
-  return { linkedSystem, family, subfamily, site, storage, status, withdrawn };
+  return { linkedSystem, family, subfamily, site, storage, priority, status, withdrawn };
 }
 
 async function get(id) {
@@ -119,6 +127,7 @@ async function get(id) {
     include: [
       { model: User, as: "manualStatusUser", attributes: ["name"] },
       { model: User, as: "storageEditedUser", attributes: ["name"] },
+      { model: User, as: "priorityEditedUser", attributes: ["name"] },
       { model: User, as: "dataEditedUser", attributes: ["name"] },
       { model: User, as: "creator", attributes: ["name"] }
     ]
@@ -135,6 +144,7 @@ async function get(id) {
     ...lotDto(lot, { seller: true, extra: {
         manualStatusByName: lot.manualStatusUser?.name ?? null,
         storageEditedByName: lot.storageEditedUser?.name ?? null,
+        priorityEditedByName: lot.priorityEditedUser?.name ?? null,
         dataEditedByName: lot.dataEditedUser?.name ?? null,
         createdByName: lot.creator?.name ?? null
       }
@@ -205,6 +215,7 @@ async function update(id, body, userId) {
     if (body.storage !== undefined && planStorageEdit(lot, body.storage).error) {
       throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
     }
+    if (body.priority !== undefined && planPriorityEdit(lot, body.priority).error) throw priorityError();
     const plan = planLotEdit(lot.get({ plain: true }), input, await knownValues(lotId, input, transaction));
     if (plan.error) throw lotEditError(plan.error);
     const patch = {};
@@ -216,9 +227,18 @@ async function update(id, body, userId) {
     }
     if (Object.keys(patch).length) await lot.update({ ...patch, updatedBy: userId }, { transaction });
   });
-  // Fora da transação acima: setStorage tem a própria (com a mesma trava). Já validado.
+  // Fora da transação acima: setStorage e setPriority têm a própria (com a mesma trava). Já validado.
   if (body.storage !== undefined) await setStorage({ lotIds: [lotId], storage: body.storage }, userId);
+  if (body.priority !== undefined) await setPriority({ lotIds: [lotId], priority: body.priority }, userId);
   return get(lotId);
+}
+
+function priorityError() {
+  return new ValidationError(
+    `The priority must be a whole number from ${PRIORITY_MIN} to ${PRIORITY_MAX}.`,
+    { field: "priority", code: "invalid", min: PRIORITY_MIN, max: PRIORITY_MAX },
+    "LOT_PRIORITY_INVALID"
+  );
 }
 
 // Nenhum lote tem este id: knownValues de um lote que ainda não existe (criação) olha todos os outros.
@@ -244,6 +264,8 @@ async function create(body, userId) {
   const description = optionalString(body.description, "description", { max: 20000 });
   const storage = planStorageEdit({ source: "system" }, body.storage);
   if (storage.error) throw new ValidationError("Storage is too long.", { field: "storage", code: "too_long", max: STORAGE_MAX });
+  const priority = planPriorityEdit({ source: "system" }, body.priority);
+  if (priority.error) throw priorityError();
   const input = Object.fromEntries(LOT_EDIT_FIELDS.map((f) => [f, body[f] ?? null]));
   const id = await sequelize.transaction(async (transaction) => {
     await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
@@ -256,6 +278,7 @@ async function create(body, userId) {
         ...plan.values,
         description,
         storage: storage.storage,
+        priority: priority.priority,
         source: "system",
         sheetStatus: "available",
         status,
@@ -277,10 +300,7 @@ async function create(body, userId) {
 // planilha trazer outro valor para o lote; editar para o valor da planilha volta a seguir a planilha
 // (domain/lot-warehousing.js). Usa a trava da importação, como o ajuste da situação. Devolve quantos lotes mudaram.
 async function setStorage(body, userId) {
-  const value = body?.lotIds;
-  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one lot.", { field: "lotIds", code: "required" });
-  if (value.length > 5000) throw new ValidationError("Too many lots.", { field: "lotIds", code: "too_long" });
-  const ids = [...new Set(value.map((v) => uuid(v, "lotIds")))];
+  const ids = lotIdsOf(body);
   if (body.storage !== null && body.storage !== undefined && typeof body.storage !== "string") {
     throw new ValidationError("Invalid storage.", { field: "storage", code: "invalid" });
   }
@@ -303,6 +323,39 @@ async function setStorage(body, userId) {
     }
     return { updated };
   });
+}
+
+// Prioridade de venda de um ou vários lotes (2026-12-17): { lotIds, priority } (vazio = sem valor). Mesma regra do
+// armazenamento: a edição vale até a planilha trazer outro valor para o lote; editar para o valor da planilha volta a
+// segui-la (domain/lot-priority.js). Usa a trava da importação. Devolve quantos lotes mudaram.
+async function setPriority(body, userId) {
+  const ids = lotIdsOf(body);
+  if (planPriorityEdit({}, body.priority).error) throw priorityError();
+  return sequelize.transaction(async (transaction) => {
+    await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
+    const lots = await Lot.findAll({ where: { id: ids }, attributes: ["id", "source", "priority", "sheetPriority", "priorityEditedAt"], transaction, lock: transaction.LOCK.UPDATE });
+    if (lots.length !== ids.length) throw new ValidationError("Lot not found.", { field: "lotIds", code: "invalid" });
+    const now = new Date();
+    let updated = 0;
+    for (const lot of lots) {
+      const plan = planPriorityEdit(lot, body.priority);
+      if (plan.priority === (lot.priority ?? null) && plan.edited === Boolean(lot.priorityEditedAt)) continue;
+      await lot.update(
+        { priority: plan.priority, priorityEditedBy: plan.edited ? userId : null, priorityEditedAt: plan.edited ? now : null, updatedBy: userId },
+        { transaction }
+      );
+      updated += 1;
+    }
+    return { updated };
+  });
+}
+
+// Ids dos lotes de uma edição em massa (sem repetição), validados.
+function lotIdsOf(body) {
+  const value = body?.lotIds;
+  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one lot.", { field: "lotIds", code: "required" });
+  if (value.length > 5000) throw new ValidationError("Too many lots.", { field: "lotIds", code: "too_long" });
+  return [...new Set(value.map((v) => uuid(v, "lotIds")))];
 }
 
 // Ajuste manual da situação (2026-11-24). body = { status: "available" | "sold" | "unavailable" | null, note }.
@@ -367,4 +420,4 @@ async function exportWorkbook(lang) {
   return { buffer: buildLotWorkbook(rows, { lang: language }), fileName: lotExportFileName(new Date(), language) };
 }
 
-module.exports = { list, listIds, facets, fieldValues, get, create, update, setStatus, setStorage, lotOrder, exportWorkbook };
+module.exports = { list, listIds, facets, fieldValues, get, create, update, setStatus, setStorage, setPriority, lotOrder, exportWorkbook };

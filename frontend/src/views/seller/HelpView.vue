@@ -91,7 +91,8 @@ const COLUMNS = [
   { key: 'commercialFamily', column: 'Família comercial', label: 'family' },
   { key: 'subfamily', column: 'Subfamília', label: 'subfamily' },
   { key: 'status', column: 'STATUS', label: 'status' },
-  { key: 'storage', column: 'Storage', label: 'storage' }
+  { key: 'storage', column: 'Storage', label: 'storage' },
+  { key: 'priority', column: 'Priority', label: 'priority' }
 ]
 
 // Chaves de um grupo de mensagens (passos, itens), na ordem em que estão em en.js/pt.js.

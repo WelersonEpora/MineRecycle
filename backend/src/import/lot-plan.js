@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { parseSheetStatus, lotStatus, reimportStatus } = require("../domain/lot-status");
 const { reimportStorage } = require("../domain/lot-warehousing");
+const { parsePriority, reimportPriority } = require("../domain/lot-priority");
 const { reimportLotFields, sameSheetValues, LOT_FIELD_MAX } = require("../domain/lot-edit");
 const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../domain/auto-packages");
 
@@ -18,9 +19,11 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 //   (reimportStatus em domain/lot-status.js).
 // - Pacotes automáticos: só são criados para valores novos; os que já existem são do vendedor e não mudam
 //   (auto-packages.js, revisto em 2026-11-26).
-// - Colunas opcionais (hoje só "Storage", 2026-11-30): se a planilha não tem a coluna, o campo não é comparado nem
-//   gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote. A edição do
-//   vendedor fica enquanto a planilha disser o mesmo daquele lote (reimportStorage em domain/lot-warehousing.js).
+// - Colunas opcionais ("Storage", 2026-11-30, e "Priority", 2026-12-17): se a planilha não tem a coluna, o campo não é
+//   comparado nem gravado e o valor de cada lote fica como está. Com a coluna, célula vazia limpa o valor daquele lote.
+//   A edição do vendedor fica enquanto a planilha disser o mesmo daquele lote (reimportStorage em
+//   domain/lot-warehousing.js, reimportPriority em domain/lot-priority.js). Prioridade que não é inteiro de 1 a 99
+//   impede a importação (LOT_PRIORITY_INVALID, com a linha).
 // - Campos editados pelo vendedor (ESP-06, 2026-12-04): a edição de cada campo fica enquanto a planilha disser o mesmo
 //   daquele campo do lote (reimportLotFields em domain/lot-edit.js). Os pacotes automáticos novos se formam pelo que a
 //   planilha diz, não pela edição.
@@ -30,11 +33,11 @@ const { planAutoPackages, cleanGroupValue, compareLotNumbers } = require("../dom
 
 const LIMITS = { lotNumber: 40, ...LOT_FIELD_MAX, storage: 60 };
 const SHEET_FIELDS = ["siteName", "title", "masterSupplier", "linkedSystem", "commercialFamily", "subfamily"];
-const OPTIONAL_FIELDS = ["storage"];
+const OPTIONAL_FIELDS = ["storage", "priority"];
 // Campos comparados para dizer se o lote mudou (mais os opcionais que a planilha trouxer).
 const COMPARED_FIELDS = [...SHEET_FIELDS, "sheetStatus", "status", "manualStatus"];
 // Estado do banco na impressão digital.
-const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage", "sheetValues", "source"];
+const STATE_FIELDS = [...COMPARED_FIELDS, ...OPTIONAL_FIELDS, "sheetStorage", "sheetPriority", "sheetValues", "source"];
 
 function cleanText(value) {
   return cleanGroupValue(value);
@@ -47,6 +50,11 @@ function readRow({ rowNumber, values }, optional) {
   const lotNumber = cleanText(values.lotNumber);
   if (!lotNumber) errors.push({ code: "LOT_NUMBER_EMPTY", row: rowNumber, field: "lotNumber" });
   for (const field of [...SHEET_FIELDS, ...optional]) data[field] = cleanText(values[field]);
+  if (optional.includes("priority")) {
+    const parsed = parsePriority(data.priority);
+    if (parsed.error) errors.push({ code: "LOT_PRIORITY_INVALID", row: rowNumber, field: "priority", value: String(data.priority).slice(0, 60) });
+    data.priority = parsed.value ?? null;
+  }
   if (!data.title) errors.push({ code: "LOT_TITLE_EMPTY", row: rowNumber, field: "title" });
   for (const [field, max] of Object.entries(LIMITS)) {
     const value = field === "lotNumber" ? lotNumber : data[field];
@@ -68,7 +76,8 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   if (sheet.headerRow !== null && sheet.rows.length === 0) errors.push({ code: "LOT_SHEET_EMPTY" });
   const optional = OPTIONAL_FIELDS.filter((field) => sheet.columns?.[field] !== undefined);
   const withStorage = optional.includes("storage");
-  const compared = [...COMPARED_FIELDS, ...(withStorage ? ["storage", "sheetStorage"] : [])];
+  const withPriority = optional.includes("priority");
+  const compared = [...COMPARED_FIELDS, ...(withStorage ? ["storage", "sheetStorage"] : []), ...(withPriority ? ["priority", "sheetPriority"] : [])];
 
   // Linhas lidas, sem repetição de nº do lote (a repetição impede a importação; vale a primeira para a prévia).
   const incoming = new Map();
@@ -104,6 +113,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const disagreements = [];
   const manualCleared = [];
   const storageCleared = [];
+  const priorityCleared = [];
   const fieldsCleared = [];
   let unchanged = 0;
 
@@ -126,6 +136,14 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
         Object.assign(data, { storageEditedBy: null, storageEditedAt: null });
         // Só avisa quando o valor muda de fato (a planilha pode ter passado a dizer o mesmo que a edição).
         if ((current.storage ?? null) !== s.storage) storageCleared.push({ lotNumber, storage: current.storage ?? null, sheetStorage: s.sheetStorage });
+      }
+    }
+    if (withPriority) {
+      const p = reimportPriority(current, sheetData.priority);
+      Object.assign(data, { priority: p.priority, sheetPriority: p.sheetPriority });
+      if (p.editCleared) {
+        Object.assign(data, { priorityEditedBy: null, priorityEditedAt: null });
+        if ((current.priority ?? null) !== p.priority) priorityCleared.push({ lotNumber, priority: current.priority ?? null, sheetPriority: p.sheetPriority });
       }
     }
     if (!current) {
@@ -161,7 +179,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
   const packages = planAutoPackages(resulting, autoPackages);
 
   const byNumber = (a, b) => compareLotNumbers(a.lotNumber, b.lotNumber);
-  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared, fieldsCleared, ignored]) list.sort(byNumber);
+  for (const list of [create, update, restore, withdraw, statusChanges, disagreements, manualCleared, storageCleared, priorityCleared, fieldsCleared, ignored]) list.sort(byNumber);
 
   // Impressão digital: o arquivo e o estado do banco usados no plano. Mudou qualquer um, a prévia está velha.
   const fingerprint = createHash("sha256")
@@ -175,6 +193,7 @@ function buildLotImportPlan({ sheet, existingLots, autoPackages, fileHash = "" }
     disagreements,
     manualCleared,
     storageCleared,
+    priorityCleared,
     fieldsCleared,
     ignored,
     packages,

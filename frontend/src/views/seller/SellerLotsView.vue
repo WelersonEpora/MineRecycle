@@ -27,6 +27,7 @@
       <div v-if="selected.length" class="d-flex flex-wrap align-items-center gap-2 small">
         <span class="fw-semibold">{{ t('lots.selectedCount', { n: selected.length }, selected.length) }}</span>
         <button type="button" class="btn btn-accent btn-sm" @click="editingStorage = true"><i class="bi bi-pencil"></i> {{ t('lots.storageBulkTitle') }}</button>
+        <button type="button" class="btn btn-accent btn-sm" @click="editingPriority = true"><i class="bi bi-flag"></i> {{ t('lots.priorityBulkTitle') }}</button>
         <button type="button" class="btn btn-link btn-sm" @click="selected = []">{{ t('lots.clearSelection') }}</button>
       </div>
       <button v-if="allOnPage && selected.length < total" type="button" class="btn btn-link btn-sm" :disabled="selectingAll" @click="selectAllFiltered">
@@ -37,6 +38,7 @@
 
   <LotImportModal v-model:show="importing" @imported="afterImport" />
   <StorageEditModal v-model:show="editingStorage" :lot-ids="selected" :suggestions="storageSuggestions" @saved="storageSaved" />
+  <PriorityEditModal v-model:show="editingPriority" :lot-ids="selected" @saved="prioritySaved" />
   <NewLotModal v-model:show="creating" :storage-suggestions="storageSuggestions" @created="lotCreated" />
 </template>
 
@@ -53,6 +55,7 @@ import LotFilters from '../../components/seller/LotFilters.vue'
 import LotsTable from '../../components/seller/LotsTable.vue'
 import LotImportModal from '../../components/seller/LotImportModal.vue'
 import StorageEditModal from '../../components/seller/StorageEditModal.vue'
+import PriorityEditModal from '../../components/seller/PriorityEditModal.vue'
 import NewLotModal from '../../components/seller/NewLotModal.vue'
 
 // Lotes da planilha (decisão de 2026-11-19). Filtros, ordenação, página e tamanho da página na URL, para voltar à
@@ -74,10 +77,11 @@ const loading = ref(true)
 const error = ref('')
 const importing = ref(false)
 const creating = ref(false)
-// Seleção para a ação em massa (Storage, 2026-11-30). Mudar filtro limpa a seleção.
+// Seleção para a ação em massa (Storage, 2026-11-30; prioridade, 2026-12-17). Mudar filtro limpa a seleção.
 const selected = ref([])
 const selectingAll = ref(false)
 const editingStorage = ref(false)
+const editingPriority = ref(false)
 const storageSuggestions = computed(() => (facets.value?.storage || []).map((o) => o.value).filter(Boolean))
 const allOnPage = computed(() => items.value.length > 0 && items.value.every((l) => selected.value.includes(l.id)))
 let seq = 0
@@ -140,6 +144,12 @@ async function selectAllFiltered() {
   } finally {
     selectingAll.value = false
   }
+}
+
+async function prioritySaved({ updated }) {
+  notify(t('lots.priorityBulkDone', { n: updated }, updated))
+  selected.value = []
+  await Promise.all([load(), loadFacets()])
 }
 
 async function storageSaved({ updated }) {

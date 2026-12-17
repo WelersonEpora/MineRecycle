@@ -23,7 +23,9 @@ const LOT_COLUMNS = [
   { key: "subfamily", exact: ["subfamilia", "subfamily"] },
   { key: "status", exact: ["status", "situacao"] },
   // Coluna W da planilha (2026-11-30): Stock, Erect, Removable.
-  { key: "storage", exact: ["storage", "armazenamento"], optional: true }
+  { key: "storage", exact: ["storage", "armazenamento"], optional: true },
+  // Coluna G da planilha (2026-12-17): prioridade de venda (fase), número inteiro.
+  { key: "priority", exact: ["priority", "prioridade"], optional: true }
 ];
 const LOT_FIELDS = LOT_COLUMNS.map((c) => c.key);
 const REQUIRED_FIELDS = LOT_COLUMNS.filter((c) => !c.optional).map((c) => c.key);

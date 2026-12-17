@@ -75,6 +75,12 @@ const Lot = sequelize.define(
     sheetStorage: { type: DataTypes.STRING(60) },
     storageEditedBy: { type: DataTypes.UUID },
     storageEditedAt: { type: DataTypes.DATE },
+    // Coluna "Priority" da planilha (2026-12-17), opcional: prioridade de venda (fase), só a equipe vê. Mesma regra do
+    // armazenamento: `priority` é o que vale; a edição vale até a planilha mudar o valor do lote (domain/lot-priority.js).
+    priority: { type: DataTypes.SMALLINT },
+    sheetPriority: { type: DataTypes.SMALLINT },
+    priorityEditedBy: { type: DataTypes.UUID },
+    priorityEditedAt: { type: DataTypes.DATE },
     // Edição dos campos da planilha (ESP-06, 2026-12-04): o que a planilha dizia dos campos editados, e quem/quando.
     sheetValues: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
     dataEditedBy: { type: DataTypes.UUID },
@@ -246,6 +252,7 @@ PackageLotEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
 Package.hasMany(LotSale, { foreignKey: "packageId", as: "lotSales" });
 Lot.belongsTo(User, { foreignKey: "manualStatusBy", as: "manualStatusUser" });
 Lot.belongsTo(User, { foreignKey: "storageEditedBy", as: "storageEditedUser" });
+Lot.belongsTo(User, { foreignKey: "priorityEditedBy", as: "priorityEditedUser" });
 Lot.belongsTo(User, { foreignKey: "dataEditedBy", as: "dataEditedUser" });
 Lot.belongsTo(User, { foreignKey: "createdBy", as: "creator" });
 LotSale.belongsTo(Lot, { foreignKey: "lotId", as: "lot" });

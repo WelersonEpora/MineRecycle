@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import { sellerFiltersFromQuery, sellerFiltersToQuery, applyStatus, applyLocalFilters, matchesResponsible } from './sellerPackageFilters.js'
 
 test('seller filters round-trip through the URL query', () => {
-  const f = sellerFiltersFromQuery({ status: 'draft', level: 'family', originId: 'abc', site: 'Site A', responsible: 'me', q: ' kiln ' })
-  assert.deepEqual(f, { status: 'draft', level: 'family', originId: 'abc', site: 'Site A', responsible: 'me', q: ' kiln ' })
-  assert.deepEqual(sellerFiltersToQuery(f), { status: 'draft', level: 'family', originId: 'abc', site: 'Site A', responsible: 'me', q: 'kiln' })
+  const f = sellerFiltersFromQuery({ status: 'draft', level: 'family', originId: 'abc', site: 'Site A', priority: '2', responsible: 'me', q: ' kiln ' })
+  assert.deepEqual(f, { status: 'draft', level: 'family', originId: 'abc', site: 'Site A', priority: '2', responsible: 'me', q: ' kiln ' })
+  assert.deepEqual(sellerFiltersToQuery(f), { status: 'draft', level: 'family', originId: 'abc', site: 'Site A', priority: '2', responsible: 'me', q: 'kiln' })
+  // Prioridade: só número de até 2 dígitos ou "-".
+  assert.equal(sellerFiltersFromQuery({ priority: '-' }).priority, '-')
+  assert.equal(sellerFiltersFromQuery({ priority: 'P1' }).priority, '')
   assert.deepEqual(sellerFiltersToQuery(sellerFiltersFromQuery({})), {})
   assert.equal(sellerFiltersFromQuery({ q: ['a', 'b'] }).q, 'a')
 })
