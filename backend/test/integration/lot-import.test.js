@@ -187,13 +187,15 @@ test("lot import", { skip }, async (t) => {
     const l2 = rows.find((r) => r[0] === "L-2");
     assert.equal(l2[7], "");
     assert.equal(l2[8], ""); // Storage: a planilha de teste não tem a coluna
-    assert.equal(l2[9], "Vendido");
+    assert.equal(l2[9], ""); // Priority: idem
+    assert.equal(l2[10], "Vendido");
     // Coluna "Ajuste manual" (2026-11-24): vazia, o lote não foi ajustado à mão.
-    assert.equal(l2[10], ""); // Criado no sistema (ESP-13)
-    assert.equal(l2[11], ""); // Ajuste manual
-    assert.equal(l2[12], ""); // Storage editado
-    assert.equal(l2[13], ""); // Dados editados (ESP-06)
-    assert.match(l2[14], /Water System/);
+    assert.equal(l2[11], ""); // Criado no sistema (ESP-13)
+    assert.equal(l2[12], ""); // Ajuste manual
+    assert.equal(l2[13], ""); // Storage editado
+    assert.equal(l2[14], ""); // Prioridade editada
+    assert.equal(l2[15], ""); // Dados editados (ESP-06)
+    assert.match(l2[16], /Water System/);
 
     const preview = (await upload(res.data, "export.xlsx")).data;
     assert.equal(preview.canCommit, true);
@@ -305,6 +307,103 @@ test("lot import", { skip }, async (t) => {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Matriz de lotes");
       return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
     }
+  });
+
+  // Prioridade de venda (2026-12-17): coluna opcional "Priority", como o Storage; só a equipe vê; editável.
+  await t.test("Priority column: imported, filtered, edited in bulk and per lot, kept by re-import until the sheet changes", async () => {
+    const XLSX = require("xlsx");
+    const toBuffer = (aoa) => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Matriz de lotes");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    };
+    const exportRows = async (lang = "en") =>
+      XLSX.utils.sheet_to_json(XLSX.read((await seller.get(`/api/v1/seller/lots/export?lang=${lang}`)).data, { type: "buffer" }).Sheets["Matriz de lotes"], { header: 1, defval: "" });
+    const byNumber = async (n) => Lot.findOne({ where: { lotNumber: n } });
+    const rows = await exportRows();
+    const col = rows[0].indexOf("Priority");
+    assert.ok(col > 0);
+    const given = { "L-2": 1, "L-3": 3, "L-4": "", "L-5": 3, "L-10": 2 };
+    for (const r of rows.slice(1)) r[col] = given[r[0]];
+
+    // Valor inválido impede a importação, com a linha.
+    const badRows = rows.map((r) => [...r]);
+    badRows.find((r) => r[0] === "L-3")[col] = "P1";
+    const bad = (await upload(toBuffer(badRows), "bad-priority.xlsx")).data;
+    assert.equal(bad.canCommit, false);
+    assert.deepEqual(bad.errors.items.map((e) => [e.code, e.value]), [["LOT_PRIORITY_INVALID", "P1"]]);
+    await seller.del(`/api/v1/seller/lot-imports/${bad.importId}`);
+
+    const preview = (await upload(toBuffer(rows), "with-priority.xlsx")).data;
+    assert.equal(preview.canCommit, true, JSON.stringify(preview.errors.items));
+    assert.equal(preview.summary.updated, 4);
+    assert.deepEqual(preview.updated.items.find((u) => u.lotNumber === "L-2").changes, { priority: { from: null, to: 1 }, sheetPriority: { from: null, to: 1 } });
+    assert.equal((await commit(preview)).status, 200);
+    assert.equal((await byNumber("L-10")).priority, 2);
+    assert.equal((await byNumber("L-4")).priority, null);
+
+    // Lista do vendedor: filtro, ordenação e contagem.
+    assert.deepEqual((await seller.get("/api/v1/seller/lots?priority=3")).data.items.map((l) => l.lotNumber), ["L-3", "L-5"]);
+    assert.deepEqual((await seller.get("/api/v1/seller/lots?priority=-")).data.items.map((l) => l.lotNumber), ["L-4"]);
+    assert.deepEqual((await seller.get("/api/v1/seller/lots?sort=priority")).data.items.map((l) => l.lotNumber), ["L-2", "L-10", "L-3", "L-5", "L-4"]);
+    const facets = (await seller.get("/api/v1/seller/lots/facets")).data;
+    assert.deepEqual(facets.priority, [{ value: 1, count: 1 }, { value: 2, count: 1 }, { value: 3, count: 2 }, { value: null, count: 1 }]);
+
+    // Lista de pacotes do vendedor: a prioridade do pacote é a menor entre os lotes; filtro por ela.
+    const water = await pkgBy("linked_system", "Water System");
+    const packages = (await seller.get("/api/v1/seller/packages")).data;
+    assert.equal(packages.find((p) => p.id === water.id).priority, 1);
+    assert.ok((await seller.get("/api/v1/seller/packages?priority=1")).data.some((p) => p.id === water.id));
+    assert.ok(!(await seller.get("/api/v1/seller/packages?priority=2")).data.some((p) => p.id === water.id));
+
+    // Edição em massa e por lote.
+    const [l2, l3, l5] = await Promise.all(["L-2", "L-3", "L-5"].map(byNumber));
+    const put = (json, client = seller) => client.put("/api/v1/seller/lots/priority", { json });
+    assert.equal((await put({ lotIds: [l2.id], priority: 1 }, anon)).status, 401);
+    for (const priority of [0, 100, 1.5, "P1"]) {
+      const res = await put({ lotIds: [l2.id], priority });
+      assert.equal(res.data.error.code, "LOT_PRIORITY_INVALID", String(priority));
+    }
+    const bulk = await put({ lotIds: [l3.id, l5.id], priority: "2" });
+    assert.equal(bulk.data.updated, 2);
+    const detail = (await seller.get(`/api/v1/seller/lots/${l3.id}`)).data;
+    assert.equal(detail.priority, 2);
+    assert.equal(detail.sheetPriority, 3);
+    assert.ok(detail.priorityEditedAt);
+    assert.ok(detail.priorityEditedByName);
+    // Igual à planilha = segue a planilha.
+    assert.equal((await put({ lotIds: [l2.id], priority: 1 })).data.updated, 0);
+    // "Editar lote": erro na prioridade não grava nada.
+    const refused = await seller.patch(`/api/v1/seller/lots/${l2.id}`, { json: { description: "Not saved", priority: "x" } });
+    assert.equal(refused.data.error.code, "LOT_PRIORITY_INVALID");
+    assert.equal((await byNumber("L-2")).description, null);
+    const edit = (await seller.patch(`/api/v1/seller/lots/${l2.id}`, { json: { priority: null } })).data;
+    assert.equal(edit.priority, null);
+    assert.ok(edit.priorityEditedAt);
+
+    // Exportação: a coluna Priority leva o da planilha; a edição vai na coluna informativa.
+    const out = await exportRows("pt");
+    const pcol = out[0].indexOf("Priority");
+    const ecol = out[0].indexOf("Prioridade editada");
+    const r3 = out.find((r) => r[0] === "L-3");
+    assert.equal(r3[pcol], 3);
+    assert.equal(r3[ecol], 2);
+    assert.equal(out.find((r) => r[0] === "L-2")[ecol], "(vazio)");
+
+    // Reimportar o exportado não muda nada; a planilha mudar L-3 tira a edição de L-3 (e a prévia avisa).
+    const same = (await upload(toBuffer(out), "same.xlsx")).data;
+    assert.equal(same.summary.updated, 0);
+    assert.deepEqual(same.priorityCleared.items, []);
+    await seller.del(`/api/v1/seller/lot-imports/${same.importId}`);
+    out.find((r) => r[0] === "L-3")[pcol] = 4;
+    const changed = (await upload(toBuffer(out), "changed.xlsx")).data;
+    assert.deepEqual(changed.priorityCleared.items, [{ lotNumber: "L-3", priority: 2, sheetPriority: 4 }]);
+    assert.equal((await commit(changed)).status, 200);
+    const [after3, after5] = await Promise.all(["L-3", "L-5"].map(byNumber));
+    assert.equal(after3.priority, 4);
+    assert.equal(after3.priorityEditedAt, null);
+    assert.equal(after5.priority, 2);
+    assert.ok(after5.priorityEditedAt);
   });
 
 });

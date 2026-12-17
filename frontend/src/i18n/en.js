@@ -34,6 +34,7 @@ export default {
     },
     status: {
       draft: 'Draft',
+      awaiting_release: 'Awaiting release',
       active: 'Active',
       under_negotiation: 'Under negotiation',
       sold: 'Sold',
@@ -237,7 +238,8 @@ export default {
       under_negotiation: 'Mark under negotiation',
       sold: 'Mark as sold',
       inactive: 'Deactivate',
-      draft: 'Back to draft'
+      draft: 'Back to draft',
+      awaiting_release: 'Mark awaiting release'
     },
     responsibleMine: 'My packages',
     selectPage: 'Select the packages on this page',
@@ -299,6 +301,13 @@ export default {
     storageEditedBy: 'Edited by {name} on {date}',
     storageEditedByUnknown: 'Edited on {date}',
     storageBulkDone: 'No lot changed. | {n} lot updated. | {n} lots updated.',
+    priority: 'Priority',
+    sheetPriority: 'Priority in the spreadsheet',
+    priorityBulkTitle: 'Set priority',
+    priorityBulkIntro: 'Sets the sale priority of the {n} selected lot. | Sets the sale priority of the {n} selected lots.',
+    priorityEditIntro: 'Sale priority (phase): a whole number from 1 to 99, 1 first. Only the team sees it. Leave empty to clear it. The edit stays until a re-import brings another value for the lot.',
+    priorityBulkDone: 'No lot changed. | {n} lot updated. | {n} lots updated.',
+    priorityPackageHint: 'The package priority is the lowest among its lots.',
     selectedCount: '{n} lot selected | {n} lots selected',
     status: 'Status',
     sheetStatus: 'Status in the spreadsheet',
@@ -375,6 +384,8 @@ export default {
     manualCleared: 'Manual adjustments replaced by the spreadsheet',
     storageCleared: 'Storage edits replaced by the spreadsheet',
     storageClearedHint: 'The spreadsheet brings another Storage value for these lots, so the edited value no longer applies.',
+    priorityCleared: 'Priority edits replaced by the spreadsheet',
+    priorityClearedHint: 'The spreadsheet brings another Priority value for these lots, so the edited value no longer applies.',
     fieldsCleared: 'Edited fields replaced by the spreadsheet',
     fieldsClearedHint: 'The spreadsheet brings another value for these fields edited in the system, so the edit no longer applies.',
     manualClearedHint: 'The STATUS of these lots changed in the spreadsheet, so the status set by hand no longer applies.',
@@ -392,6 +403,7 @@ export default {
       LOT_NUMBER_DUPLICATE: 'Repeated lot number ({value}; first seen on row {firstRow}).',
       LOT_TITLE_EMPTY: 'Lot without a description (Title / Equipment Description).',
       LOT_STATUS_UNKNOWN: 'Unknown STATUS: "{value}". Use "Sold", "Collected by court officer" or leave it empty.',
+      LOT_PRIORITY_INVALID: 'Invalid Priority: "{value}". Use a whole number from 1 to 99 or leave it empty.',
       LOT_VALUE_TOO_LONG: 'Text too long in {field} (maximum {max}).'
     }
   },
@@ -456,7 +468,7 @@ export default {
     empty: 'No access links yet.',
     createdTitle: 'Link created',
     createdInfo: 'Send this link to the buyer. For security it is shown only now: copy it before closing.',
-    noEligible: 'Only packages that are not draft or inactive can be shared.',
+    noEligible: 'Only packages that are not draft, awaiting release or inactive can be shared.',
     when: 'When',
     what: 'What',
     from: 'IP / browser'
@@ -589,7 +601,7 @@ export default {
           a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, sellers change its lots as in a manual package.',
           b: 'Sellers build manual packages with any lots they want ("New package" and the package Lots tab).',
           c: 'Single-lot package: "Create a package from this lot", on the lot page.',
-          d: 'Check the name, description and category of each package before publishing.',
+          d: 'Check the name, description and category of each package before publishing. Once it is ready, mark it "Awaiting release": it stays out of the catalog and of buyer links until someone activates it.',
           e: 'Set the responsible of each package (Edit, or several at once by selecting them in the list): the package page shows their contact.'
         },
         where: 'Packages and Lots'
@@ -699,7 +711,7 @@ export default {
       catalog: 'Catalog',
       link: 'Buyer link',
       requests: 'Requests',
-      path: 'Usual path: Draft → Active → Under negotiation → Sold. If the negotiation does not move forward, back to Active.'
+      path: 'Usual path: Draft → Awaiting release → Active → Under negotiation → Sold. "Awaiting release" is a package already put together that is not published yet; any seller releases it (Activate). If the negotiation does not move forward, back to Active.'
     }
   },
   origins: {
@@ -861,11 +873,11 @@ export default {
         rows: {
           visitor: {
             term: 'Visitor',
-            text: 'The catalog: active packages and those under negotiation, with the lots on offer and public files. Sold packages and drafts never show.'
+            text: 'The catalog: active packages and those under negotiation, with the lots on offer and public files. Sold packages, drafts and packages awaiting release never show.'
           },
           buyer: {
             term: 'Buyer with a link',
-            text: 'The link packages, except draft and inactive (sold ones show: they may be theirs), with the public and restricted files of the package and its lots. The link is valid until the chosen date (one year at most) and can be revoked at any time.'
+            text: 'The link packages, except draft, awaiting release and inactive (sold ones show: they may be theirs), with the public and restricted files of the package and its lots. The link is valid until the chosen date (one year at most) and can be revoked at any time.'
           },
           seller: { term: 'Seller', text: 'Everything: all packages and statuses, all lots (including withdrawn and off sale) and internal files.' },
           admin: { term: 'Administrator', text: 'The same as a seller, plus user management, the sales contact and the General cleanup (Settings). The General cleanup deletes all lots, packages, files, requests and links to start loading from scratch; it asks for the confirmation phrase and the password, and cannot be undone.' }
@@ -933,7 +945,7 @@ export default {
       intro: 'Use the client inventory workbook (.xlsx, .xlsm or .xls). The system opens the "Matriz de lotes" sheet; if there is none, the first sheet, and you can pick another in the preview.',
       items: {
         a: 'The header can be on any of the first 30 rows and the columns in any order: the system finds each column by its name.',
-        b: 'The columns in the table below are required, except Storage. A missing required column blocks the import, so a field is never wiped from every lot.',
+        b: 'The columns in the table below are required, except Storage and Priority. A missing required column blocks the import, so a field is never wiped from every lot.',
         c: 'All other columns are ignored, including price and value.'
       }
     },
@@ -961,7 +973,8 @@ export default {
         commercialFamily: 'Each value becomes an automatic package.',
         subfamily: 'Each value becomes an automatic package.',
         status: 'Empty or "Available": available. "Sold": sold. "Collected by court officer": off sale. Any other value blocks the import.',
-        storage: 'Optional (for example Stock, Erect, Removable), shown as in the spreadsheet and only to the team, never to buyers. Without this column, the import keeps what is saved; with it, an empty cell clears the value of that lot. Sellers can edit it (on the lot page, or for several lots in the Lots list); the edit stays until the spreadsheet brings another value for that lot, and the preview lists the edits it replaces. The export keeps the spreadsheet value in this column and the edit in a separate one.'
+        storage: 'Optional (for example Stock, Erect, Removable), shown as in the spreadsheet and only to the team, never to buyers. Without this column, the import keeps what is saved; with it, an empty cell clears the value of that lot. Sellers can edit it (on the lot page, or for several lots in the Lots list); the edit stays until the spreadsheet brings another value for that lot, and the preview lists the edits it replaces. The export keeps the spreadsheet value in this column and the edit in a separate one.',
+        priority: 'Optional: the sale priority (phase), a whole number from 1 to 99, 1 first (today 1 to 4). Only the team sees it, never the buyer. Another value (such as "P1" or 1.5) stops the import. Without the column, the import keeps what is saved; with it, an empty cell clears the value of that lot. The seller can edit it (on the lot page, or on several lots from the Lots list); the edit stays until the spreadsheet brings another value for that lot. The export puts the spreadsheet value in this column and the edit in a separate column. In the seller package list, the package priority is the lowest among its lots.'
       },
       discarded: 'Column names are compared ignoring accents, case and punctuation, and a few English and Portuguese synonyms are accepted too.'
     },
@@ -1018,6 +1031,7 @@ export default {
     LOT_STATUS_INVALID: 'Choose a valid status.',
     LOT_LINKED_SYSTEM_REQUIRED: 'The linked system is required.',
     LOT_TITLE_REQUIRED: 'The lot description is required.',
+    LOT_PRIORITY_INVALID: 'The priority must be a whole number from 1 to 99.',
     LOT_VALUE_TOO_LONG: 'The value is too long.',
     ATTACHMENT_FILE_TYPE: 'File type not accepted. Accepted types: {allowed}.',
     IMPORT_FILE_TYPE: 'Send an Excel file (.xlsx, .xlsm or .xls).',

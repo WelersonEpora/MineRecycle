@@ -76,6 +76,7 @@ function report(importId, { result, sheetName, sheets, headerRow }) {
     disagreements: cut(result.disagreements),
     manualCleared: cut(result.manualCleared),
     storageCleared: cut(result.storageCleared),
+    priorityCleared: cut(result.priorityCleared),
     fieldsCleared: cut(result.fieldsCleared),
     ignored: cut(result.ignored),
     packages: {

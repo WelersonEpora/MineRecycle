@@ -106,6 +106,26 @@ test("access links and attachment visibility", { skip }, async (t) => {
     assert.equal(res.data.error.details.code, "package_not_available");
   });
 
+  // Aguardando liberação (2026-12-17): montado, mas fora do catálogo e do link, como o rascunho; qualquer vendedor libera.
+  await t.test("packages awaiting release stay out of the catalog and of links until a seller activates them", async () => {
+    const [lot] = await h.createLots(["L-AWAIT"]);
+    const pkg = await h.packageWithLots(seller, { number: 30, name: "Awaiting", lots: [lot], status: "awaiting_release" });
+    const listed = (await seller.get("/api/v1/seller/packages?status=awaiting_release")).data;
+    assert.deepEqual(listed.map((p) => p.number), [30]);
+    assert.equal((await anon.get("/api/v1/catalog/packages/30")).status, 404);
+    assert.ok(!(await anon.get("/api/v1/catalog/packages")).data.items.some((p) => p.number === 30));
+    const link = await seller.post("/api/v1/seller/access-links", {
+      json: { label: "Buyer", expiresAt: new Date(Date.now() + DAY).toISOString(), packageIds: [pkg.id] }
+    });
+    assert.equal(link.data.error.details.code, "package_not_available");
+    // Liberar: qualquer vendedor ativa.
+    const released = await seller.put(`/api/v1/seller/packages/${pkg.id}/status`, { json: { status: "active" } });
+    assert.equal(released.data.status, "active");
+    assert.equal((await anon.get("/api/v1/catalog/packages/30")).status, 200);
+    // Sai do caminho dos testes seguintes, que contam o catálogo.
+    assert.equal((await seller.del(`/api/v1/seller/packages/${pkg.id}`)).status, 204);
+  });
+
   await t.test("expiry must be in the future and within a year", async () => {
     const past = await seller.post("/api/v1/seller/access-links", {
       json: { label: "Buyer", expiresAt: new Date(Date.now() - DAY).toISOString(), packageIds: [active.id] }
@@ -237,7 +257,7 @@ test("access links and attachment visibility", { skip }, async (t) => {
   });
 
   await t.test("lot attachments follow the lot into every package, with the best access among them", async () => {
-    const [lot] = await h.createLots([{ lotNumber: "L-SHARED", storage: "Erect" }]);
+    const [lot] = await h.createLots([{ lotNumber: "L-SHARED", storage: "Erect", priority: 2, sheetPriority: 2 }]);
     const [hidden] = await h.createLots([{ lotNumber: "L-HIDDEN" }]);
     const upLot = async (lotId, fields, file) =>
       (await seller.post(`/api/v1/seller/lots/${lotId}/attachments`, { form: h.fileForm(fields, [file]) })).data[0];
@@ -266,6 +286,14 @@ test("access links and attachment visibility", { skip }, async (t) => {
     assert.equal(sorted.items.length, 1);
     const sellerRow = (await seller.get(`/api/v1/seller/packages/${shown.id}/lots?sort=storage`)).data.items[0];
     assert.equal(sellerRow.storage, "Erect");
+    // Prioridade (2026-12-17): também só a equipe, nem como ordenação.
+    for (const field of ["priority", "sheetPriority", "priorityEditedAt"]) {
+      assert.equal(field in row, false, field);
+      assert.equal(field in page.lot, false, field);
+    }
+    assert.equal((await anon.get("/api/v1/catalog/packages/20/lots?sort=priority")).data.items.length, 1);
+    assert.equal((await seller.get(`/api/v1/seller/packages/${shown.id}/lots?sort=priority`)).data.items[0].priority, 2);
+    assert.equal("priority" in (await anon.get("/api/v1/catalog/packages/20")).data, false);
     // O mesmo lote não abre pelo pacote em rascunho.
     assert.equal((await anon.get(`/api/v1/catalog/packages/21/lots/${lot.id}`)).status, 404);
 
@@ -280,6 +308,7 @@ test("access links and attachment visibility", { skip }, async (t) => {
     const buyerPage = (await b3.get(`/api/v1/catalog/packages/20/lots/${lot.id}`)).data;
     assert.equal(buyerPage.attachments.length, 2);
     assert.equal("storage" in buyerPage.lot, false);
+    assert.equal("priority" in buyerPage.lot, false);
     assert.equal((await b3.get(`/api/v1/files/${lotSheet.id}/original`)).status, 200);
     assert.equal((await b3.get(`/api/v1/files/${hiddenPhoto.id}/thumb`)).status, 404);
     const logs = (await seller.get(`/api/v1/seller/access-links/${link.id}/logs`)).data;

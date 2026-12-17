@@ -37,6 +37,7 @@ test("public sees active and under-negotiation packages only (fixed rule)", () =
   assert.equal(packageAccess(pkg("sold"), anon, NOW), null);
   assert.equal(packageAccess(pkg("draft"), anon, NOW), null);
   assert.equal(packageAccess(pkg("inactive"), anon, NOW), null);
+  assert.equal(packageAccess(pkg("awaiting_release"), anon, NOW), null);
 });
 
 test("seller sees everything", () => {
@@ -53,6 +54,9 @@ test("buyer sees packages in scope, including sold ones", () => {
 test("buyer does not see drafts, inactive or out-of-scope packages", () => {
   assert.equal(packageAccess(pkg("draft"), buyer(), NOW), null);
   assert.equal(packageAccess(pkg("inactive"), buyer(), NOW), null);
+  // Aguardando liberação (2026-12-17): como o rascunho, nem pelo link.
+  assert.equal(packageAccess(pkg("awaiting_release"), buyer(), NOW), null);
+  assert.equal(packageAccess(pkg("awaiting_release"), seller, NOW), "seller");
   assert.equal(packageAccess(pkg("sold", "p2"), buyer(), NOW), null);
   // Fora do escopo mas público: acesso público, não de comprador.
   assert.equal(packageAccess(pkg("active", "p2"), buyer(), NOW), "public");

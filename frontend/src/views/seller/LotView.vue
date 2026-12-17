@@ -65,6 +65,14 @@
               {{ storageLine }}. {{ t('lots.storageSheet', { value: lot.sheetStorage || t('lots.emptyValue') }) }}.
             </div>
           </dd>
+          <!-- Prioridade de venda (2026-12-17): só a equipe; mesma regra do armazenamento. -->
+          <dt>{{ t('lots.priority') }}</dt>
+          <dd>
+            {{ lot.priority ?? '—' }}
+            <div v-if="lot.priorityEditedAt" class="small text-secondary">
+              {{ priorityLine }}. {{ t('lots.storageSheet', { value: lot.sheetPriority ?? t('lots.emptyValue') }) }}.
+            </div>
+          </dd>
         </dl>
         <h2 class="h6 text-secondary mt-3">{{ t(isSystem ? 'lots.lotData' : 'lots.fromSheet') }}</h2>
         <!-- Lote criado no sistema (ESP-13): quem criou e quando; a planilha não mexe nele. -->
@@ -163,6 +171,14 @@
           {{ t('lots.storageUseSheet') }}
         </button>
       </div>
+      <label class="form-label small fw-medium mt-3" for="mr-lot-priority">{{ t('lots.priority') }}<HelpTip :text="t('lots.priorityEditIntro')" :label="t('seller.fields.help', { field: t('lots.priority') })" /></label>
+      <input id="mr-lot-priority" v-model="priority" type="number" min="1" max="99" step="1" class="form-control" style="max-width: 8rem" />
+      <div v-if="!isSystem" class="small text-secondary mt-1">
+        {{ t('lots.storageSheet', { value: lot.sheetPriority ?? t('lots.emptyValue') }) }}
+        <button v-if="String(lot.sheetPriority ?? '') !== String(priority ?? '')" type="button" class="btn btn-link btn-sm p-0 align-baseline ms-1" @click="priority = lot.sheetPriority ?? ''">
+          {{ t('lots.storageUseSheet') }}
+        </button>
+      </div>
       <div v-if="editError" class="alert alert-danger py-2 small mt-3">{{ editError }}</div>
       <template #footer>
         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="editing = false">{{ t('common.cancel') }}</button>
@@ -229,6 +245,7 @@ const statusNote = ref('')
 const statusError = ref('')
 const storage = ref('')
 const storageSuggestions = ref([])
+const priority = ref('')
 // Campos da planilha no formulário (ESP-06) e os valores existentes para os selects.
 // Tamanho máximo, como no backend (domain/lot-edit.js).
 const LOT_FIELD_MAX = { masterSupplier: 200, siteName: 120, linkedSystem: 200, commercialFamily: 200 }
@@ -285,7 +302,10 @@ const sheetRows = computed(() => {
     edited: Object.hasOwn(lot.value.sheetValues || {}, field),
     sheet: sheetValue(field)
   }))
-  if (!isSystem.value) rows.splice(3, 0, { field: 'storage', label: 'lots.storage', value: lot.value.sheetStorage, edited: false })
+  if (!isSystem.value) {
+    rows.splice(3, 0, { field: 'storage', label: 'lots.storage', value: lot.value.sheetStorage, edited: false })
+    rows.splice(4, 0, { field: 'priority', label: 'lots.priority', value: lot.value.sheetPriority, edited: false })
+  }
   return rows
 })
 
@@ -313,6 +333,13 @@ const SheetHint = (p) => {
   ])
 }
 SheetHint.props = ['field']
+
+const priorityLine = computed(() => {
+  const l = lot.value
+  if (!l?.priorityEditedAt) return ''
+  const date = f.dateTime(l.priorityEditedAt)
+  return l.priorityEditedByName ? t('lots.storageEditedBy', { name: l.priorityEditedByName, date }) : t('lots.storageEditedByUnknown', { date })
+})
 
 const storageLine = computed(() => {
   const l = lot.value
@@ -347,6 +374,7 @@ async function openEdit() {
   for (const field of EDIT_FIELDS) fields[field] = lot.value[field] || ''
   description.value = lot.value.description || ''
   storage.value = lot.value.storage || ''
+  priority.value = lot.value.priority ?? ''
   editError.value = ''
   editing.value = true
   const [facets, values] = await Promise.all([api.lotFacets().catch(() => null), api.lotFieldValues().catch(() => ({}))])
@@ -359,7 +387,9 @@ async function saveLot() {
   busy.value = true
   editError.value = ''
   try {
-    await api.updateLot(lot.value.id, { ...fields, description: description.value, storage: storage.value })
+    // Prioridade: campo numérico; vazio vai como null (sem prioridade). O servidor valida (1 a 99).
+    const p = priority.value === '' || priority.value === null ? null : String(priority.value)
+    await api.updateLot(lot.value.id, { ...fields, description: description.value, storage: storage.value, priority: p })
     await load()
     editing.value = false
     notify(t('seller.saved'))

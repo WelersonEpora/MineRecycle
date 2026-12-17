@@ -33,6 +33,15 @@
           <option v-for="s in sites" :key="s" :value="s">{{ s }}</option>
         </select>
       </div>
+      <!-- Prioridade do pacote (2026-12-17): a menor entre os lotes dele. -->
+      <div v-if="priorities.length">
+        <label class="form-label">{{ t('lots.priority') }}<HelpTip :text="t('lots.priorityPackageHint')" :label="t('seller.fields.help', { field: t('lots.priority') })" /></label>
+        <select v-model="filters.priority" class="form-select form-select-sm">
+          <option value="">{{ t('common.all') }}</option>
+          <option v-for="p in priorities" :key="p" :value="String(p)">{{ p }}</option>
+          <option value="-">{{ t('lots.emptyValue') }}</option>
+        </select>
+      </div>
       <div>
         <label class="form-label">{{ t('seller.fields.responsible') }}</label>
         <select v-model="filters.responsible" class="form-select form-select-sm">
@@ -89,6 +98,7 @@
         <th style="width: 1%">{{ t('seller.site') }}</th>
         <SortHeader v-model="sort" field="status" :label="t('catalog.status')" />
         <SortHeader v-model="sort" field="responsibleName" :label="t('seller.fields.responsible')" />
+        <SortHeader v-model="sort" field="priority" :label="t('lots.priority')" />
         <SortHeader v-model="sort" field="lotCount" :label="t('seller.lotCount')" first-order="desc" />
         <SortHeader v-model="sort" field="attachmentCount" :label="t('seller.attachmentCount')" first-order="desc" />
         <SortHeader v-model="sort" field="updatedAt" :label="t('seller.updated')" first-order="desc" />
@@ -114,6 +124,7 @@
         <template v-if="p.responsible">{{ p.responsible.name }}<i v-if="!p.responsible.active" class="bi bi-person-slash text-secondary ms-1" :title="t('seller.fields.responsibleInactive')"></i></template>
         <span v-else class="text-secondary">—</span>
       </td>
+      <td class="small text-nowrap">{{ p.priority ?? '' }}</td>
       <td class="text-nowrap">
         {{ p.lotCount }}
         <div v-if="p.soldCount" class="small text-secondary">{{ t('seller.soldOf', { sold: p.soldCount, total: p.lotCount }) }}</div>
@@ -150,6 +161,7 @@ import { notify } from '../../composables/useDialog.js'
 import { useSession } from '../../stores/session.js'
 import PackageForm from '../../components/seller/PackageForm.vue'
 import { SHOW_ORIGIN } from '../../utils/features.js'
+import HelpTip from '../../components/HelpTip.vue'
 
 const f = useFormat()
 const t = f.t
@@ -164,11 +176,15 @@ if (SHOW_ORIGIN) {
     .then((list) => (origins.value = list))
     .catch(() => {})
 }
-// Sites dos lotes (como estão na planilha), para o filtro.
+// Sites dos lotes (como estão na planilha) e prioridades em uso, para os filtros.
 const sites = ref([])
+const priorities = ref([])
 api
   .lotFacets()
-  .then((x) => (sites.value = x.site.map((s) => s.value).filter(Boolean)))
+  .then((x) => {
+    sites.value = x.site.map((s) => s.value).filter(Boolean)
+    priorities.value = (x.priority || []).map((p) => p.value).filter((v) => v !== null)
+  })
   .catch(() => {})
 const items = ref([])
 const loading = ref(true)

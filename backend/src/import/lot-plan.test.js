@@ -107,6 +107,49 @@ test("a seller edit of Storage stays while the sheet says the same, and is repla
   assert.equal(plan([row("1")], [edited("1")]).lots.update.length, 0);
 });
 
+test("optional Priority column: whole numbers, compared and written when present, untouched when absent", () => {
+  const withColumn = { columns: { priority: 6 } };
+  const lots = [existing("1", { priority: 3, sheetPriority: 3 }), existing("2", { priority: 1, sheetPriority: 1 })];
+  const p = plan([row("1", { priority: "3" }), row("2", { priority: null }), row("4", { priority: "2" })], lots, [], withColumn);
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.lots.update.map((u) => [u.lotNumber, u.changes]), [["2", { priority: { from: 1, to: null }, sheetPriority: { from: 1, to: null } }]]);
+  assert.equal(p.lots.create[0].data.priority, 2);
+  assert.equal(p.lots.create[0].data.sheetPriority, 2);
+  assert.deepEqual(p.priorityCleared, []);
+
+  // Sem a coluna: nada muda e o campo nem entra no que é gravado.
+  const q = plan([row("1"), row("2"), row("4")], lots);
+  assert.equal(q.lots.update.length, 0);
+  assert.equal("priority" in q.lots.create[0].data, false);
+
+  // Valor que não é inteiro de 1 a 99 impede a importação, com a linha.
+  const bad = plan([row("1", { priority: "P1" }), row("2", { priority: "1.5" }), row("3", { priority: "0" })], [], [], withColumn);
+  assert.deepEqual(bad.errors.map((e) => [e.code, e.field, e.value]), [
+    ["LOT_PRIORITY_INVALID", "priority", "P1"],
+    ["LOT_PRIORITY_INVALID", "priority", "1.5"],
+    ["LOT_PRIORITY_INVALID", "priority", "0"]
+  ]);
+});
+
+test("a seller edit of Priority stays while the sheet says the same, and is replaced when it changes", () => {
+  const withColumn = { columns: { priority: 6 } };
+  const edited = (n) => existing(n, { priority: 1, sheetPriority: 3, priorityEditedAt: new Date("2026-12-17T12:00:00Z"), priorityEditedBy: "u1" });
+  const same = plan([row("1", { priority: "3" })], [edited("1")], [], withColumn);
+  assert.equal(same.lots.update.length, 0);
+  assert.deepEqual(same.priorityCleared, []);
+
+  const changed = plan([row("1", { priority: "2" }), row("2", { priority: "1" })], [edited("1"), edited("2")], [], withColumn);
+  const byLot = Object.fromEntries(changed.lots.update.map((u) => [u.lotNumber, u]));
+  assert.deepEqual(byLot["1"].changes, { priority: { from: 1, to: 2 }, sheetPriority: { from: 3, to: 2 } });
+  assert.equal(byLot["1"].data.priorityEditedAt, null);
+  // A planilha passou a dizer o mesmo que a edição: a edição sai sem aviso.
+  assert.deepEqual(byLot["2"].changes, { sheetPriority: { from: 3, to: 1 } });
+  assert.deepEqual(changed.priorityCleared, [{ lotNumber: "1", priority: 1, sheetPriority: 2 }]);
+
+  // Sem a coluna, a edição fica.
+  assert.equal(plan([row("1")], [edited("1")]).lots.update.length, 0);
+});
+
 test("seller edits of sheet fields stay while the sheet says the same, and packages follow the sheet", () => {
   const at = new Date("2026-12-04T12:00:00Z");
   const edited = existing("1", { title: "Pump 10 HP", commercialFamily: "Motors", sheetValues: { title: "Item 1", commercialFamily: null }, dataEditedAt: at, dataEditedBy: "u1" });

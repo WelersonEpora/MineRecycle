@@ -28,5 +28,5 @@ export function useFormat() {
 export const CATEGORIES = ['refractories', 'electrical', 'piping', 'process_equipment', 'office', 'other']
 export const SOURCES = ['linked_system', 'family', 'subfamily', 'manual']
 export const LOT_STATUSES = ['available', 'sold', 'unavailable']
-export const STATUSES = ['draft', 'active', 'under_negotiation', 'sold', 'inactive']
+export const STATUSES = ['draft', 'awaiting_release', 'active', 'under_negotiation', 'sold', 'inactive']
 export const KINDS = ['photo', 'datasheet', 'drawing', 'list', 'proposal']

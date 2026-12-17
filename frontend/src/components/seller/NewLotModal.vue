@@ -34,6 +34,8 @@
     <datalist id="mr-new-lot-storage-options">
       <option v-for="s in suggestions" :key="s" :value="s"></option>
     </datalist>
+    <label class="form-label small fw-medium mt-3" for="mr-new-lot-priority">{{ t('lots.priority') }}<HelpTip :text="t('lots.priorityEditIntro')" :label="t('seller.fields.help', { field: t('lots.priority') })" /></label>
+    <input id="mr-new-lot-priority" v-model="priority" type="number" min="1" max="99" step="1" class="form-control" style="max-width: 8rem" />
     <p class="small text-secondary mt-3 mb-0"><i class="bi bi-info-circle"></i> {{ t('lots.newLotPackagesHint') }}</p>
     <div v-if="error" class="alert alert-danger py-2 small mt-3">{{ error }}</div>
     <template #footer>
@@ -68,6 +70,7 @@ const status = ref('unavailable')
 const note = ref('')
 const description = ref('')
 const storage = ref('')
+const priority = ref('')
 const fieldValues = ref({})
 const busy = ref(false)
 const error = ref('')
@@ -82,11 +85,17 @@ watch(show, async (open) => {
   note.value = ''
   description.value = ''
   storage.value = ''
+  priority.value = ''
   error.value = ''
   tried.value = false
   suggestions.value = props.storageSuggestions
   fieldValues.value = await api.lotFieldValues().catch(() => ({}))
 })
+
+// Campo numérico: vazio vai como null (sem prioridade); o servidor valida (1 a 99).
+function priorityValue(v) {
+  return v === '' || v === null || v === undefined ? null : String(v)
+}
 
 async function save() {
   tried.value = true
@@ -94,7 +103,7 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
-    const lot = await api.createLot({ ...fields, status: status.value, note: note.value, description: description.value, storage: storage.value })
+    const lot = await api.createLot({ ...fields, status: status.value, note: note.value, description: description.value, storage: storage.value, priority: priorityValue(priority.value) })
     show.value = false
     emit('created', lot)
   } catch (err) {
