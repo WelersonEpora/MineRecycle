@@ -140,7 +140,7 @@ const f = useFormat()
 const t = f.t
 
 // Fora do link do comprador (BUYER_HIDDEN_STATUSES no backend).
-const HIDDEN = ['draft', 'awaiting_release', 'inactive']
+const HIDDEN = ['draft', 'inactive']
 const links = ref([])
 const packages = ref([])
 const loading = ref(true)

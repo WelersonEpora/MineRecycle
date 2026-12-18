@@ -101,7 +101,7 @@ for (const lane of LANES) for (const step of lane.steps) step.n = ++n
 // Catálogo, link do comprador e pedidos para cada situação (PUBLIC_STATUSES, BUYER_HIDDEN_STATUSES e canSendInquiry).
 const STATES = [
   { status: 'draft', catalog: false, link: false, requests: false },
-  { status: 'awaiting_release', catalog: false, link: false, requests: false },
+  { status: 'awaiting_release', catalog: false, link: true, requests: true },
   { status: 'active', catalog: true, link: true, requests: true },
   { status: 'under_negotiation', catalog: true, link: true, requests: true },
   { status: 'sold', catalog: false, link: true, requests: false },

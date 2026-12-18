@@ -468,7 +468,7 @@ export default {
     empty: 'No access links yet.',
     createdTitle: 'Link created',
     createdInfo: 'Send this link to the buyer. For security it is shown only now: copy it before closing.',
-    noEligible: 'Only packages that are not draft, awaiting release or inactive can be shared.',
+    noEligible: 'Only packages that are not draft or inactive can be shared.',
     when: 'When',
     what: 'What',
     from: 'IP / browser'
@@ -601,7 +601,7 @@ export default {
           a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, sellers change its lots as in a manual package.',
           b: 'Sellers build manual packages with any lots they want ("New package" and the package Lots tab).',
           c: 'Single-lot package: "Create a package from this lot", on the lot page.',
-          d: 'Check the name, description and category of each package before publishing. Once it is ready, mark it "Awaiting release": it stays out of the catalog and of buyer links until someone activates it.',
+          d: 'Check the name, description and category of each package before publishing. Once it is ready, mark it "Awaiting release": it stays out of the catalog until someone activates it, but can already be sent to a buyer by link.',
           e: 'Set the responsible of each package (Edit, or several at once by selecting them in the list): the package page shows their contact.'
         },
         where: 'Packages and Lots'
@@ -711,7 +711,7 @@ export default {
       catalog: 'Catalog',
       link: 'Buyer link',
       requests: 'Requests',
-      path: 'Usual path: Draft → Awaiting release → Active → Under negotiation → Sold. "Awaiting release" is a package already put together that is not published yet; any seller releases it (Activate). If the negotiation does not move forward, back to Active.'
+      path: 'Usual path: Draft → Awaiting release → Active → Under negotiation → Sold. "Awaiting release" is a package already put together that is not in the catalog yet (buyer links can already include it); any seller releases it (Activate). If the negotiation does not move forward, back to Active.'
     }
   },
   origins: {
@@ -877,7 +877,7 @@ export default {
           },
           buyer: {
             term: 'Buyer with a link',
-            text: 'The link packages, except draft, awaiting release and inactive (sold ones show: they may be theirs), with the public and restricted files of the package and its lots. The link is valid until the chosen date (one year at most) and can be revoked at any time.'
+            text: 'The link packages, except draft and inactive (awaiting release shows, even though it is not in the catalog; sold ones show: they may be theirs), with the public and restricted files of the package and its lots. The link is valid until the chosen date (one year at most) and can be revoked at any time.'
           },
           seller: { term: 'Seller', text: 'Everything: all packages and statuses, all lots (including withdrawn and off sale) and internal files.' },
           admin: { term: 'Administrator', text: 'The same as a seller, plus user management, the sales contact and the General cleanup (Settings). The General cleanup deletes all lots, packages, files, requests and links to start loading from scratch; it asks for the confirmation phrase and the password, and cannot be undone.' }

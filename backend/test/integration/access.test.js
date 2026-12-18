@@ -106,18 +106,46 @@ test("access links and attachment visibility", { skip }, async (t) => {
     assert.equal(res.data.error.details.code, "package_not_available");
   });
 
-  // Aguardando liberação (2026-12-17): montado, mas fora do catálogo e do link, como o rascunho; qualquer vendedor libera.
-  await t.test("packages awaiting release stay out of the catalog and of links until a seller activates them", async () => {
+  // Aguardando liberação (2026-12-17): montado, mas fora do catálogo; qualquer vendedor libera. Desde a ESP-19
+  // (2026-12-18) entra no link do comprador, que vê lotes, fotos e documentos e pode pedir, sem o pacote ir ao catálogo.
+  await t.test("packages awaiting release stay out of the catalog, but buyer links show them, until a seller activates them", async () => {
     const [lot] = await h.createLots(["L-AWAIT"]);
     const pkg = await h.packageWithLots(seller, { number: 30, name: "Awaiting", lots: [lot], status: "awaiting_release" });
+    const sheet = await uploadTo(pkg.id, { kind: "datasheet", visibility: "restricted" }, { name: "a.pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+    const lotPhoto = (
+      await seller.post(`/api/v1/seller/lots/${lot.id}/attachments`, { form: h.fileForm({ kind: "photo" }, [{ name: "a.png", buffer: await png() }]) })
+    ).data[0];
     const listed = (await seller.get("/api/v1/seller/packages?status=awaiting_release")).data;
     assert.deepEqual(listed.map((p) => p.number), [30]);
-    assert.equal((await anon.get("/api/v1/catalog/packages/30")).status, 404);
-    assert.ok(!(await anon.get("/api/v1/catalog/packages")).data.items.some((p) => p.number === 30));
+    const offCatalog = async () => {
+      assert.equal((await anon.get("/api/v1/catalog/packages/30")).status, 404);
+      assert.ok(!(await anon.get("/api/v1/catalog/packages")).data.items.some((p) => p.number === 30));
+      assert.equal((await anon.get(`/api/v1/files/${lotPhoto.id}/thumb`)).status, 404);
+    };
+    await offCatalog();
+
     const link = await seller.post("/api/v1/seller/access-links", {
       json: { label: "Buyer", expiresAt: new Date(Date.now() + DAY).toISOString(), packageIds: [pkg.id] }
     });
-    assert.equal(link.data.error.details.code, "package_not_available");
+    assert.equal(link.status, 201);
+    const awaitingBuyer = h.client(server.base);
+    assert.equal((await awaitingBuyer.post("/api/v1/access/redeem", { json: { token: link.data.url.split("#")[1] } })).status, 204);
+    assert.deepEqual((await awaitingBuyer.get("/api/v1/access/packages")).data.items.map((p) => p.number), [30]);
+    const detail = (await awaitingBuyer.get("/api/v1/catalog/packages/30")).data;
+    assert.equal(detail.access, "buyer");
+    assert.equal(detail.canInquire, true);
+    assert.equal((await awaitingBuyer.get(`/api/v1/files/${sheet.id}/original`)).status, 200);
+    assert.equal((await awaitingBuyer.get(`/api/v1/files/${lotPhoto.id}/original`)).status, 200);
+    const asked = await awaitingBuyer.post("/api/v1/catalog/packages/30/inquiries", { json: { email: "buyer@example.test" } });
+    assert.equal(asked.status, 201);
+    // Nem o envio nem os acessos mudam a situação nem põem o pacote no catálogo.
+    assert.equal((await seller.get(`/api/v1/seller/packages/${pkg.id}`)).data.status, "awaiting_release");
+    await offCatalog();
+    // Pacote que volta a rascunho sai do link: o comprador não o alcança mais.
+    await seller.put(`/api/v1/seller/packages/${pkg.id}/status`, { json: { status: "draft" } });
+    assert.equal((await awaitingBuyer.get("/api/v1/catalog/packages/30")).status, 404);
+    assert.equal((await awaitingBuyer.get(`/api/v1/files/${sheet.id}/original`)).status, 404);
+    await seller.put(`/api/v1/seller/packages/${pkg.id}/status`, { json: { status: "awaiting_release" } });
     // Liberar: qualquer vendedor ativa.
     const released = await seller.put(`/api/v1/seller/packages/${pkg.id}/status`, { json: { status: "active" } });
     assert.equal(released.data.status, "active");
