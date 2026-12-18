@@ -468,7 +468,7 @@ export default {
     empty: 'Nenhum link de acesso ainda.',
     createdTitle: 'Link criado',
     createdInfo: 'Envie este link ao comprador. Por segurança ele só aparece agora: copie antes de fechar.',
-    noEligible: 'Só pacotes que não estão em rascunho, aguardando liberação nem inativos podem ser compartilhados.',
+    noEligible: 'Só pacotes que não estão em rascunho nem inativos podem ser compartilhados.',
     when: 'Quando',
     what: 'O quê',
     from: 'IP / navegador'
@@ -601,7 +601,7 @@ export default {
           a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília, com os lotes desse valor. Depois de criado, o vendedor mexe nos lotes como num pacote manual.',
           b: 'O vendedor monta pacotes manuais com os lotes que quiser ("Novo pacote" e a aba Lotes do pacote).',
           c: 'Pacote de um lote só: "Criar pacote deste lote", na página do lote.',
-          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar. Pronto, marque "Aguardando liberação": ele continua fora do catálogo e dos links até alguém ativar.',
+          d: 'Confira nome, descrição e categoria de cada pacote antes de publicar. Pronto, marque "Aguardando liberação": ele continua fora do catálogo até alguém ativar, mas já pode ir para um comprador por link.',
           e: 'Defina o responsável de cada pacote (Editar, ou vários de uma vez, marcando-os na lista): a página do pacote mostra o contato dele.'
         },
         where: 'Pacotes e Lotes'
@@ -711,7 +711,7 @@ export default {
       catalog: 'Catálogo',
       link: 'Link do comprador',
       requests: 'Pedidos',
-      path: 'Caminho comum: Rascunho → Aguardando liberação → Ativo → Em negociação → Vendido. "Aguardando liberação" é o pacote já montado que ainda não foi publicado; qualquer vendedor libera (Ativar). Se a negociação não avança, volta para Ativo.'
+      path: 'Caminho comum: Rascunho → Aguardando liberação → Ativo → Em negociação → Vendido. "Aguardando liberação" é o pacote já montado que ainda não está no catálogo (já pode ir num link de comprador); qualquer vendedor libera (Ativar). Se a negociação não avança, volta para Ativo.'
     }
   },
   origins: {
@@ -877,7 +877,7 @@ export default {
           },
           buyer: {
             term: 'Comprador com link',
-            text: 'Os pacotes do link, menos rascunho, aguardando liberação e inativo (vendidos aparecem: podem ser dele), com os arquivos públicos e restritos do pacote e dos lotes. O link vale até a data definida (no máximo um ano) e pode ser revogado a qualquer momento.'
+            text: 'Os pacotes do link, menos rascunho e inativo (aguardando liberação aparece, mesmo fora do catálogo; vendidos aparecem: podem ser dele), com os arquivos públicos e restritos do pacote e dos lotes. O link vale até a data definida (no máximo um ano) e pode ser revogado a qualquer momento.'
           },
           seller: { term: 'Vendedor', text: 'Tudo: todos os pacotes e situações, todos os lotes (inclusive retirados e fora da venda) e os arquivos internos.' },
           admin: { term: 'Administrador', text: 'O mesmo que o vendedor, mais a gestão de usuários, o contato comercial e a Limpeza geral (Configuração). A Limpeza geral apaga todos os lotes, pacotes, arquivos, pedidos e links para recomeçar a carga do zero; pede a frase de confirmação e a senha, e não tem volta.' }

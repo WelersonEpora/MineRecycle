@@ -186,7 +186,7 @@ async function redeem(token, req) {
 }
 
 // Pacotes do link com os filtros do catálogo (busca, nível, origem, site). O comprador vê tudo o que o link cobre,
-// menos rascunho e inativo; vendidos aparecem (podem ser dele). Sem a caixa de negociação.
+// menos rascunho e inativo (aguardando liberação aparece, ESP-19); vendidos aparecem (podem ser dele). Sem a caixa de negociação.
 async function buyerPackages(viewerLink, query) {
   const packageService = require("./package.service");
   return packageService.browse({ id: viewerLink.packageIds, status: { [Op.notIn]: BUYER_HIDDEN_STATUSES } }, query, { negotiationToggle: false });

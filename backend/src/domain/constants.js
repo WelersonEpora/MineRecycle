@@ -18,9 +18,9 @@ const PACKAGE_STATUSES = ["draft", "awaiting_release", "active", "under_negotiat
 // Catálogo público (regra fixa, decisão de 2026-11-17): ativos e em negociação. A lista só mostra os em negociação
 // quando o visitante marca a caixa; vendidos, rascunhos, aguardando liberação e inativos nunca aparecem para o público.
 const PUBLIC_STATUSES = ["active", "under_negotiation"];
-// O comprador vê, pelo link, os pacotes do escopo, menos rascunho, aguardando liberação e inativo (estes três também não
-// podem ser postos num link).
-const BUYER_HIDDEN_STATUSES = ["draft", "awaiting_release", "inactive"];
+// O comprador vê, pelo link, os pacotes do escopo, menos rascunho e inativo (estes dois também não podem ser postos num
+// link). Aguardando liberação entra no link (ESP-19, 2026-12-18), mas continua fora do catálogo.
+const BUYER_HIDDEN_STATUSES = ["draft", "inactive"];
 
 const ATTACHMENT_KINDS = ["photo", "datasheet", "drawing", "list", "proposal"];
 // public: todos; restricted: vendedor e comprador com link; internal: só vendedor logado.

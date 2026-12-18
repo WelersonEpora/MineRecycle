@@ -49,14 +49,15 @@ test("buyer sees packages in scope, including sold ones", () => {
   assert.equal(packageAccess(pkg("active"), buyer(), NOW), "buyer");
   // Vendido continua visível pelo link (pode ser do próprio comprador; decisão de 2026-11-17).
   assert.equal(packageAccess(pkg("sold"), buyer(), NOW), "buyer");
+  // Aguardando liberação (ESP-19, 2026-12-18): fora do catálogo, mas visível pelo link, e fora do escopo nada.
+  assert.equal(packageAccess(pkg("awaiting_release"), buyer(), NOW), "buyer");
+  assert.equal(packageAccess(pkg("awaiting_release", "p2"), buyer(), NOW), null);
+  assert.equal(packageAccess(pkg("awaiting_release"), seller, NOW), "seller");
 });
 
 test("buyer does not see drafts, inactive or out-of-scope packages", () => {
   assert.equal(packageAccess(pkg("draft"), buyer(), NOW), null);
   assert.equal(packageAccess(pkg("inactive"), buyer(), NOW), null);
-  // Aguardando liberação (2026-12-17): como o rascunho, nem pelo link.
-  assert.equal(packageAccess(pkg("awaiting_release"), buyer(), NOW), null);
-  assert.equal(packageAccess(pkg("awaiting_release"), seller, NOW), "seller");
   assert.equal(packageAccess(pkg("sold", "p2"), buyer(), NOW), null);
   // Fora do escopo mas público: acesso público, não de comprador.
   assert.equal(packageAccess(pkg("active", "p2"), buyer(), NOW), "public");
@@ -129,6 +130,8 @@ test("inquiry: visitors and buyers ask, sellers do not, and never about a sold p
   assert.equal(canSendInquiry(pkg("active"), "public", open), true);
   assert.equal(canSendInquiry(pkg("under_negotiation"), "public", open), true);
   assert.equal(canSendInquiry(pkg("under_negotiation"), "buyer", open), true);
+  // Aguardando liberação pelo link (ESP-19): pede como num ativo.
+  assert.equal(canSendInquiry(pkg("awaiting_release"), "buyer", open), true);
   assert.equal(canSendInquiry(pkg("sold"), "buyer", open), false);
   assert.equal(canSendInquiry(pkg("active"), "seller", open), false);
   assert.equal(canSendInquiry(pkg("active"), null, open), false);
