@@ -174,6 +174,8 @@ const AccessLink = sequelize.define(
     note: { type: DataTypes.TEXT },
     expiresAt: { type: DataTypes.DATE, allowNull: false },
     revokedAt: { type: DataTypes.DATE },
+    // Empresa compradora do link (processo de venda, 2026-12-20). Links antigos ficam sem empresa.
+    companyId: { type: DataTypes.UUID },
     createdBy: { type: DataTypes.UUID }
   },
   { tableName: "access_link" }
@@ -238,6 +240,60 @@ const Inquiry = sequelize.define(
   { tableName: "inquiry" }
 );
 
+// Processo de venda, etapa 1 (2026-12-20): empresa compradora, linha do funil (empresa × pacote) e histórico da linha.
+// Só a equipe vê. Ver domain/buyer-funnel.js e services/buyer.service.js.
+const BuyerCompany = sequelize.define(
+  "BuyerCompany",
+  {
+    id,
+    name: { type: DataTypes.STRING(200), allowNull: false },
+    kind: { type: DataTypes.STRING(60) },
+    origin: { type: DataTypes.STRING(60) },
+    contactName: { type: DataTypes.STRING(200) },
+    email: { type: DataTypes.STRING(255) },
+    phone: { type: DataTypes.STRING(60) },
+    ndaStatus: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "none" },
+    ndaDate: { type: DataTypes.DATEONLY },
+    notes: { type: DataTypes.TEXT },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_company" }
+);
+
+const BuyerOpportunity = sequelize.define(
+  "BuyerOpportunity",
+  {
+    id,
+    companyId: { type: DataTypes.UUID, allowNull: false },
+    packageId: { type: DataTypes.UUID, allowNull: false },
+    stage: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "mapped" },
+    visited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    visitedOn: { type: DataTypes.DATEONLY },
+    lastContactOn: { type: DataTypes.DATEONLY },
+    nextStep: { type: DataTypes.STRING(300) },
+    note: { type: DataTypes.TEXT },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_opportunity" }
+);
+
+const BuyerOpportunityEvent = sequelize.define(
+  "BuyerOpportunityEvent",
+  {
+    id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
+    opportunityId: { type: DataTypes.UUID, allowNull: false },
+    kind: { type: DataTypes.STRING(8), allowNull: false },
+    fromStage: { type: DataTypes.STRING(16) },
+    toStage: { type: DataTypes.STRING(16) },
+    text: { type: DataTypes.TEXT },
+    bySystem: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    userId: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_opportunity_event", updatedAt: false }
+);
+
 Package.belongsTo(Origin, { foreignKey: "originId", as: "origin" });
 Package.belongsTo(User, { foreignKey: "responsibleId", as: "responsible" });
 Origin.hasMany(Package, { foreignKey: "originId", as: "packages" });
@@ -270,5 +326,13 @@ Inquiry.belongsTo(AccessLink, { foreignKey: "accessLinkId", as: "link" });
 Inquiry.belongsTo(User, { foreignKey: "assignedTo", as: "assignee" });
 Inquiry.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 Inquiry.belongsTo(User, { foreignKey: "createdBy", as: "creator" });
+AccessLink.belongsTo(BuyerCompany, { foreignKey: "companyId", as: "company" });
+BuyerCompany.hasMany(AccessLink, { foreignKey: "companyId", as: "links" });
+BuyerCompany.hasMany(BuyerOpportunity, { foreignKey: "companyId", as: "opportunities" });
+BuyerOpportunity.belongsTo(BuyerCompany, { foreignKey: "companyId", as: "company" });
+BuyerOpportunity.belongsTo(Package, { foreignKey: "packageId", as: "package" });
+BuyerOpportunity.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
+BuyerOpportunity.hasMany(BuyerOpportunityEvent, { foreignKey: "opportunityId", as: "events" });
+BuyerOpportunityEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
 
-module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry };
+module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent };

@@ -99,6 +99,28 @@ export const api = {
   updateAttachment: (attId, body) => data(http.patch(`/seller/attachments/${attId}`, body)),
   deleteAttachment: (attId) => http.delete(`/seller/attachments/${attId}`),
 
+  // Processo de venda (2026-12-20): empresas compradoras e funil por pacote
+  buyers: () => data(http.get('/seller/buyers')),
+  buyer: (id) => data(http.get(`/seller/buyers/${id}`)),
+  createBuyer: (body) => data(http.post('/seller/buyers', body)),
+  updateBuyer: (id, body) => data(http.patch(`/seller/buyers/${id}`, body)),
+  deleteBuyer: (id) => http.delete(`/seller/buyers/${id}`),
+  packageBuyers: (packageId) => data(http.get(`/seller/packages/${packageId}/buyers`)),
+  addPackageBuyers: (packageId, companyIds) => data(http.post(`/seller/packages/${packageId}/buyers`, { companyIds })),
+  opportunity: (id) => data(http.get(`/seller/opportunities/${id}`)),
+  updateOpportunity: (id, body) => data(http.patch(`/seller/opportunities/${id}`, body)),
+  addOpportunityContact: (id, body) => data(http.post(`/seller/opportunities/${id}/contacts`, body)),
+  deleteOpportunity: (id) => http.delete(`/seller/opportunities/${id}`),
+  // Importação da planilha de acompanhamento (só admin)
+  startSalesMapImport: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return data(http.post('/seller/sales-map-imports', form, { timeout: 180000 }))
+  },
+  salesMapPreview: (importId, body) => data(http.post(`/seller/sales-map-imports/${importId}/preview`, body, { timeout: 180000 })),
+  salesMapCommit: (importId, body) => data(http.post(`/seller/sales-map-imports/${importId}/commit`, body, { timeout: 180000 })),
+  cancelSalesMapImport: (importId) => http.delete(`/seller/sales-map-imports/${importId}`),
+
   // Links de acesso
   accessLinks: (params) => data(http.get('/seller/access-links', { params })),
   createAccessLink: (body) => data(http.post('/seller/access-links', body)),

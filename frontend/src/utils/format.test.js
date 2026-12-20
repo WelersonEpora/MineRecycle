@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatQuantity, formatBytes, dateInputValue, endOfDayIso, apiErrorMessage, usedColumns } from './format.js'
+import { formatQuantity, formatBytes, dateInputValue, endOfDayIso, apiErrorMessage, usedColumns, formatDay } from './format.js'
 import { readStoredLocale, storeLocale, intlLocale } from '../i18n/locale.js'
 
 test('quantity follows the language', () => {
@@ -63,4 +63,10 @@ test('typed numbers follow the screen language', async () => {
   assert.ok(Number.isNaN(parseLocaleNumber('abc', 'en-US')))
   assert.equal(numberInputValue('1234.5', 'pt-BR'), '1234,5')
   assert.equal(numberInputValue('1234.5', 'en-US'), '1234.5')
+})
+
+test('formatDay reads a date without time as a local day', () => {
+  assert.equal(formatDay('2026-12-10', 'pt-BR'), '10 de dez. de 2026')
+  assert.equal(formatDay('', 'pt-BR'), '')
+  assert.equal(formatDay('10/12/2026', 'pt-BR'), '')
 })

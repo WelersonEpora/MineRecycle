@@ -15,6 +15,8 @@ const contactService = require("../services/contact.service");
 const dataResetService = require("../services/data-reset.service");
 const userService = require("../services/user.service");
 const authService = require("../services/auth.service");
+const buyerService = require("../services/buyer.service");
+const salesMapImportService = require("../services/sales-map-import.service");
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.uploadMaxBytes, files: 30 } });
@@ -104,9 +106,38 @@ router.delete("/attachments/:attachmentId", async (req, res) => {
 router.get("/access-links", async (req, res) => res.json(await accessLinkService.list(req.query)));
 router.post("/access-links", async (req, res) => res.status(201).json(await accessLinkService.create(req.body || {}, userId(req))));
 router.get("/access-links/:linkId", async (req, res) => res.json(await accessLinkService.get(req.params.linkId)));
-router.patch("/access-links/:linkId", async (req, res) => res.json(await accessLinkService.update(req.params.linkId, req.body || {})));
+router.patch("/access-links/:linkId", async (req, res) => res.json(await accessLinkService.update(req.params.linkId, req.body || {}, userId(req))));
 router.post("/access-links/:linkId/revoke", async (req, res) => res.json(await accessLinkService.revoke(req.params.linkId)));
 router.get("/access-links/:linkId/logs", async (req, res) => res.json(await accessLinkService.logs(req.params.linkId)));
+
+// ---------- Processo de venda: empresas compradoras e funil por pacote (2026-12-20) ----------
+router.get("/buyers", async (_req, res) => res.json(await buyerService.listCompanies()));
+router.post("/buyers", async (req, res) => res.status(201).json(await buyerService.createCompany(req.body || {}, userId(req))));
+router.get("/buyers/:companyId", async (req, res) => res.json(await buyerService.getCompany(req.params.companyId)));
+router.patch("/buyers/:companyId", async (req, res) => res.json(await buyerService.updateCompany(req.params.companyId, req.body || {}, userId(req))));
+router.delete("/buyers/:companyId", async (req, res) => {
+  await buyerService.removeCompany(req.params.companyId);
+  res.status(204).end();
+});
+router.get("/packages/:id/buyers", async (req, res) => res.json(await buyerService.packageFunnel(req.params.id)));
+router.post("/packages/:id/buyers", async (req, res) => res.json(await buyerService.addCompanies(req.params.id, req.body || {}, userId(req))));
+router.get("/opportunities/:oppId", async (req, res) => res.json(await buyerService.getOpportunity(req.params.oppId)));
+router.patch("/opportunities/:oppId", async (req, res) => res.json(await buyerService.updateOpportunity(req.params.oppId, req.body || {}, userId(req))));
+router.post("/opportunities/:oppId/contacts", async (req, res) => res.json(await buyerService.addContact(req.params.oppId, req.body || {}, userId(req))));
+router.delete("/opportunities/:oppId", async (req, res) => {
+  await buyerService.removeOpportunity(req.params.oppId);
+  res.status(204).end();
+});
+// Importação da planilha de acompanhamento (Sales Map), só admin: prévia com divergências, depois confirmação.
+router.post("/sales-map-imports", requireAdmin, upload.single("file"), async (req, res) => res.status(201).json(await salesMapImportService.start(req.file)));
+router.post("/sales-map-imports/:importId/preview", requireAdmin, async (req, res) => res.json(await salesMapImportService.preview(req.params.importId, req.body || {})));
+router.post("/sales-map-imports/:importId/commit", requireAdmin, async (req, res) =>
+  res.json(await salesMapImportService.commit(req.params.importId, req.body || {}, userId(req)))
+);
+router.delete("/sales-map-imports/:importId", requireAdmin, async (req, res) => {
+  await salesMapImportService.cancel(req.params.importId);
+  res.status(204).end();
+});
 
 // ---------- Pedidos de informação (toda a equipe atende) ----------
 router.get("/inquiries", async (req, res) => res.json(await inquiryService.list(req.query, userId(req))));

@@ -1,7 +1,7 @@
 "use strict";
 
 const { Op, fn, col } = require("sequelize");
-const { sequelize, AccessLink, AccessLinkPackage, AccessLog, Package, Attachment } = require("../models");
+const { sequelize, AccessLink, AccessLinkPackage, AccessLog, Package, Attachment, BuyerCompany } = require("../models");
 const { NotFoundError, ValidationError, UnauthorizedError, GoneError } = require("../shared/errors");
 const { requiredString, optionalString, uuid } = require("../shared/validate");
 const { newLinkToken, hashLinkToken, signSession } = require("../shared/tokens");
@@ -56,6 +56,8 @@ function linkDto(link, stats = {}) {
     state: linkState(link),
     createdAt: link.createdAt,
     createdBy: link.creator ? { id: link.creator.id, name: link.creator.name } : null,
+    company: link.company ? { id: link.company.id, name: link.company.name } : null,
+    company: link.company ? { id: link.company.id, name: link.company.name } : null,
     packages: (link.packages || []).map((p) => ({ id: p.id, number: p.number, name: p.name, source: p.source, status: p.status })),
     accessCount: stats.accessCount ?? 0,
     lastAccessAt: stats.lastAccessAt ?? null
@@ -64,8 +66,18 @@ function linkDto(link, stats = {}) {
 
 const LINK_INCLUDE = [
   { association: "packages", attributes: ["id", "number", "name", "source", "status"], through: { attributes: [] } },
-  { association: "creator", attributes: ["id", "name"] }
+  { association: "creator", attributes: ["id", "name"] },
+  { association: "company", attributes: ["id", "name"] }
 ];
+
+// Empresa compradora do link (processo de venda, 2026-12-20): opcional; vazio tira.
+async function parseCompany(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const company = await BuyerCompany.findByPk(uuid(value, "companyId"));
+  if (!company) throw new ValidationError("Company not found.", { field: "companyId", code: "invalid" });
+  return company;
+}
 
 async function stats(linkIds) {
   if (!linkIds.length) return new Map();
@@ -80,6 +92,7 @@ async function stats(linkIds) {
 
 async function list(query = {}) {
   const where = {};
+  if (query.companyId) where.companyId = uuid(query.companyId, "companyId");
   if (query.packageId) {
     const links = await AccessLinkPackage.findAll({ where: { packageId: uuid(query.packageId, "packageId") }, attributes: ["accessLinkId"] });
     where.id = links.map((l) => l.accessLinkId);
@@ -96,9 +109,12 @@ async function get(id) {
   return linkDto(link, s.get(link.id));
 }
 
+// Link de uma empresa: nome e e-mail vêm dela quando não informados, e cada pacote do link vai para "Link enviado" no
+// funil da empresa (sem fazer a etapa voltar).
 async function create(body, userId) {
-  const label = requiredString(body.label, "label", { max: 200 });
-  const buyerEmail = optionalString(body.buyerEmail, "buyerEmail", { max: 255 });
+  const company = await parseCompany(body.companyId);
+  const label = company && !String(body.label ?? "").trim() ? company.name : requiredString(body.label, "label", { max: 200 });
+  const buyerEmail = optionalString(body.buyerEmail, "buyerEmail", { max: 255 }) ?? company?.email ?? null;
   const note = optionalString(body.note, "note", { max: 4000 });
   const expiresAt = parseExpiry(body.expiresAt);
   const packageIds = await parsePackageIds(body.packageIds);
@@ -106,21 +122,22 @@ async function create(body, userId) {
   const token = newLinkToken();
   const link = await sequelize.transaction(async (transaction) => {
     const created = await AccessLink.create(
-      { tokenHash: hashLinkToken(token), label, buyerEmail, note, expiresAt, createdBy: userId },
+      { tokenHash: hashLinkToken(token), label, buyerEmail, note, expiresAt, companyId: company?.id ?? null, createdBy: userId },
       { transaction }
     );
     await AccessLinkPackage.bulkCreate(
       packageIds.map((packageId) => ({ accessLinkId: created.id, packageId })),
       { transaction }
     );
+    if (company) await require("./buyer.service").linkSent(company.id, packageIds, userId, transaction);
     return created;
   });
   // O token em claro só existe nesta resposta: o banco guarda o hash.
   return { ...(await get(link.id)), url: buildUrl(token) };
 }
 
-async function update(id, body) {
-  const link = await AccessLink.findByPk(uuid(id, "id"));
+async function update(id, body, userId = null) {
+  const link = await AccessLink.findByPk(uuid(id, "id"), { include: [{ association: "packages", attributes: ["id"], through: { attributes: [] } }] });
   if (!link) throw new NotFoundError("Link not found.");
   const patch = {};
   if (body.label !== undefined) patch.label = requiredString(body.label, "label", { max: 200 });
@@ -128,12 +145,23 @@ async function update(id, body) {
   if (body.note !== undefined) patch.note = optionalString(body.note, "note", { max: 4000 });
   if (body.expiresAt !== undefined) patch.expiresAt = parseExpiry(body.expiresAt);
   const packageIds = body.packageIds !== undefined ? await parsePackageIds(body.packageIds) : null;
+  const company = await parseCompany(body.companyId);
+  if (company !== undefined) patch.companyId = company?.id ?? null;
 
+  const oldCompanyId = link.companyId;
+  const oldPackages = new Set(link.packages.map((p) => p.id));
   await sequelize.transaction(async (transaction) => {
     await link.update(patch, { transaction });
     if (packageIds) {
       await AccessLinkPackage.destroy({ where: { accessLinkId: link.id }, transaction });
       await AccessLinkPackage.bulkCreate(packageIds.map((packageId) => ({ accessLinkId: link.id, packageId })), { transaction });
+    }
+    // Empresa nova no link (todos os pacotes) ou pacotes novos no link de uma empresa: "Link enviado".
+    const companyId = patch.companyId !== undefined ? patch.companyId : oldCompanyId;
+    if (companyId) {
+      const now = packageIds || [...oldPackages];
+      const added = companyId !== oldCompanyId ? now : now.filter((p) => !oldPackages.has(p));
+      if (added.length) await require("./buyer.service").linkSent(companyId, added, userId, transaction);
     }
   });
   return get(link.id);

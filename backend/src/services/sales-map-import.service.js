@@ -1,0 +1,139 @@
+"use strict";
+
+const path = require("node:path");
+const { createHash, randomUUID } = require("node:crypto");
+const { sequelize, Package, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent } = require("../models");
+const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
+const { isUuid } = require("../shared/validate");
+const { storage, keys } = require("../storage");
+const { readWorkbook } = require("../import/lot-sheet");
+const { readSalesMap, buildSalesMapPlan } = require("../import/sales-map");
+
+// Importação da planilha de acompanhamento das vendas (Sales Map), processo de venda etapa 1 (2026-12-20). Mesmo
+// caminho da importação de lotes: o arquivo fica guardado só até o fim (imports/<id>), a prévia não grava nada e a
+// confirmação refaz o plano e só grava se nada mudou (impressão digital), numa transação com trava.
+// Só cria: empresas que ainda não existem e linhas de funil que ainda não existem. Rodar de novo não duplica.
+// A planilha tem valores (ofertas): eles não são lidos nesta etapa e o arquivo não é guardado como anexo.
+
+const IMPORT_EXTENSIONS = [".xlsx", ".xlsm", ".xls"];
+const LOCK_KEY = 72616002;
+const MAX_REPORT_ITEMS = 500;
+
+async function loadFile(importId) {
+  if (!isUuid(importId)) throw new NotFoundError("Import not found.", null, "IMPORT_NOT_FOUND");
+  let buffer;
+  try {
+    buffer = await storage.get(keys.importFile(importId.toLowerCase()));
+  } catch (_err) {
+    throw new NotFoundError("Import not found or already finished. Upload the file again.", null, "IMPORT_NOT_FOUND");
+  }
+  const workbook = readWorkbook(buffer);
+  if (!workbook) throw new ValidationError("Could not read the spreadsheet.", null, "IMPORT_UNREADABLE");
+  return { workbook, fileHash: createHash("sha256").update(buffer).digest("hex") };
+}
+
+function options(body = {}) {
+  const mapping = body.packages && typeof body.packages === "object" && !Array.isArray(body.packages) ? body.packages : {};
+  const sameCompanies = Array.isArray(body.sameCompanies) ? body.sameCompanies.filter((p) => Array.isArray(p) && p.length === 2).map((p) => p.map(String)) : [];
+  return { mapping, sameCompanies };
+}
+
+async function plan(importId, body, transaction) {
+  const { workbook, fileHash } = await loadFile(importId);
+  const rows = readSalesMap(workbook);
+  if (!rows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
+  const packages = (await Package.findAll({ attributes: ["id", "number", "name", "sourceValue", "status"], order: [["number", "ASC"]], transaction })).map((p) =>
+    p.get({ plain: true })
+  );
+  const companies = (await BuyerCompany.findAll({ attributes: ["id", "name"], transaction })).map((c) => c.get({ plain: true }));
+  const opportunities = (await BuyerOpportunity.findAll({ attributes: ["companyId", "packageId"], transaction })).map((o) => o.get({ plain: true }));
+  const result = buildSalesMapPlan({ rows, packages, companies, opportunities, ...options(body), fileHash });
+  return { result, packages };
+}
+
+const cut = (list) => ({ items: list.slice(0, MAX_REPORT_ITEMS), total: list.length });
+
+function report(importId, { result, packages }) {
+  return {
+    importId,
+    summary: result.summary,
+    packages: result.packages,
+    systemPackages: packages.map((p) => ({ id: p.id, number: p.number, name: p.name, status: p.status })),
+    companies: { create: cut(result.companies.create.map(({ key, name, contactName, email, ndaStatus }) => ({ key, name, contactName, email, ndaStatus }))), existing: cut(result.companies.existing) },
+    opportunities: {
+      create: cut(result.opportunities.create.map(({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }) => ({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }))),
+      skip: cut(result.opportunities.skip)
+    },
+    divergences: cut(result.divergences),
+    fingerprint: result.fingerprint
+  };
+}
+
+async function start(file) {
+  if (!file) throw new ValidationError("No file received.", { field: "file", code: "required" });
+  const ext = path.extname(Buffer.from(String(file.originalname || ""), "latin1").toString("utf8")).toLowerCase();
+  if (!IMPORT_EXTENSIONS.includes(ext)) throw new ValidationError("Send an Excel file (.xlsx, .xlsm or .xls).", { field: "file" }, "IMPORT_FILE_TYPE");
+  if (!readWorkbook(file.buffer)) throw new ValidationError("Could not read the spreadsheet.", null, "IMPORT_UNREADABLE");
+  const importId = randomUUID();
+  await storage.put(keys.importFile(importId), file.buffer);
+  try {
+    return report(importId, await plan(importId, {}));
+  } catch (err) {
+    await cancel(importId);
+    throw err;
+  }
+}
+
+async function preview(importId, body = {}) {
+  return report(importId, await plan(importId, body));
+}
+
+async function cancel(importId) {
+  if (!isUuid(importId)) return;
+  await storage.remove(keys.importFile(importId.toLowerCase())).catch(() => {});
+}
+
+const refsText = (refs) => refs.map((r) => `${r.sheet}:${r.row}`).join(", ");
+
+async function apply(result, userId, transaction) {
+  const idByKey = new Map(result.companies.existing.map((c) => [c.key, c.id]));
+  for (const c of result.companies.create) {
+    const created = await BuyerCompany.create(
+      { name: c.name, contactName: c.contactName, email: c.email, ndaStatus: c.ndaStatus, createdBy: userId, updatedBy: userId },
+      { transaction }
+    );
+    idByKey.set(c.key, created.id);
+  }
+  for (const o of result.opportunities.create) {
+    const created = await BuyerOpportunity.create(
+      {
+        companyId: idByKey.get(o.companyKey),
+        packageId: o.packageId,
+        stage: o.stage,
+        visited: o.visited,
+        lastContactOn: o.lastContactOn,
+        note: o.note,
+        createdBy: userId,
+        updatedBy: userId
+      },
+      { transaction }
+    );
+    await BuyerOpportunityEvent.create({ opportunityId: created.id, kind: "import", toStage: o.stage, text: refsText(o.refs), userId }, { transaction });
+  }
+}
+
+async function commit(importId, body, userId) {
+  const summary = await sequelize.transaction(async (transaction) => {
+    await sequelize.query(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`, { transaction });
+    const { result } = await plan(importId, body, transaction);
+    if (result.fingerprint !== body?.fingerprint) {
+      throw new ConflictError("The data changed since the preview. Review the import again.", null, "IMPORT_STALE");
+    }
+    await apply(result, userId, transaction);
+    return result.summary;
+  });
+  await cancel(importId);
+  return { summary };
+}
+
+module.exports = { start, preview, commit, cancel };

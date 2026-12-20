@@ -79,6 +79,7 @@
       <li>{{ t('reset.attachments') }}: <strong>{{ f.num(reset.counts.attachments) }}</strong> ({{ f.bytes(reset.counts.attachmentBytes) }})</li>
       <li>{{ t('reset.inquiries') }}: <strong>{{ f.num(reset.counts.inquiries) }}</strong></li>
       <li>{{ t('reset.accessLinks') }}: <strong>{{ f.num(reset.counts.accessLinks) }}</strong></li>
+      <li>{{ t('reset.buyerCompanies') }}: <strong>{{ f.num(reset.counts.buyerCompanies ?? 0) }}</strong></li>
     </ul>
     <p class="small text-secondary">{{ t('reset.kept') }}</p>
     <div class="alert alert-light border small d-flex align-items-center gap-2 flex-wrap">

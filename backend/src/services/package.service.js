@@ -1,7 +1,7 @@
 "use strict";
 
 const { Op } = require("sequelize");
-const { sequelize, Package, Origin, Lot, PackageLot, PackageLotEvent, Attachment, AccessLinkPackage, LotSale, User } = require("../models");
+const { sequelize, Package, Origin, Lot, PackageLot, PackageLotEvent, Attachment, AccessLinkPackage, LotSale, User, BuyerOpportunity } = require("../models");
 const { compareLotNumbers } = require("../domain/auto-packages");
 const { NotFoundError, ConflictError, ValidationError } = require("../shared/errors");
 const { oneOf, positiveInt, uuid, isUuid, pagination } = require("../shared/validate");
@@ -372,12 +372,14 @@ async function getForSeller(id) {
     include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE]
   });
   const linkCount = await AccessLinkPackage.count({ where: { packageId: pkg.id } });
+  const buyerCount = await BuyerOpportunity.count({ where: { packageId: pkg.id } });
   return packageDto(pkg, {
     ...packageLots.cardExtra(pkg),
     ...responsibleExtra(pkg),
     allLotCount: pkg.get("allLotCount"),
     attachmentCount: pkg.get("attachmentCount"),
-    linkCount
+    linkCount,
+    buyerCount
   });
 }
 
@@ -589,6 +591,9 @@ async function remove(id) {
   if (pkg.status === "sold" || (await LotSale.count({ where: { packageId: pkg.id } }))) {
     throw new ConflictError("A sold package cannot be deleted.", null, "PACKAGE_SOLD_LOCKED");
   }
+  // Funil de compradores (2026-12-20): o pacote com empresas no funil fica, para não perder o histórico.
+  const buyers = await BuyerOpportunity.count({ where: { packageId: pkg.id } });
+  if (buyers) throw new ConflictError("This package has companies in its buyer funnel.", { buyers }, "PACKAGE_HAS_BUYERS");
   await pkg.destroy();
   await storage.removePrefix(keys.packagePrefix(pkg.id));
 }

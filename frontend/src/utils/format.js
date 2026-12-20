@@ -19,6 +19,15 @@ export function formatDate(value, intlLocale, { withTime = false } = {}) {
   }).format(d)
 }
 
+// Data sem hora (yyyy-mm-dd, ex.: último contato no funil): lida como dia local, sem passar por UTC (senão no Brasil
+// "2026-12-10" viraria 9 de dezembro).
+export function formatDay(value, intlLocale) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''))
+  if (!m) return ''
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'short', day: 'numeric' }).format(d)
+}
+
 export function formatBytes(bytes, intlLocale) {
   if (bytes === null || bytes === undefined) return ''
   const units = ['B', 'KB', 'MB', 'GB']

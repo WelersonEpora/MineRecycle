@@ -16,5 +16,5 @@ test("reset phrase: anything else is refused", () => {
 
 test("reset keeps users, settings and origins", () => {
   for (const kept of ["app_user", "setting", "origin"]) assert.equal(RESET_TABLES.includes(kept), false);
-  for (const gone of ["lot", "package", "attachment", "inquiry", "access_link"]) assert.equal(RESET_TABLES.includes(gone), true);
+  for (const gone of ["lot", "package", "attachment", "inquiry", "access_link", "buyer_company", "buyer_opportunity", "buyer_opportunity_event"]) assert.equal(RESET_TABLES.includes(gone), true);
 });

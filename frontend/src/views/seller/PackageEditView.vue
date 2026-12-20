@@ -79,6 +79,10 @@
       <AttachmentsPanel :owner="{ packageId: pkg.id }" @changed="reload" />
     </section>
 
+    <section v-else-if="tab === 'buyers'">
+      <BuyersPanel :pkg="pkg" @changed="reload" />
+    </section>
+
     <section v-else-if="tab === 'links'">
       <AccessLinksPanel :package-id="pkg.id" :package-status="pkg.status" />
     </section>
@@ -108,6 +112,7 @@ import { SHOW_ORIGIN } from '../../utils/features.js'
 import PackageLotsPanel from '../../components/seller/PackageLotsPanel.vue'
 import AttachmentsPanel from '../../components/seller/AttachmentsPanel.vue'
 import AccessLinksPanel from '../../components/seller/AccessLinksPanel.vue'
+import BuyersPanel from '../../components/seller/buyers/BuyersPanel.vue'
 
 const f = useFormat()
 const t = f.t
@@ -121,12 +126,14 @@ const busy = ref(false)
 const editing = ref(false)
 const editError = ref('')
 const menuOpen = ref(false)
-const tab = ref(['details', 'lots', 'attachments', 'links'].includes(route.query.tab) ? route.query.tab : 'details')
+const tab = ref(['details', 'lots', 'attachments', 'buyers', 'links'].includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
   { key: 'details' },
   { key: 'lots', count: pkg.value?.allLotCount },
   { key: 'attachments', count: pkg.value?.attachmentCount },
+  // Funil de compradores do pacote (2026-12-20).
+  { key: 'buyers', count: pkg.value?.buyerCount },
   { key: 'links', count: pkg.value?.linkCount }
 ])
 const statusTargets = computed(() => STATUSES.filter((s) => s !== pkg.value?.status))

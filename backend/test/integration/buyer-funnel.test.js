@@ -1,0 +1,182 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const h = require("./helpers");
+
+const skip = !h.ENABLED && "needs a test database (npm run test:integration)";
+const DAY = 24 * 60 * 60 * 1000;
+const in30 = () => new Date(Date.now() + 30 * DAY).toISOString();
+
+// Planilha de acompanhamento fictícia (formato da do cliente).
+function salesMap() {
+  const XLSX = require("xlsx");
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["Package", "Company", "Contact", "VISIT", "Proposal received", "Best Offer R$", "NDA", "CT", "OBs", "Status"],
+      ["Pumps", "Kappa Metais", "Kátia", true, true, 1000, true, false, "Offer by kg", ""],
+      ["", "Lambda Sucatas", "Luís", false, false, "", false, false, "waiting response", ""],
+      ["", "Lambda Sucatas Ltda", "", false, false, "", false, false, "", "Declined"],
+      ["Unknown block", "Mu Trading", "", false, false, "", false, false, "", ""]
+    ]),
+    "P1"
+  );
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+}
+
+test("buyer companies, package funnel, company links and the sales map import", { skip }, async (t) => {
+  const server = await h.startServer();
+  t.after(async () => {
+    await server.close();
+    await h.cleanup();
+  });
+  await h.resetDatabase();
+  const seller = await h.loggedInSeller(server.base);
+  const anon = h.client(server.base);
+  const api = "/api/v1/seller";
+
+  const lots = await h.createLots(["F-1", "F-2"]);
+  const pumps = await h.packageWithLots(seller, { number: 21, name: "Pumps", lots: [lots[0]], status: "active" });
+  const pipes = await h.packageWithLots(seller, { number: 22, name: "Pipes", lots: [lots[1]], status: "active" });
+
+  let rm;
+  await t.test("companies: unique name (case and accents ignored); only the team sees them", async () => {
+    const created = await seller.post(`${api}/buyers`, { json: { name: "Recicla Metais", email: "joana@recicla.example", ndaStatus: "signed", ndaDate: "2026-12-02" } });
+    assert.equal(created.status, 201);
+    rm = created.data;
+    assert.equal(rm.ndaStatus, "signed");
+    const dup = await seller.post(`${api}/buyers`, { json: { name: "RECICLA  metais" } });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.data.error.code, "COMPANY_NAME_TAKEN");
+    // NDA "nenhum" apaga a data.
+    const none = await seller.patch(`${api}/buyers/${rm.id}`, { json: { ndaStatus: "none" } });
+    assert.equal(none.data.ndaDate, null);
+    await seller.patch(`${api}/buyers/${rm.id}`, { json: { ndaStatus: "signed", ndaDate: "2026-12-02" } });
+    assert.equal((await anon.get(`${api}/buyers`)).status, 401);
+  });
+
+  let oppId;
+  await t.test("a company enters the package funnel as Mapped; a recorded contact makes it Contacted", async () => {
+    const funnel = (await seller.post(`${api}/packages/${pumps.id}/buyers`, { json: { companyIds: [rm.id] } })).data;
+    assert.equal(funnel.rows.length, 1);
+    assert.equal(funnel.rows[0].stage, "mapped");
+    assert.equal(funnel.counts.mapped, 1);
+    oppId = funnel.rows[0].id;
+    // Adicionar de novo não duplica.
+    assert.equal((await seller.post(`${api}/packages/${pumps.id}/buyers`, { json: { companyIds: [rm.id] } })).data.rows.length, 1);
+    const after = (await seller.post(`${api}/opportunities/${oppId}/contacts`, { json: { text: "Phone call", on: "2026-12-10" } })).data;
+    assert.equal(after.stage, "contacted");
+    assert.equal(after.lastContactOn, "2026-12-10");
+    assert.deepEqual(after.events.map((e) => e.kind), ["stage", "contact", "stage"]);
+    assert.equal((await seller.get(`${api}/packages/${pumps.id}`)).data.buyerCount, 1);
+  });
+
+  let token;
+  await t.test("a company link marks Link sent in each of its packages (creating the row when needed)", async () => {
+    const link = await seller.post(`${api}/access-links`, { json: { companyId: rm.id, expiresAt: in30(), packageIds: [pumps.id, pipes.id] } });
+    assert.equal(link.status, 201);
+    assert.equal(link.data.label, "Recicla Metais");
+    assert.equal(link.data.buyerEmail, "joana@recicla.example");
+    assert.equal(link.data.company.name, "Recicla Metais");
+    token = link.data.url.split("#")[1];
+    const pumpsRow = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows[0];
+    assert.equal(pumpsRow.stage, "link_sent");
+    assert.equal(pumpsRow.link.latest.state, "valid");
+    const pipesRow = (await seller.get(`${api}/packages/${pipes.id}/buyers`)).data.rows[0];
+    assert.equal(pipesRow.stage, "link_sent");
+    const events = (await seller.get(`${api}/opportunities/${pipesRow.id}`)).data.events;
+    assert.equal(events[0].bySystem, true);
+    assert.equal((await seller.get(`${api}/access-links?companyId=${rm.id}`)).data.length, 1);
+  });
+
+  await t.test("opening the package through the link marks Viewed; a closed row is never touched", async () => {
+    const buyer = h.client(server.base);
+    assert.equal((await buyer.post("/api/v1/access/redeem", { json: { token } })).status, 204);
+    assert.equal((await buyer.get("/api/v1/catalog/packages/21")).status, 200);
+    const row = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows[0];
+    assert.equal(row.stage, "viewed");
+    assert.equal(row.views.count, 1);
+
+    const pipesRow = (await seller.get(`${api}/packages/${pipes.id}/buyers`)).data.rows[0];
+    await seller.patch(`${api}/opportunities/${pipesRow.id}`, { json: { stage: "declined" } });
+    await buyer.get("/api/v1/catalog/packages/22");
+    assert.equal((await seller.get(`${api}/packages/${pipes.id}/buyers`)).data.rows[0].stage, "declined");
+  });
+
+  await t.test("the seller moves the stage; a new link never moves it back; a visit date sets Visited", async () => {
+    const visited = (await seller.patch(`${api}/opportunities/${oppId}`, { json: { visitedOn: "2026-12-12" } })).data;
+    assert.equal(visited.visited, true);
+    assert.equal(visited.stage, "visited");
+    await seller.patch(`${api}/opportunities/${oppId}`, { json: { stage: "proposal", nextStep: "Compare offers" } });
+    await seller.post(`${api}/access-links`, { json: { companyId: rm.id, expiresAt: in30(), packageIds: [pumps.id] } });
+    const row = (await seller.get(`${api}/opportunities/${oppId}`)).data;
+    assert.equal(row.stage, "proposal");
+    assert.equal(row.nextStep, "Compare offers");
+    assert.equal((await seller.patch(`${api}/opportunities/${oppId}`, { json: { stage: "bogus" } })).status, 400);
+  });
+
+  await t.test("putting a company on an old link marks Link sent", async () => {
+    const other = (await seller.post(`${api}/buyers`, { json: { name: "Ferro Norte" } })).data;
+    const old = (await seller.post(`${api}/access-links`, { json: { label: "Old link", expiresAt: in30(), packageIds: [pipes.id] } })).data;
+    assert.equal(old.company, null);
+    await seller.patch(`${api}/access-links/${old.id}`, { json: { companyId: other.id } });
+    const row = (await seller.get(`${api}/packages/${pipes.id}/buyers`)).data.rows.find((r) => r.company.id === other.id);
+    assert.equal(row.stage, "link_sent");
+  });
+
+  await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
+    const res = await seller.del(`${api}/packages/${pumps.id}`);
+    assert.equal(res.status, 409);
+    assert.equal(res.data.error.code, "PACKAGE_HAS_BUYERS");
+    const inUse = await seller.del(`${api}/buyers/${rm.id}`);
+    assert.equal(inUse.data.error.code, "COMPANY_IN_USE");
+    const spare = (await seller.post(`${api}/buyers`, { json: { name: "Spare Co" } })).data;
+    assert.equal((await seller.del(`${api}/buyers/${spare.id}`)).status, 204);
+    const company = (await seller.get(`${api}/buyers/${rm.id}`)).data;
+    assert.equal(company.opportunities.length, 2);
+    assert.equal(company.links.length, 2);
+    const list = (await seller.get(`${api}/buyers`)).data.find((c) => c.id === rm.id);
+    assert.equal(list.packageCount, 2);
+    assert.equal(list.bestStage, "proposal");
+  });
+
+  await t.test("sales map import: admin only, preview with divergences, commit once, re-run adds nothing", async () => {
+    const file = { field: "file", name: "sales-map.xlsx", buffer: salesMap() };
+    assert.equal((await seller.post(`${api}/sales-map-imports`, { form: h.fileForm({}, [file]) })).status, 403);
+    const admin = await h.loggedInSeller(server.base, { email: "admin@example.test", role: "admin" });
+    const start = await admin.post(`${api}/sales-map-imports`, { form: h.fileForm({}, [file]) });
+    assert.equal(start.status, 201);
+    const p = start.data;
+    assert.equal(p.packages.find((x) => x.name === "Pumps").packageId, pumps.id);
+    assert.ok(p.divergences.items.some((d) => d.code === "PACKAGE_UNMAPPED" && d.package === "Unknown block"));
+    const same = p.divergences.items.find((d) => d.code === "POSSIBLE_SAME_COMPANY");
+    assert.ok(same);
+
+    // Juntar as duas Lambda e mandar o bloco desconhecido para "Pipes".
+    const body = { packages: { "unknown block": pipes.id }, sameCompanies: [[same.a.key, same.b.key]] };
+    const preview = (await admin.post(`${api}/sales-map-imports/${p.importId}/preview`, { json: body })).data;
+    assert.equal(preview.summary.companiesNew, 3);
+    assert.equal((await admin.post(`${api}/sales-map-imports/${p.importId}/commit`, { json: { ...body, fingerprint: "stale" } })).data.error.code, "IMPORT_STALE");
+    const done = await admin.post(`${api}/sales-map-imports/${p.importId}/commit`, { json: { ...body, fingerprint: preview.fingerprint } });
+    assert.equal(done.status, 200);
+    assert.equal(done.data.summary.opportunitiesNew, 3);
+
+    const funnel = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows;
+    const kappa = funnel.find((r) => r.company.name === "Kappa Metais");
+    assert.equal(kappa.stage, "proposal");
+    assert.equal(kappa.visited, true);
+    assert.equal(kappa.company.ndaStatus, "signed");
+    assert.equal(funnel.find((r) => r.company.name.startsWith("Lambda")).stage, "declined");
+    const events = (await seller.get(`${api}/opportunities/${kappa.id}`)).data.events;
+    assert.equal(events[0].kind, "import");
+    assert.equal(events[0].text, "P1:2");
+
+    const again = (await admin.post(`${api}/sales-map-imports`, { form: h.fileForm({}, [file]) })).data;
+    const again2 = (await admin.post(`${api}/sales-map-imports/${again.importId}/preview`, { json: body })).data;
+    assert.equal(again2.summary.opportunitiesNew, 0);
+    assert.equal(again2.summary.opportunitiesSkipped, 3);
+    await admin.del(`${api}/sales-map-imports/${again.importId}`);
+  });
+});
