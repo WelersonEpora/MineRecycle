@@ -5,8 +5,9 @@
 #   1. Confere as travas (abaixo). Qualquer falha para o script antes de gravar algo.
 #   2. Lê o banco da produção (pg_dump, transação só de leitura) para um arquivo temporário, apagado no fim.
 #   3. Para o backend do HML (a produção continua no ar).
-#   4. Recria o schema do HML e carrega o dump numa transação só, apagando no mesmo passo os dados pessoais e de
-#      acesso: pedidos, log de acesso e links de comprador. Se algo falhar, o banco do HML fica como estava.
+#   4. Recria o schema do HML e carrega o dump numa transação só, apagando no mesmo passo os pedidos. Links de
+#      comprador e log de acesso ficam (decisão de 2026-12-20: o HML ensaia o processo de venda como na produção, e
+#      os links fazem parte dele). Se algo falhar, o banco do HML fica como estava.
 #   5. Esvazia o volume de arquivos do HML e copia o da produção (montado só para leitura).
 #   6. Sobe o HML e roda as migrations (a branch hml pode estar à frente da produção).
 #   7. Imprime só contagens. Nunca nomes, conteúdo ou senhas.
@@ -144,7 +145,7 @@ log "  OK: $(du -h "$DUMP_FILE" | cut -f1)."
 if [ "$DRY_RUN" = 1 ]; then
   log "Simulação (--dry-run): nada foi gravado. Na execução real, os próximos passos seriam:"
   [ -n "$DST_APP_DIR" ] && log "  [3/7] parar o backend do projeto $DST_PROJECT"
-  log "  [4/7] recriar o schema public de $DST_DB (como $DST_USER), carregar o dump e apagar pedidos, log de acesso e links"
+  log "  [4/7] recriar o schema public de $DST_DB (como $DST_USER), carregar o dump e apagar os pedidos"
   log "  [5/7] esvaziar o volume $DST_VOLUME e copiar $SRC_VOLUME (montado :ro) para ele"
   [ -n "$DST_APP_DIR" ] && log "  [6/7] subir o projeto $DST_PROJECT e rodar as migrations"
   exit 0
@@ -165,16 +166,13 @@ else
   log "[3/7] Sem DST_APP_DIR: nenhum contêiner do HML a parar."
 fi
 
-log "[4/7] Carregando o banco no HML (uma transação; dados pessoais e links apagados)..."
+log "[4/7] Carregando o banco no HML (uma transação; pedidos apagados; links e log de acesso ficam)..."
 {
   echo "DROP SCHEMA IF EXISTS public CASCADE;"
   echo "CREATE SCHEMA public;"
   cat "$DUMP_FILE"
   # O dump zera o search_path: nomes com o schema.
   echo "DELETE FROM public.inquiry;"
-  echo "DELETE FROM public.access_log;"
-  echo "DELETE FROM public.access_link_package;"
-  echo "DELETE FROM public.access_link;"
 } | pg_dst psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U "$DST_USER" -d "$DST_DB" >/dev/null \
   || fail "a carga no HML falhou; o banco do HML ficou como estava (transação desfeita)."
 log "  OK: HML: $(dst_sql "$COUNTS_SQL")."
