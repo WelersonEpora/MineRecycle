@@ -333,6 +333,18 @@ async function linkSent(companyId, packageIds, userId, transaction) {
   for (const packageId of packageIds) await advance(companyId, packageId, "link_sent", userId, transaction);
 }
 
+// Link antigo que ganha uma empresa: os pacotes que já foram abertos por ele (ou que tiveram arquivo baixado) vão para
+// "Viu o material", como se o acesso fosse de agora. Sem isso, a etapa ficaria em "Link enviado" com acessos na conta.
+async function viewedThroughLink(accessLinkId, companyId, packageIds, transaction) {
+  if (!packageIds.length) return;
+  const rows = await sequelize.query(
+    `SELECT DISTINCT package_id AS "packageId" FROM access_log
+      WHERE access_link_id = :accessLinkId AND action IN ('view_package','download') AND package_id IN (:packageIds)`,
+    { replacements: { accessLinkId, packageIds }, type: QueryTypes.SELECT, transaction }
+  );
+  for (const r of rows) await advance(companyId, r.packageId, "viewed", null, transaction);
+}
+
 // A empresa abriu o pacote (ou baixou um arquivo dele) pelo link: "Viu o material". Nunca derruba o que o comprador
 // está fazendo.
 async function markViewed(accessLinkId, packageId) {
@@ -359,5 +371,6 @@ module.exports = {
   addContact,
   removeOpportunity,
   linkSent,
+  viewedThroughLink,
   markViewed
 };

@@ -162,6 +162,8 @@ async function update(id, body, userId = null) {
       const now = packageIds || [...oldPackages];
       const added = companyId !== oldCompanyId ? now : now.filter((p) => !oldPackages.has(p));
       if (added.length) await require("./buyer.service").linkSent(companyId, added, userId, transaction);
+      // Acessos que o link já teve contam para a empresa que acabou de ganhar o link.
+      if (companyId !== oldCompanyId) await require("./buyer.service").viewedThroughLink(link.id, companyId, now, transaction);
     }
   });
   return get(link.id);

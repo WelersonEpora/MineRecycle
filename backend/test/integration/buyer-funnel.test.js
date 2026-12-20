@@ -117,13 +117,20 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal((await seller.patch(`${api}/opportunities/${oppId}`, { json: { stage: "bogus" } })).status, 400);
   });
 
-  await t.test("putting a company on an old link marks Link sent", async () => {
+  await t.test("putting a company on an old link marks Link sent, and Viewed where the link was already used", async () => {
     const other = (await seller.post(`${api}/buyers`, { json: { name: "Ferro Norte" } })).data;
-    const old = (await seller.post(`${api}/access-links`, { json: { label: "Old link", expiresAt: in30(), packageIds: [pipes.id] } })).data;
+    const old = (await seller.post(`${api}/access-links`, { json: { label: "Old link", expiresAt: in30(), packageIds: [pumps.id, pipes.id] } })).data;
     assert.equal(old.company, null);
+    // Antes de ter empresa, o comprador abriu só o pacote 22 (Pipes).
+    const buyer = h.client(server.base);
+    await buyer.post("/api/v1/access/redeem", { json: { token: old.url.split("#")[1] } });
+    await buyer.get("/api/v1/catalog/packages/22");
     await seller.patch(`${api}/access-links/${old.id}`, { json: { companyId: other.id } });
-    const row = (await seller.get(`${api}/packages/${pipes.id}/buyers`)).data.rows.find((r) => r.company.id === other.id);
-    assert.equal(row.stage, "link_sent");
+    const stageIn = async (pkgId) => (await seller.get(`${api}/packages/${pkgId}/buyers`)).data.rows.find((r) => r.company.id === other.id);
+    assert.equal((await stageIn(pumps.id)).stage, "link_sent");
+    const pipesRow = await stageIn(pipes.id);
+    assert.equal(pipesRow.stage, "viewed");
+    assert.equal(pipesRow.views.count, 1);
   });
 
   await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
