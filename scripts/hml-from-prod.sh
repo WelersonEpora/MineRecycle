@@ -51,7 +51,9 @@ fail() { log "ERRO: $*"; exit 1; }
 env_value() {
   local file="$1" key="$2"
   [ -f "$file" ] || return 0
-  grep -E "^${key}=" "$file" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+  # Chave ausente não é erro (o padrão vale): sem o "|| true", o grep sem resultado pararia o script em silêncio
+  # (set -e com pipefail), como aconteceu na produção, que não tem FILE_STORAGE_VOLUME no .env.
+  { grep -E "^${key}=" "$file" || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
 }
 
 SRC_ENV="${SRC_APP_DIR:+$SRC_APP_DIR/.env}"
