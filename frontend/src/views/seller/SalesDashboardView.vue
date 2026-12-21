@@ -33,7 +33,7 @@
     </p>
     <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
 
-    <DataTableCard v-model:page="page" v-model:page-size="pageSize" :total="list.length" :loading="loading" :empty="!list.length" :empty-text="t('sales.empty')" refreshable clickable @refresh="load">
+    <DataTableCard class="mr-sales-table" v-model:page="page" v-model:page-size="pageSize" :total="list.length" :loading="loading" :empty="!list.length" :empty-text="t('sales.empty')" refreshable clickable @refresh="load">
       <template #filters>
         <div class="d-flex flex-wrap gap-2 w-100">
           <input v-model="filters.q" class="form-control form-control-sm flex-grow-1" style="min-width: 240px; max-width: 640px" :placeholder="t('sales.searchPackage')" />
@@ -62,7 +62,7 @@
 
       <template #head>
         <tr>
-          <SortHeader v-model="sort" field="phase" :label="t('sales.phase')" compact class="px-1" style="width: 1%" />
+          <SortHeader v-model="sort" field="phase" :label="t('sales.phase')" compact class="ps-3 pe-1" style="width: 1%" />
           <th class="px-1"><span class="visually-hidden">{{ t('catalog.status') }}</span></th>
           <SortHeader v-model="sort" field="number" :label="t('buyers.package')" />
           <SortHeader v-model="sort" field="proposals" :label="t('sales.cols.proposals')" first-order="desc" class="text-end" />
@@ -77,9 +77,9 @@
         </tr>
       </template>
         <tr v-for="p in pageItems" :key="p.id" :class="{ 'mr-row-open': p.id === openId }" @click="openDrawer(p)">
-          <td class="px-1 text-center">{{ p.phase ?? '' }}</td>
+          <td class="ps-3 pe-1 text-center">{{ p.phase ?? '' }}</td>
           <td class="px-1"><StatusDot :status="p.status" /></td>
-          <td class="small" style="min-width: 18rem">
+          <td style="min-width: 18rem">
             <span class="text-secondary mr-mono">#{{ p.number }}</span>
             <RouterLink class="mr-pkg-link fw-medium ms-1" :data-pkg="p.id" :to="{ name: 'seller-package', params: { id: p.id } }" :title="t('sales.drawer.openPackage')" @click.stop>{{ p.name }}<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i></RouterLink>
           </td>
@@ -88,8 +88,7 @@
           </td>
           <td class="text-end text-nowrap">
             <template v-if="p.bestOffer">
-              {{ usdText(p.bestOffer) }}
-              <div class="small text-secondary">{{ offerSub(p) }}</div>
+              {{ usdText(p.bestOffer) }}<span @click.stop><HelpTip symbol="i" :text="offerTip(p)" :label="t('sales.offerTip.label')" /></span>
             </template>
             <span v-else-if="p.offers" class="small text-secondary" :title="t('sales.noTotalHint')">{{ t('sales.offersNoTotal', { n: p.offers }, p.offers) }}</span>
           </td>
@@ -99,11 +98,11 @@
           <td class="text-end text-nowrap">
             <template v-if="p.plan.replacement">{{ usdText(p.plan.replacement) }}<div v-if="p.plan.replacement.currency !== 'USD'" class="small text-secondary">{{ f.money(p.plan.replacement.amount, p.plan.replacement.currency) }}</div></template>
           </td>
-          <td class="small text-nowrap">{{ p.plan.approvedOn ? f.day(p.plan.approvedOn) : '' }}</td>
-          <td class="small text-nowrap">{{ p.plan.expectedOn ? f.day(p.plan.expectedOn) : '' }}</td>
-          <td class="small text-nowrap">{{ p.plan.plannedOn ? f.day(p.plan.plannedOn) : '' }}</td>
-          <td class="small text-end text-nowrap" :class="{ 'text-danger': p.plan.delayDays > 0 }">{{ p.plan.delayDays ? t('salePlan.days', { n: p.plan.delayDays }, Math.abs(p.plan.delayDays)) : '' }}</td>
-          <td class="small">
+          <td class="text-nowrap">{{ p.plan.approvedOn ? f.day(p.plan.approvedOn) : '' }}</td>
+          <td class="text-nowrap">{{ p.plan.expectedOn ? f.day(p.plan.expectedOn) : '' }}</td>
+          <td class="text-nowrap">{{ p.plan.plannedOn ? f.day(p.plan.plannedOn) : '' }}</td>
+          <td class="text-end text-nowrap" :class="{ 'text-danger': p.plan.delayDays > 0 }">{{ p.plan.delayDays ? t('salePlan.days', { n: p.plan.delayDays }, Math.abs(p.plan.delayDays)) : '' }}</td>
+          <td>
             <div v-if="p.plan.nextStep" class="fw-medium">{{ p.plan.nextStep }}</div>
             <div v-if="p.plan.statusNote" class="text-secondary" :title="p.plan.statusNote" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ p.plan.statusNote }}</div>
           </td>
@@ -122,6 +121,7 @@ import { useFormat } from '../../composables/useFormat.js'
 import { useSession } from '../../stores/session.js'
 import { api } from '../../services/api.js'
 import DataTableCard from '../../components/table/DataTableCard.vue'
+import HelpTip from '../../components/HelpTip.vue'
 import SortHeader from '../../components/table/SortHeader.vue'
 import ChipGroup from '../../components/ChipGroup.vue'
 import StatusDot from '../../components/StatusDot.vue'
@@ -171,11 +171,16 @@ const packages = computed(() =>
 )
 // Embaixo da melhor oferta: o valor original (outra moeda), a empresa e oferta ÷ estimativa.
 const ratioText = (p) => (p.offerRatio === null ? '' : `${f.num(p.offerRatio, 2)}x`)
-function offerSub(p) {
+// Balão do "i" da melhor oferta: o valor como a empresa propôs, a empresa e a oferta ÷ estimativa.
+function offerTip(p) {
   const o = p.bestOffer
-  const parts = [o.currency !== 'USD' ? f.money(o.amount, o.currency) : null, o.company.name]
-  if (p.offerRatio !== null) parts.push(t('sales.cols.ratioShort', { ratio: ratioText(p) }))
-  return parts.filter(Boolean).join(' · ')
+  return [
+    t('sales.offerTip.original', { value: f.money(o.amount, o.currency) }),
+    t('sales.offerTip.company', { name: o.company.name }),
+    p.offerRatio !== null ? t('sales.cols.ratioShort', { ratio: ratioText(p) }) : null
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 const usdText = (m) => (m.usd === null ? f.money(m.amount, m.currency) : f.money(m.usd, 'USD'))
 const rateText = (v, currency) => new Intl.NumberFormat(intlLocale(locale.value), { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v)

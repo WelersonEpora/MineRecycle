@@ -1140,8 +1140,21 @@ body {
   color: var(--mr-accent-text);
   font-weight: 600;
 }
+/* Tabelas (2026-12-22): o Bootstrap pinta as células com a cor da página (--bs-body-bg, bege), e a lista ficava
+   "apagada" sobre o cartão branco. Linhas no branco do cartão, cabeçalho no bege claro da faixa de filtros e destaque
+   do mouse um pouco mais forte. */
+.table {
+  --bs-table-bg: var(--mr-card);
+  --bs-table-hover-bg: #f3efe7;
+}
+.table > thead {
+  --bs-table-bg: #f8f6f2;
+}
+.table > tbody > tr.mr-row-click:hover > * {
+  --bs-table-bg-state: var(--bs-table-hover-bg);
+}
 .mr-table > thead > tr > th {
-  background: var(--mr-card);
+  background: #f8f6f2;
   color: var(--mr-ink);
   font-weight: 600;
   font-size: 0.85rem;
@@ -1151,6 +1164,20 @@ body {
 }
 .mr-table > tbody > tr > td {
   padding: 0.65rem 1rem;
+}
+/* Mapa de Vendas (2026-12-22): muitas colunas. Linhas em 0,875 rem (as linhas de baixo das células em 0,8 rem) e
+   0,6 rem entre colunas; o cabeçalho fica como nas outras tabelas. */
+.mr-sales-table .mr-table > tbody > tr > td {
+  font-size: 0.875rem;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+.mr-sales-table .mr-table > thead > tr > th {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+.mr-sales-table .mr-table > tbody > tr > td .small {
+  font-size: 0.8rem;
 }
 .mr-table.table-sm > thead > tr > th,
 .mr-table.table-sm > tbody > tr > td {
@@ -1185,7 +1212,7 @@ body {
   cursor: pointer;
 }
 .mr-table--clickable > tbody > tr:not(.mr-table__empty):hover > td {
-  background: #faf8f4;
+  background: #f3efe7;
 }
 .mr-table--clickable > tbody > tr:not(.mr-table__empty) > td:last-child {
   position: relative;
@@ -1285,6 +1312,13 @@ body.mr-drawer-open {
 .mr-drawer-companies > tbody:hover > tr > * { --bs-table-bg-state: var(--bs-table-hover-bg); }
 .mr-drawer-companies > tbody > tr.mr-has-note > * { border-bottom-width: 0; }
 .mr-drawer-companies > tbody > tr.mr-note-row > td { padding-top: 0; }
+.mr-note-box {
+  min-height: calc(1.5em + .5rem);
+  padding: .25rem .5rem;
+  border-radius: .25rem;
+  background: #f8f6f2;
+  color: var(--bs-secondary-color);
+}
 .mr-note-clamp {
   display: -webkit-box;
   -webkit-line-clamp: 2;

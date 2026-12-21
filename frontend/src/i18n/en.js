@@ -619,6 +619,7 @@ export default {
     searchPackage: 'Search package (name or no.)',
     searchCompany: 'Search company or package',
     empty: 'Nothing to show with these filters.',
+    offerTip: { label: 'Best offer details', original: 'Proposed: {value}', company: 'Company: {name}' },
     cols: { companies: 'Companies', linked: 'With link', viewed: 'Viewed', visited: 'Visited', proposals: 'Proposals', bestOffer: 'Best offer', offerRatio: 'Offer ÷ estimate', progress: 'Progress and next step', ratioShort: '{ratio} of estimate' },
     drawer: {
       title: 'Sale details',

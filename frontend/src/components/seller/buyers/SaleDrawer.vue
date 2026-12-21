@@ -57,7 +57,18 @@
 
         <h3 class="h6">{{ t('sales.drawer.companies', { n: companies.length }) }}</h3>
         <p v-if="!companies.length" class="small text-secondary">{{ t('sales.drawer.noCompanies') }}</p>
-        <div v-else class="table-responsive mb-3">
+        <ChipGroup
+          v-if="stageOptions.length > 1"
+          id="drawer-stage"
+          v-model="stageFilter"
+          small
+          class="mb-2"
+          :label="t('buyers.stage')"
+          :all-label="t('filters.all')"
+          :all-count="companies.length"
+          :options="stageOptions"
+        />
+        <div v-if="companies.length" class="table-responsive mb-3">
           <table class="table table-sm small align-middle mb-0 mr-drawer-companies">
             <thead>
               <tr>
@@ -68,8 +79,8 @@
                 <th>{{ t('buyers.lastContact') }}</th>
               </tr>
             </thead>
-            <tbody v-for="r in companies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
-              <tr :class="{ 'mr-has-note': r.note }">
+            <tbody v-for="r in shownCompanies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
+              <tr class="mr-has-note">
                 <td class="fw-medium">
                   {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
                   <div v-if="r.nextStep" class="text-secondary fw-normal">{{ r.nextStep }}</div>
@@ -90,8 +101,12 @@
                 </td>
                 <td class="text-nowrap">{{ r.lastContactOn ? f.day(r.lastContactOn) : '' }}</td>
               </tr>
-              <tr v-if="r.note" class="mr-note-row">
-                <td colspan="5" class="text-secondary"><div class="mr-note-clamp" :title="r.note">{{ r.note }}</div></td>
+              <tr class="mr-note-row">
+                <td colspan="5">
+                  <div class="mr-note-box">
+                    <div class="mr-note-clamp" :title="r.note || undefined">{{ r.note }}</div>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -113,6 +128,8 @@ import StageBadge from './StageBadge.vue'
 import DealBadges from './DealBadges.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import SalePlanPanel from '../SalePlanPanel.vue'
+import ChipGroup from '../../ChipGroup.vue'
+import { STAGE_ORDER } from './stages.js'
 import { priceText } from './proposal.js'
 
 const props = defineProps({
@@ -135,6 +152,19 @@ const opp = reactive({ show: false, id: null })
 const fmt = { money: f.money, price: f.price, unit: (u) => t(`enums.unit.${u}`) }
 const usdText = (m) => (m.usd === null ? f.money(m.amount, m.currency) : f.money(m.usd, 'USD'))
 const companies = computed(() => [...props.rows].sort((a, b) => a.company.name.localeCompare(b.company.name)))
+// Filtro por etapa (só as etapas que o pacote tem; chips só com mais de uma). Volta a "Todas" ao trocar de pacote.
+const stageFilter = ref('')
+const stageOptions = computed(() =>
+  STAGE_ORDER.map((s) => ({ value: s, label: t(`enums.stage.${s}`), count: props.rows.filter((r) => r.stage === s).length })).filter((o) => o.count)
+)
+const shownCompanies = computed(() => (stageFilter.value ? companies.value.filter((r) => r.stage === stageFilter.value) : companies.value))
+watch(
+  () => props.pkg?.id,
+  () => (stageFilter.value = '')
+)
+watch(stageOptions, (opts) => {
+  if (stageFilter.value && !opts.some((o) => o.value === stageFilter.value)) stageFilter.value = ''
+})
 const counts = computed(() => [
   { key: 'companies', label: t('sales.cols.companies'), value: props.pkg.companies || 0 },
   { key: 'linked', label: t('sales.cols.linked'), value: props.pkg.linked || 0 },
@@ -173,6 +203,7 @@ function onKey(e) {
   const tag = e.target?.tagName
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target?.isContentEditable) return
   if (e.key === 'Escape') emit('close')
+  else if (e.target?.closest?.('[role="radiogroup"]')) return // setas dos chips mudam o filtro, não o pacote
   else if (e.key === 'ArrowLeft' && props.hasPrev) emit('prev')
   else if (e.key === 'ArrowRight' && props.hasNext) emit('next')
   else return
