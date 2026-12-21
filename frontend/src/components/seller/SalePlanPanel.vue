@@ -5,7 +5,7 @@
        mostra; "Editar" abre um modal persistente, como os detalhes do pacote. -->
   <div>
     <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
-    <section class="mr-card p-3 d-flex flex-column-reverse flex-sm-row align-items-sm-start gap-2" style="max-width: 860px">
+    <section class="mr-card p-3 d-flex gap-2" :class="compact ? 'flex-column-reverse' : 'flex-column-reverse flex-sm-row align-items-sm-start'" :style="compact ? null : { maxWidth: '860px' }">
       <div class="flex-grow-1">
         <p v-if="loading" class="small text-secondary mb-0">{{ t('common.loading') }}</p>
         <template v-else-if="plan">
@@ -57,7 +57,7 @@
           <p class="small text-secondary mt-1 mb-0"><i class="bi bi-lock"></i> {{ t('salePlan.teamOnly') }}</p>
         </template>
       </div>
-      <button class="btn btn-sm btn-outline-dark align-self-sm-start" :disabled="loading" @click="openEdit"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</button>
+      <button class="btn btn-sm btn-outline-dark" :class="compact ? 'align-self-end' : 'align-self-sm-start'" :disabled="loading" @click="openEdit"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</button>
     </section>
 
     <ModalDialog v-model:show="editing" :title="t('salePlan.editTitle')" size="lg" persistent scrollable>
@@ -155,7 +155,12 @@ const UNITS = ['kg', 't', 'piece']
 const SALE_OPTIONS = ['complete', 'components', 'closedGate']
 const CHANCES = ['likely', 'medium', 'hard', 'not_applicable']
 const CHANCE_CLASS = { likely: 'text-bg-success', medium: 'text-bg-warning', hard: 'text-bg-danger', not_applicable: 'text-bg-light border' }
-const props = defineProps({ packageId: { type: String, required: true } })
+const props = defineProps({
+  packageId: { type: String, required: true },
+  // Em espaço estreito (painel lateral do Painel de vendas): sem largura máxima, "Editar" em cima.
+  compact: { type: Boolean, default: false }
+})
+const emit = defineEmits(['saved'])
 const f = useFormat()
 const t = f.t
 const { locale } = useI18n()
@@ -258,6 +263,7 @@ async function save() {
       nextStep: form.nextStep.trim() || null
     })
     editing.value = false
+    emit('saved')
   } catch (err) {
     saveError.value = f.errorMessage(err)
   } finally {

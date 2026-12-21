@@ -1,5 +1,5 @@
 <template>
-  <div class="mr-chip-group">
+  <div class="mr-chip-group" :class="{ 'mr-chip-group--small': small }">
     <span :id="labelId" class="mr-chip-label">{{ label }}</span>
     <!-- Padrão "radiogroup": Tab entra no grupo (no chip selecionado), setas e Home/End mudam a seleção. -->
     <div ref="groupEl" class="mr-chips" role="radiogroup" :aria-labelledby="labelId" @keydown="onKey">
@@ -30,7 +30,9 @@ const props = defineProps({
   allLabel: { type: String, required: true },
   allCount: { type: Number, default: undefined },
   // [{ value, label, count }]
-  options: { type: Array, default: () => [] }
+  options: { type: Array, default: () => [] },
+  // Chips menores (Painel de vendas).
+  small: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue'])
 const groupEl = ref(null)

@@ -14,7 +14,8 @@ const routes = [
     meta: { seller: true },
     children: [
       // A área abre em Lotes: a ordem das abas segue o fluxo (lotes da planilha, depois os pacotes que os agrupam).
-      { path: '', redirect: { name: 'seller-lots' } },
+      // A área do vendedor abre no Painel de vendas (2026-12-21; antes em Lotes).
+      { path: '', redirect: { name: 'seller-sales' } },
       { path: 'lots', name: 'seller-lots', component: () => import('../views/seller/SellerLotsView.vue') },
       { path: 'lots/:id', name: 'seller-lot', component: () => import('../views/seller/LotView.vue') },
       { path: 'packages', name: 'seller-packages', component: () => import('../views/seller/SellerPackagesView.vue') },
@@ -49,7 +50,7 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.matched.some((r) => r.meta.admin) && session.state.user?.role !== 'admin') {
-    return { name: 'seller-lots' }
+    return { name: 'seller-sales' }
   }
   return true
 })

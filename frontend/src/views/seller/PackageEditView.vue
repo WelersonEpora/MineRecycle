@@ -3,7 +3,8 @@
   <p v-else-if="!pkg" class="text-secondary">{{ t('common.loading') }}</p>
   <template v-else>
     <nav class="small mb-2">
-      <RouterLink :to="{ name: 'seller-packages' }"><i class="bi bi-arrow-left"></i> {{ t('seller.packages') }}</RouterLink>
+      <a v-if="fromSales" :href="router.resolve(fromSales).href" @click.prevent="router.back()"><i class="bi bi-arrow-left"></i> {{ t('sales.title') }}</a>
+      <RouterLink v-else :to="{ name: 'seller-packages' }"><i class="bi bi-arrow-left"></i> {{ t('seller.packages') }}</RouterLink>
     </nav>
     <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
       <div class="flex-grow-1">
@@ -131,6 +132,12 @@ const busy = ref(false)
 const editing = ref(false)
 const editError = ref('')
 const menuOpen = ref(false)
+// Aberto a partir do Painel de vendas (2026-12-21): a volta leva ao Painel como estava (filtros e o pacote aberto no
+// painel lateral), pelo histórico. A troca de aba usa replace, que mantém essa origem.
+const fromSales = (() => {
+  const back = window.history.state?.back
+  return typeof back === 'string' && back.startsWith('/seller/sales') ? back : null
+})()
 const tab = ref(['details', 'lots', 'attachments', 'buyers', 'salePlan', 'links'].includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
