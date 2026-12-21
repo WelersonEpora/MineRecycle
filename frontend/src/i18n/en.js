@@ -877,12 +877,12 @@ export default {
     collapseAll: 'Collapse all',
     where: 'Where:',
     who: { outside: 'Outside the system', seller: 'Seller', buyer: 'Buyer' },
-    lanes: { prepare: 'Preparation', publish: 'Publishing', serve: 'Follow-up', close: 'Outcome' },
+    lanes: { prepare: 'Preparation', publish: 'Publishing', sell: 'Sale', close: 'Outcome' },
     steps: {
       sheet: {
         title: 'Lot spreadsheet',
         items: {
-          a: 'The "Matriz de lotes" sheet of the inventory workbook lists the lots, one per row, with lot number, site, description, supplier, groupings and STATUS.',
+          a: 'The "Matriz de lotes" sheet of the inventory spreadsheet lists the lots, one per row, with lot number, site, description, supplier, groupings, priority and STATUS.',
           b: 'The spreadsheet is still kept outside the system. When it changes, just import it again.',
           c: 'Price and value columns are never read.'
         }
@@ -890,125 +890,132 @@ export default {
       importLots: {
         title: 'Import the lots',
         items: {
-          a: 'Upload the spreadsheet: the system shows what changes (new, changed and withdrawn lots, status changes) and saves only when you confirm.',
-          b: 'A lot that leaves the spreadsheet is not deleted: it stays as withdrawn and disappears from the public side.',
-          c: 'STATUS "Sold" marks the lot as sold; "Collected by court officer" takes the lot off sale.'
+          a: 'Upload the spreadsheet: the system shows what changes (new, changed and withdrawn lots, status changes) and only saves when you confirm.',
+          b: 'A lot that leaves the spreadsheet is not deleted: it becomes withdrawn and disappears from the public side.',
+          c: 'STATUS "Sold" marks the lot as sold; "Collected by court officer" takes the lot off the sale.',
+          d: 'A lot that is not in the spreadsheet can be created on screen ("New lot").'
         },
         where: 'Lots → Import lots'
       },
       packages: {
-        title: 'Build the packages',
-        intro: 'A package groups lots, and a lot can be in several packages.',
+        title: 'Put the packages together',
+        intro: 'A package groups lots, and a lot can be in several packages. The package is what gets sold.',
         items: {
-          a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, sellers change its lots as in a manual package.',
-          b: 'Sellers build manual packages with any lots they want ("New package" and the package Lots tab).',
-          c: 'Single-lot package: "Create a package from this lot", on the lot page.',
-          d: 'Check the name, description and category of each package before publishing. Once it is ready, mark it "Awaiting release": it stays out of the catalog until someone activates it, but can already be sent to a buyer by link.',
-          e: 'Set the responsible of each package (Edit, or several at once by selecting them in the list): the package page shows their contact.'
+          a: 'The import creates an automatic package (draft) for each value of the Linked system, Commercial family and Subfamily columns, with the lots of that value. Once created, the seller changes its lots as in a manual package.',
+          b: 'The seller builds manual packages with any lots ("New package" and the package Lots tab).',
+          c: 'Single-lot package: "Create package from this lot", on the lot page.',
+          d: 'Check the name, description and category of each package before publishing. When ready, set "Awaiting release": it stays out of the catalog until someone activates it, but it can already go to a buyer through a link.',
+          e: 'Set the responsible person and the sale phase of each package (Edit, or several at once by selecting them in the list). The package page shows the responsible person\'s contact; only the team sees the phase.'
         },
         where: 'Packages and Lots'
       },
       files: {
         title: 'Photos and files',
         items: {
-          a: 'Photos, datasheet, drawing, list and proposal, on the package or on the lot.',
-          b: 'A lot file follows the lot into every package it is in.',
-          c: 'Each file has a visibility: Public (everyone), Restricted (buyer with a link) or Internal (sellers only). Proposals are never public.',
-          d: 'Tag the package photos and documents (for example, with the family or site of the lots): when the buyer filters the lots, the gallery and documents show only the files whose tags or title match.'
+          a: 'Photos, data sheet, drawing and list, on the package or on the lot.',
+          b: 'A lot file goes with the lot to every package it is in; the package gallery also shows the lots\' photos.',
+          c: 'Each file has a visibility: Public (everyone), Restricted (buyer with a link) or Internal (sellers only).',
+          d: 'Tag the package photos and documents (for example, the lots\' family or site): when the buyer filters the lots, the gallery and documents show only the files whose tags or title match.'
         },
         where: 'Package → Photos and files tab; Lot → Photos and files'
       },
       activate: {
-        title: 'Publish: status Active',
+        title: 'Publish: Active status',
         items: {
-          a: 'Once Active, the package is in the public catalog: anyone can see it, no login.',
-          b: 'The catalog shows the package with the lots on offer, public photos and files. Lots off sale are hidden. Never a price.',
-          c: 'A package with no lot on offer (all withdrawn or off sale) does not show in the catalog. A sold lot is still on offer, with the sold badge.'
+          a: 'When set to Active, the package enters the public catalog: anyone sees it, without login.',
+          b: 'The catalog shows the package with the lots on offer, public photos and files. Lots off the sale do not show. Never a price.',
+          c: 'A package with no lot on offer (all withdrawn or off the sale) does not show in the catalog. A sold lot stays on offer, with the sold badge.'
         },
         where: 'Packages → Change status'
       },
       browse: {
-        title: 'A visitor finds the package',
+        title: 'Visitor finds the package',
         items: {
           a: 'Searches by name, description, lot number, lot description or supplier; filters by grouping and site.',
           b: 'Opens each lot to see its data and photos.',
-          c: 'Sees that restricted documents exist (not which) and can ask for access.'
+          c: 'Sees the contact of the package\'s responsible person (email and WhatsApp, or the team\'s) and talks to them outside the system.'
         },
         where: 'Catalog (home page)'
       },
       link: {
         title: 'Buyer link',
-        intro: 'Optional, for a qualified buyer. It can come before or during the follow-up.',
+        intro: 'For a qualified buyer: they also see the restricted files.',
         items: {
-          a: 'Choose the packages and the expiry (up to one year). The buyer sees the restricted files of the package and its lots, and the proposal.',
-          b: 'Every access is logged. The link can be revoked at once.'
+          a: 'The simplest way is from the package Buyers tab: select the companies and use "Generate link for the selected" (one link per company, that package only, 30 days).',
+          b: 'In Access links, you choose the packages and the validity (up to one year) and tie the link to a company. A company link sets the "Link sent" and "Viewed the material" stages by itself.',
+          c: 'Every access is logged. The link can be revoked at once.'
         },
-        where: 'Access links'
+        where: 'Package → Buyers tab; Access links'
       },
-      ask: {
-        title: 'The buyer asks for information',
+      companies: {
+        title: 'Interested companies',
         items: {
-          a: 'Form on the package page: it becomes a New request in the Requests tab, already assigned to the package responsible (if any).',
-          b: 'Email or WhatsApp of the package responsible (or of the team, when there is none), with the package already in the text: the conversation happens outside the system.',
-          c: 'A sold package, or one whose lots are all sold, takes no requests.'
+          a: 'Register each buyer company once, with contact and NDA (the NDA covers every package).',
+          b: 'In the package Buyers tab, "Add companies" adds the companies to approach for that package.',
+          c: 'The initial load can come from the client\'s tracking spreadsheet (admins only): the system shows a preview, you match each spreadsheet package to one in the system, and only then it saves.'
         },
-        where: 'Package page → "Interested in this package?"'
+        where: 'Buyers; Package → Buyers tab'
       },
-      direct: {
-        title: 'Record a direct contact',
+      follow: {
+        title: 'Follow each company',
+        intro: 'Each company has a stage in each package.',
         items: {
-          a: 'Contact by email, WhatsApp or phone: the seller records it in "New request", choosing the package and the channel.',
-          b: 'This keeps every follow-up in one place.'
+          a: 'Stages: Mapped → Contacted → Link sent → Viewed the material → Visited the site → Proposal received. It closes as Declined, Withdrew, Not considered or Winner.',
+          b: 'The system sets "Link sent" and "Viewed the material" by itself; the seller changes the others in the company window of the package (click the row). Every change goes to the history.',
+          c: 'In the same window: contact, visit, notes, next step, NDA and the contract draft (sent, agreed).'
         },
-        where: 'Requests → New request'
+        where: 'Package → Buyers tab; Buyers → Companies in packages'
       },
-      take: {
-        title: 'Take the request',
+      proposals: {
+        title: 'Record the proposals',
         items: {
-          a: '"Take" makes you the owner and moves the request to In progress. A request already assigned to you (you are the package responsible) also shows "Take" while it is New.',
-          b: 'The owner is a system user and can be changed. The internal note records what was done.'
+          a: 'A company proposal: lump sum or unit price (kg, t, piece), in the currency it came in, with validity, scope and terms.',
+          b: 'A revised proposal becomes a new version; the latest one counts. Attach the file the company sent: it is always internal.',
+          c: 'To compare unit-price offers, fill in the reference quantity in the package sales plan: they then get a total.'
         },
-        where: 'Requests'
+        where: 'Company window in the package → Proposals'
       },
-      negotiate: {
-        title: 'Package under negotiation',
+      salesMap: {
+        title: 'Sales Map',
         items: {
-          a: 'When the conversation moves forward, set the package to Under negotiation.',
-          b: 'It stays in the catalog, marked "Under negotiation". Other buyers can still ask for information.'
+          a: 'Sales plan of each package: estimate, replacement, asking price, ways to sell, dates (original plan, expected, approval), progress and next step.',
+          b: 'The Sales Map gathers the packages for sale: best offer in dollars, offer ÷ estimate, delay and progress, for the weekly meeting. Click a row to see the package\'s companies.',
+          c: 'Values exist only for the team: never in the catalog, the buyer link or the export. The exchange rate is in Settings.'
         },
-        where: 'Packages → Change status'
+        where: 'Sales Map; Package → Sales plan tab'
       },
-      outcome: {
-        title: 'Record the outcome',
+      winner: {
+        title: 'Choose the winner',
         items: {
-          a: 'Choose the outcome: sold to this buyer, did not move forward or no answer. The request becomes Done.',
-          b: 'No value or price: only the outcome and the note.'
+          a: 'Set the package to Under negotiation when the talks move forward: it stays in the catalog, with that badge.',
+          b: 'Mark the chosen company as Winner. Without the contract draft agreed, the system asks for confirmation.',
+          c: 'Close the package\'s other companies: Declined, Withdrew or Not considered.'
         },
-        where: 'Requests → Outcome'
+        where: 'Package → Buyers tab; Packages → Change status'
       },
       package: {
         title: 'Sell the package',
         items: {
           a: 'The package is what gets sold: when marked Sold, all its lots become sold, in every package they appear in.',
-          b: 'If a lot was already sold (by another package or by the spreadsheet), the system warns and asks for confirmation.',
+          b: 'If a lot had already been sold (by another package or by the spreadsheet), the system warns and asks for confirmation.',
           c: 'Undoing the sale (back to Active) releases only the lots sold by this package.',
-          d: 'A sold package leaves the catalog and takes no requests; a buyer with a link still sees it.'
+          d: 'A sold package leaves the catalog; the buyer with a link still sees it.'
         },
         where: 'Packages → Change status'
       },
       others: {
         title: 'Wrap up',
         items: {
-          a: 'Answer and close the other open requests about the sold package.',
-          b: 'Review the packages that had the same lots: the lots show as sold there.',
+          a: 'Review the packages that had the same lots: the lots show as sold in them.',
+          b: 'Revoke the links that no longer make sense.',
           c: 'Update the STATUS column of the spreadsheet, so the next import agrees with the system.'
         },
-        where: 'Requests, Packages and the spreadsheet'
+        where: 'Packages, Access links and the spreadsheet'
       }
     },
     states: {
       title: 'Package status: who sees what',
-      intro: 'The status decides whether the package shows in the catalog, for the buyer with a link, and whether it takes requests.',
+      intro: 'The status decides whether the package shows in the catalog and for the buyer with a link.',
       status: 'Status',
       catalog: 'Catalog',
       link: 'Buyer link',
@@ -1090,7 +1097,7 @@ export default {
         intro:
           'A temporary platform that connects sellers and buyers of the assets of a halted mining project. Buyers find the packages in the catalog or through an access link and negotiate directly with the sales team.',
         items: {
-          a: 'There are no prices on the platform: no field, no screen, no public file with a value.',
+          a: 'No public prices: values (sales plan, proposals, exchange rate) exist only in the seller area, never in the catalog, the buyer link, the export or a public file.',
           b: 'The site is in English, with Portuguese as an option. Names, descriptions and lots are not translated.',
           c: 'A single team of sellers: everyone can edit every package and lot, each with their own login.'
         }
@@ -1103,7 +1110,7 @@ export default {
           a: 'The spreadsheet is still kept outside the system. Importing again updates the lots; nothing is saved before you confirm.',
           b: 'Data comes from the spreadsheet. Sellers can edit the description, supplier, site, system and family of a lot (Edit, on the lot page), choosing an existing value or typing a new one; each edited field holds until an import brings another value for it. The import never deletes the seller description, photos or files.',
           c: 'Export lots (Lots page) creates a spreadsheet of all lots in the same format as the import, with the system status, packages, seller description and number of files in separate columns. It works as a copy and can be imported back.',
-          d: 'To start loading from scratch, an administrator uses the General cleanup (Settings): it deletes all lots, packages, photos and files, requests and links, and package numbers start again from 1. Users and the sales contact stay. It asks for the confirmation phrase and the password, and cannot be undone: export the lots first.'
+          d: 'To start loading from scratch, an administrator uses the General cleanup (Settings): it deletes all lots, packages, photos and files, requests, links, buyer companies and proposals, and package numbers start again from 1. Users and the sales contact stay. It asks for the confirmation phrase and the password, and cannot be undone: export the lots first.'
         }
       },
       lots: {
@@ -1118,8 +1125,8 @@ export default {
           withdrawn: { term: 'Withdrawn', text: 'Left the spreadsheet. Not deleted (keeps files and history) and comes back if it reappears in an import.' }
         },
         items: {
-          a: 'The seller area opens on Lots. Each lot page has the tabs Details (spreadsheet and seller description), Packages (where the lot is, with "Create a package from this lot") and Photos and files.',
-          b: 'The seller description is the only lot data editable on screen: Edit button, on the Details tab.',
+          a: 'Each lot page has the tabs Details (spreadsheet and seller description), Packages (where the lot is, with "Create a package from this lot") and Photos and files.',
+          b: 'Edit, on the Details tab, changes the seller description, storage, priority and the spreadsheet data (description, supplier, site, system and family). A lot that is not in the spreadsheet can be created with "New lot".',
           c: 'The status comes from the spreadsheet and from package sales, but can be adjusted by hand ("Adjust status", Details tab), with an optional note. The adjustment overrides the spreadsheet until an import brings a different STATUS for the lot. A lot sold by a package cannot be adjusted: undo the package sale. To sell a single lot, use "Create a package from this lot".'
         }
       },
@@ -1136,7 +1143,11 @@ export default {
           name: { term: 'Name and description', text: 'What the buyer sees. In English, like the rest of the site.' },
           responsible: {
             term: 'Responsible',
-            text: 'Optional team member in charge of the package, set in Edit, or for several packages at once by selecting them in the Packages list. The package page shows the name and contact of the responsible (email and WhatsApp from My account) and form requests go to them. With no responsible, an inactive one or one without contact, the page shows the team contact from Settings. The list has a Responsible column and filter, with My packages.'
+            text: 'Optional team member in charge of the package, set in Edit, or for several packages at once by selecting them in the Packages list. The package page shows the name and contact of the responsible (email and WhatsApp from My account). With no responsible, an inactive one or one without contact, the page shows the team contact from Settings. The list has a Responsible column and filter, with My packages.'
+          },
+          phase: {
+            term: 'Phase',
+            text: 'Sale phase of the package (1 to 99), like the Category of the tracking spreadsheet summary, which fills it on import when the package has none yet. Set in Edit or for several packages at once. Team only.'
           }
         },
         items: {
@@ -1163,7 +1174,7 @@ export default {
         },
         items: {
           a: 'Photos get a web version and a thumbnail, without metadata. The public never gets the original photo file, which may carry GPS location.',
-          b: 'Proposals are never public: restricted or internal.',
+          b: 'Proposals are never public: restricted or internal. The proposal document a company sent (attached to the proposal) is always internal.',
           c: 'A file belongs to the package (gallery and catalog cover) or to a lot. A lot file follows the lot into every package; who sees it depends on the best access among those packages.',
           d: 'Before uploading a PDF, check it for prices, values or buyer names. If it has any, use Internal.',
           e: 'To upload: click Add files, drag the files onto the page, or paste an image with Ctrl+V (a screenshot, for example); all three open the upload window. Check the list and click Upload. Cancel discards the list.',
@@ -1182,53 +1193,78 @@ export default {
             text: 'The link packages, except draft and inactive (awaiting release shows, even though it is not in the catalog; sold ones show: they may be theirs), with the public and restricted files of the package and its lots. The link is valid until the chosen date (one year at most) and can be revoked at any time.'
           },
           seller: { term: 'Seller', text: 'Everything: all packages and statuses, all lots (including withdrawn and off sale) and internal files.' },
-          admin: { term: 'Administrator', text: 'The same as a seller, plus user management, the sales contact and the General cleanup (Settings). The General cleanup deletes all lots, packages, files, requests and links to start loading from scratch; it asks for the confirmation phrase and the password, and cannot be undone.' }
+          admin: { term: 'Administrator', text: 'The same as a seller, plus user management, the sales contact and the General cleanup (Settings). The General cleanup deletes all lots, packages, files, requests, links, companies and proposals to start loading from scratch; it asks for the confirmation phrase and the password, and cannot be undone.' }
         }
       },
-      inquiries: {
-        title: 'Buyer requests',
+      buyers: {
+        title: 'Buyers and proposals',
         intro:
-          'Buyers ask for information on the package page: with the request form, by email or by WhatsApp. The email and WhatsApp are those of the package responsible; with no responsible (or one without contact), those of the team, set in Settings.',
+          'Sellers prospect: each interested company is followed package by package, from the first contact to the winner.',
         rows: {
-          form: {
-            term: 'Request form',
-            text: 'Name, company, email, phone, country and "More information". No field is required on its own, but the buyer leaves an email or a phone. One package per request. There is no price or offer field.'
+          company: {
+            term: 'Company',
+            text: 'A single record in Buyers, with contact and NDA (none, sent, signed). The NDA belongs to the company and covers every package. Names do not repeat.'
           },
-          where: {
-            term: 'Who can ask',
-            text: 'Visitors (catalog) and buyers with a link. A sold package, or one whose lots are all sold, takes no requests. A request sent through a link shows the link name.'
+          row: {
+            term: 'Company in the package',
+            text: 'In the package Buyers tab, "Add companies". Each row has the stage, contact, visit, notes, next step and the contract draft; click it to open the company window of the package.'
           },
-          panel: {
-            term: 'Requests tab',
-            text: 'Every request lands there, with a counter of new ones on the tab. A form request on a package with a responsible already comes assigned to them, still New. There is no email notice yet: check the tab every day.'
+          stages: {
+            term: 'Stages',
+            text: 'Mapped, Contacted, Link sent, Viewed the material, Visited the site and Proposal received; it closes as Declined, Withdrew, Not considered or Winner. The system sets "Link sent" (link generated for the company) and "Viewed the material" (the company opened the package through the link) and never moves back.'
           },
-          take: {
-            term: 'Take',
-            text: 'Makes you the owner and moves a new request to In progress. The owner can be changed to anyone on the team.'
+          contract: {
+            term: 'Contract draft',
+            text: 'Not sent, sent or agreed, per company in each package (the spreadsheet "CT"). Marking Winner without the draft agreed asks for confirmation.'
           },
-          direct: {
-            term: 'Direct contact',
-            text: 'A request that came by email, WhatsApp or phone is recorded by hand in "New request", with the channel. It starts In progress, with you as the owner.'
+          proposal: {
+            term: 'Proposal',
+            text: 'Lump sum or unit price (kg, t, piece), in the currency it came in, with validity, scope and terms. A revised proposal becomes a new version; the latest one counts. Once recorded, the row goes to "Proposal received".'
           },
-          outcome: {
-            term: 'Outcome',
-            text: 'With the request Done, choose the outcome: sold to this buyer, did not move forward or no answer. Choosing the outcome closes the request. No value or price.'
+          link: {
+            term: 'Link for the company',
+            text: '"Generate link for the selected", in the package Buyers tab: one link per company, that package only, 30 days. An old link can get the company in Access links.'
           },
-          status: {
-            term: 'Status',
-            text: 'New (nobody took it yet, even if it came assigned to the package responsible), In progress, Done (answered) or Discarded (spam or nonsense). The internal note records what was done; the last change shows who and when.'
+          import: {
+            term: 'Tracking spreadsheet',
+            text: 'Initial load, admins only (Buyers → Import tracking spreadsheet). Preview without saving; you match each spreadsheet package to one in the system (with up to 3 recommendations). It only creates what does not exist: running it again does not duplicate.'
           }
         },
         items: {
-          a: 'Answer in the language the buyer was using on the site (shown on the request).',
-          b: 'Requests hold personal data: use it only to answer, and delete spam.',
-          c: 'Emails and WhatsApp messages sent directly only show in the Requests tab after someone records them in New request.'
+          a: 'The stage always belongs to a company in a package, never to the company alone.',
+          b: 'Companies and proposals hold personal and commercial data: use them only for the sale.'
+        }
+      },
+      salesMap: {
+        title: 'Sales Map',
+        intro: 'The seller\'s first tab: the packages for sale, with the columns of the client spreadsheet summary, for the weekly meeting.',
+        rows: {
+          plan: {
+            term: 'Sales plan',
+            text: 'In the package Sales plan tab: estimate and replacement (with currency), asking price, reference quantity, ways to sell, original plan, expected, approval, progress and next step.'
+          },
+          offer: {
+            term: 'Best offer',
+            text: 'The highest proposal in dollars among the companies that did not decline, withdraw or were not considered. The "i" shows the proposed value, the company and offer ÷ estimate. A unit-price proposal only has a total with the plan\'s reference quantity.'
+          },
+          rates: {
+            term: 'Exchange rate',
+            text: 'Settings → Exchange rate (1 USD in BRL and 1 EUR in USD). Any seller can change them. They convert estimates and offers to dollars.'
+          },
+          drawer: {
+            term: 'Sale details',
+            text: 'Click a row: the package\'s companies (with a stage filter), best offer and plan open on the side. ← and → move between packages, Esc closes. The package name opens its page.'
+          }
+        },
+        items: {
+          a: 'Filters, sort and the open package stay in the address: you can send the link of the view to someone on the team.',
+          b: 'The cards at the top follow the filters; "Late" turns on the filter for packages expected after the plan.'
         }
       },
       rules: {
         title: 'Rules that always apply',
         items: {
-          a: 'No price, value or buyer name goes into the records, the lots or a public file.',
+          a: 'Prices, values and buyer names stay in the seller area only (Buyers, proposals, sales plan): never in the package record, the lots or a public file.',
           b: 'Client data is confidential. The spreadsheet and documents enter only through the system screens.',
           c: 'The spreadsheet rules the lot data; sellers rule the lots of packages; the system rules the sale of packages.',
           d: 'When in doubt about a lot or a grouping, fix the spreadsheet and import again instead of working around it in the system.'

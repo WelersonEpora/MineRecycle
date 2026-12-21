@@ -1,6 +1,6 @@
 <template>
   <HelpTabs />
-  <!-- Como funciona: o processo de ponta a ponta, da planilha de lotes até a venda. Textos em how.* (en.js/pt.js). -->
+  <!-- Como funciona: o processo de ponta a ponta, da planilha de lotes até a venda (processo de venda desde 2026-12-22). Textos em how.* (en.js/pt.js). -->
   <div class="d-flex flex-column gap-4">
     <header class="text-center">
       <h1 class="h4 mb-1"><i class="bi bi-diagram-3"></i> {{ t('how.title') }}</h1>
@@ -59,13 +59,13 @@
               <th>{{ t('how.states.status') }}</th>
               <th>{{ t('how.states.catalog') }}</th>
               <th>{{ t('how.states.link') }}</th>
-              <th>{{ t('how.states.requests') }}</th>
+              <th v-if="SHOW_INQUIRIES">{{ t('how.states.requests') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="s in STATES" :key="s.status">
               <td><StatusBadge :status="s.status" /></td>
-              <td v-for="col in ['catalog', 'link', 'requests']" :key="col">
+              <td v-for="col in COLS" :key="col">
                 <span v-if="s[col] === true" class="text-success fw-semibold"><i class="bi bi-check-lg"></i> {{ t('common.yes') }}</span>
                 <span v-else-if="s[col] === false" class="text-secondary"><i class="bi bi-x-lg mr-no-icon"></i> {{ t('common.no') }}</span>
                 <span v-else>{{ t(`how.states.${s[col]}`) }}</span>
@@ -84,6 +84,7 @@ import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import HelpTabs from '../../components/seller/HelpTabs.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
+import { SHOW_INQUIRIES } from '../../utils/features.js'
 
 const { t, tm } = useI18n()
 
@@ -92,8 +93,8 @@ const WHO = ['outside', 'seller', 'buyer']
 const LANES = [
   { key: 'prepare', steps: [{ key: 'sheet', who: 'outside' }, { key: 'importLots', who: 'seller' }, { key: 'packages', who: 'seller' }, { key: 'files', who: 'seller' }] },
   { key: 'publish', steps: [{ key: 'activate', who: 'seller' }, { key: 'browse', who: 'buyer' }, { key: 'link', who: 'seller' }] },
-  { key: 'serve', steps: [{ key: 'ask', who: 'buyer' }, { key: 'direct', who: 'seller' }, { key: 'take', who: 'seller' }, { key: 'negotiate', who: 'seller' }] },
-  { key: 'close', steps: [{ key: 'outcome', who: 'seller' }, { key: 'package', who: 'seller' }, { key: 'others', who: 'seller' }] }
+  { key: 'sell', steps: [{ key: 'companies', who: 'seller' }, { key: 'follow', who: 'seller' }, { key: 'proposals', who: 'seller' }, { key: 'salesMap', who: 'seller' }] },
+  { key: 'close', steps: [{ key: 'winner', who: 'seller' }, { key: 'package', who: 'seller' }, { key: 'others', who: 'seller' }] }
 ]
 let n = 0
 for (const lane of LANES) for (const step of lane.steps) step.n = ++n
@@ -107,6 +108,9 @@ const STATES = [
   { status: 'sold', catalog: false, link: true, requests: false },
   { status: 'inactive', catalog: false, link: false, requests: false }
 ]
+
+// A coluna Pedidos só com os pedidos na tela (saíram em 2026-12-20, com o processo de venda).
+const COLS = SHOW_INQUIRIES ? ['catalog', 'link', 'requests'] : ['catalog', 'link']
 
 const keys = (path) => Object.keys(tm(path) || {})
 const has = (step, part) => Boolean(tm(`how.steps.${step}`)?.[part])
