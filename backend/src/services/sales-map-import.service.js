@@ -1,19 +1,21 @@
 "use strict";
 
 const path = require("node:path");
+const { QueryTypes } = require("sequelize");
 const { createHash, randomUUID } = require("node:crypto");
-const { sequelize, Package, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent } = require("../models");
+const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan } = require("../models");
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { isUuid } = require("../shared/validate");
 const { storage, keys } = require("../storage");
 const { readWorkbook } = require("../import/lot-sheet");
-const { readSalesMap, buildSalesMapPlan } = require("../import/sales-map");
+const { readSalesMap, readSummary, buildSalesMapPlan } = require("../import/sales-map");
 
 // Importação da planilha de acompanhamento das vendas (Sales Map), processo de venda etapa 1 (2026-12-20). Mesmo
 // caminho da importação de lotes: o arquivo fica guardado só até o fim (imports/<id>), a prévia não grava nada e a
 // confirmação refaz o plano e só grava se nada mudou (impressão digital), numa transação com trava.
 // Só cria: empresas que ainda não existem e linhas de funil que ainda não existem. Rodar de novo não duplica.
-// A planilha tem valores (ofertas): eles não são lidos nesta etapa e o arquivo não é guardado como anexo.
+// Etapa 2a (2026-12-21): a aba de resumo cria o plano de venda dos pacotes que ainda não têm (estimativa, reposição,
+// datas, situação e próximo passo). As ofertas ainda não são lidas (etapa 2b). O arquivo não é guardado como anexo.
 
 const IMPORT_EXTENSIONS = [".xlsx", ".xlsm", ".xls"];
 const LOCK_KEY = 72616002;
@@ -41,13 +43,18 @@ function options(body = {}) {
 async function plan(importId, body, transaction) {
   const { workbook, fileHash } = await loadFile(importId);
   const rows = readSalesMap(workbook);
-  if (!rows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
-  const packages = (await Package.findAll({ attributes: ["id", "number", "name", "sourceValue", "status"], order: [["number", "ASC"]], transaction })).map((p) =>
-    p.get({ plain: true })
+  const summaryRows = readSummary(workbook);
+  if (!rows.length && !summaryRows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
+  const packages = await sequelize.query(
+    `SELECT p.id, p.number, p.name, p.source_value AS "sourceValue", p.status,
+            (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
+       FROM package p ORDER BY p.number`,
+    { type: QueryTypes.SELECT, transaction }
   );
+  const plans = (await PackageSalePlan.findAll({ attributes: ["packageId"], transaction })).map((p) => p.packageId);
   const companies = (await BuyerCompany.findAll({ attributes: ["id", "name"], transaction })).map((c) => c.get({ plain: true }));
   const opportunities = (await BuyerOpportunity.findAll({ attributes: ["companyId", "packageId"], transaction })).map((o) => o.get({ plain: true }));
-  const result = buildSalesMapPlan({ rows, packages, companies, opportunities, ...options(body), fileHash });
+  const result = buildSalesMapPlan({ rows, summaryRows, packages, companies, opportunities, plans, ...options(body), fileHash });
   return { result, packages };
 }
 
@@ -64,6 +71,7 @@ function report(importId, { result, packages }) {
       create: cut(result.opportunities.create.map(({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }) => ({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }))),
       skip: cut(result.opportunities.skip)
     },
+    plans: { create: cut(result.plans.create.map(({ packageId: _id, ...p }) => p)), skip: cut(result.plans.skip) },
     divergences: cut(result.divergences),
     fingerprint: result.fingerprint
   };
@@ -119,6 +127,24 @@ async function apply(result, userId, transaction) {
       { transaction }
     );
     await BuyerOpportunityEvent.create({ opportunityId: created.id, kind: "import", toStage: o.stage, text: refsText(o.refs), userId }, { transaction });
+  }
+  for (const p of result.plans.create) {
+    await PackageSalePlan.create(
+      {
+        packageId: p.packageId,
+        estimateAmount: p.estimate?.amount ?? null,
+        estimateCurrency: p.estimate?.currency ?? null,
+        replacementAmount: p.replacement?.amount ?? null,
+        replacementCurrency: p.replacement?.currency ?? null,
+        plannedOn: p.plannedOn,
+        expectedOn: p.expectedOn,
+        approvedOn: p.approvedOn,
+        statusNote: p.statusNote,
+        nextStep: p.nextStep,
+        updatedBy: userId
+      },
+      { transaction }
+    );
   }
 }
 

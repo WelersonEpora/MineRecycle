@@ -12,6 +12,7 @@ const accessLinkService = require("../services/access-link.service");
 const originService = require("../services/origin.service");
 const inquiryService = require("../services/inquiry.service");
 const contactService = require("../services/contact.service");
+const salePlanService = require("../services/sale-plan.service");
 const dataResetService = require("../services/data-reset.service");
 const userService = require("../services/user.service");
 const authService = require("../services/auth.service");
@@ -112,6 +113,10 @@ router.get("/access-links/:linkId/logs", async (req, res) => res.json(await acce
 
 // ---------- Processo de venda: empresas compradoras e funil por pacote (2026-12-20) ----------
 router.get("/sales-dashboard", async (_req, res) => res.json(await buyerService.salesDashboard()));
+router.get("/exchange-rates", async (_req, res) => res.json(await salePlanService.getRates()));
+router.put("/exchange-rates", async (req, res) => res.json(await salePlanService.setRates(req.body || {}, userId(req))));
+router.get("/packages/:id/sale-plan", async (req, res) => res.json(await salePlanService.get(req.params.id)));
+router.put("/packages/:id/sale-plan", async (req, res) => res.json(await salePlanService.update(req.params.id, req.body || {}, userId(req))));
 router.get("/buyers", async (_req, res) => res.json(await buyerService.listCompanies()));
 router.post("/buyers", async (req, res) => res.status(201).json(await buyerService.createCompany(req.body || {}, userId(req))));
 router.get("/buyers/:companyId", async (req, res) => res.json(await buyerService.getCompany(req.params.companyId)));

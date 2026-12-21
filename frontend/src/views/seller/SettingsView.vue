@@ -21,6 +21,8 @@
     </form>
   </section>
 
+  <ExchangeRatesCard />
+
   <section v-if="SHOW_ORIGIN" class="mr-card p-3" style="max-width: 820px">
     <div class="d-flex align-items-start gap-2 mb-2">
       <div class="flex-grow-1">
@@ -145,6 +147,7 @@ import { api } from '../../services/api.js'
 import DataTableCard from '../../components/table/DataTableCard.vue'
 import ModalDialog from '../../components/ModalDialog.vue'
 import { SHOW_ORIGIN } from '../../utils/features.js'
+import ExchangeRatesCard from '../../components/seller/ExchangeRatesCard.vue'
 
 // Configuração: contato comercial (e-mail e WhatsApp da equipe) e cadastro de origens dos pacotes (de onde vieram os ativos). Todos veem; só admin inclui e edita.
 // O catálogo não tem mais configuração: regra fixa (ativos; em negociação com a caixa marcada; vendidos nunca).

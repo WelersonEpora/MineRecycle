@@ -70,3 +70,13 @@ test('formatDay reads a date without time as a local day', () => {
   assert.equal(formatDay('', 'pt-BR'), '')
   assert.equal(formatDay('10/12/2026', 'pt-BR'), '')
 })
+
+test('a value shows with its currency symbol and no cents', async () => {
+  const { formatMoney } = await import('./format.js')
+  const clean = (s) => s.replace(/\s/g, ' ')
+  assert.equal(clean(formatMoney(8500000, 'BRL', 'pt-BR')), 'R$ 8.500.000')
+  assert.equal(formatMoney(1517857.14, 'USD', 'en-US'), '$1,517,857')
+  assert.match(formatMoney(1000, 'EUR', 'pt-BR'), /€/)
+  assert.equal(formatMoney(null, 'USD', 'en-US'), '')
+  assert.equal(formatMoney(10, '', 'en-US'), '')
+})

@@ -294,8 +294,28 @@ const BuyerOpportunityEvent = sequelize.define(
   { tableName: "buyer_opportunity_event", updatedAt: false }
 );
 
+// Plano de venda do pacote (etapa 2a, 2026-12-21): o que a aba Summary da planilha do cliente tem por venda. Só a equipe vê.
+const PackageSalePlan = sequelize.define(
+  "PackageSalePlan",
+  {
+    packageId: { type: DataTypes.UUID, primaryKey: true },
+    estimateAmount: { type: DataTypes.DECIMAL(16, 2) },
+    estimateCurrency: { type: DataTypes.STRING(3) },
+    replacementAmount: { type: DataTypes.DECIMAL(16, 2) },
+    replacementCurrency: { type: DataTypes.STRING(3) },
+    plannedOn: { type: DataTypes.DATEONLY },
+    expectedOn: { type: DataTypes.DATEONLY },
+    approvedOn: { type: DataTypes.DATEONLY },
+    statusNote: { type: DataTypes.STRING(500) },
+    nextStep: { type: DataTypes.STRING(300) },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "package_sale_plan" }
+);
+
 Package.belongsTo(Origin, { foreignKey: "originId", as: "origin" });
 Package.belongsTo(User, { foreignKey: "responsibleId", as: "responsible" });
+PackageSalePlan.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 Origin.hasMany(Package, { foreignKey: "originId", as: "packages" });
 Package.belongsToMany(Lot, { through: PackageLot, foreignKey: "packageId", otherKey: "lotId", as: "lots" });
 Lot.belongsToMany(Package, { through: PackageLot, foreignKey: "lotId", otherKey: "packageId", as: "packages" });
@@ -335,4 +355,4 @@ BuyerOpportunity.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 BuyerOpportunity.hasMany(BuyerOpportunityEvent, { foreignKey: "opportunityId", as: "events" });
 BuyerOpportunityEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
 
-module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent };
+module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan };

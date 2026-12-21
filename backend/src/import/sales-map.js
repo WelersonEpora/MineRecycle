@@ -11,8 +11,13 @@ const { BUYER_HIDDEN_STATUSES } = require("../domain/constants");
 // Um bloco começa numa linha de cabeçalho com "Package" e "Company" (em qualquer aba) e vai até a primeira linha em
 // branco. Pacote em branco repete o de cima. Colunas lidas pelo nome do cabeçalho: Package, Company, Contact (pessoa),
 // VISIT (ou "Visit 2024", "Visit 2026"), Proposal received, NDA, CT, as de oferta em R$ (só para dizer se houve
-// oferta: os valores entram na etapa 2), OBs/OBS, Status e Last Contact. As outras abas (Summary, o plano no topo da
-// P3, a matriz de Support Facilities) ficam para a etapa 2.
+// oferta: os valores entram na etapa 2b), OBs/OBS, Status e Last Contact.
+//
+// Etapa 2a (2026-12-21): a aba de resumo (cabeçalho com Category e Package, a "Summary") vira o plano de venda de cada
+// pacote: estimativa (avaliação) e reposição, com a moeda (R$ no formato da célula; senão, dólar, como diz o cabeçalho),
+// aprovação da recomendação, conclusão prevista, plano original, Status e Next Steps. Lida até a primeira linha sem
+// pacote (a de totais). Ficam para a etapa 2b: nº de ofertas, melhor oferta, o plano no topo da P3 e a matriz de
+// Support Facilities. A coluna Responsible não é lida (o responsável é o do pacote).
 
 const MAX_ROWS = 5000;
 
@@ -72,12 +77,21 @@ function amount(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-// Data da célula: data do Excel ou texto m/d/aa (a planilha é em inglês).
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const isoDay = (y, m, d) => (m < 1 || m > 12 || d < 1 || d > 31 ? null : `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+
+// Data da célula: data do Excel, texto m/d/aa ou d-Mon-aa (a planilha é em inglês).
 function dateOf(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
   // Data de verdade no Excel vem como número de série (dias desde 30/12/1899); aceita de 2000 a 2099.
   if (typeof value === "number" && Number.isFinite(value) && value >= 36526 && value < 73051) {
     return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000).toISOString().slice(0, 10);
+  }
+  const named = /^(\d{1,2})-([a-z]{3})-(\d{2}|\d{4})$/i.exec(String(value ?? "").trim());
+  if (named) {
+    const month = MONTHS.indexOf(named[2].toLowerCase()) + 1;
+    if (!month) return null;
+    return isoDay(named[3].length === 2 ? 2000 + Number(named[3]) : Number(named[3]), month, Number(named[1]));
   }
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(value ?? "").trim());
   if (!m) return null;
@@ -136,6 +150,76 @@ function readSalesMap(workbook) {
     });
   }
   return rows;
+}
+
+// ---------------------------------------------------------------- aba de resumo (Summary)
+
+function summaryColumns(cells) {
+  const cols = {};
+  cells.forEach((cell, i) => {
+    const h = header(cell);
+    if (!h) return;
+    const set = (k) => cols[k] === undefined && (cols[k] = i);
+    if (h === "category") set("category");
+    else if (h === "package") set("package");
+    else if (h.startsWith("estimatedcompletion")) set("expected");
+    else if (h.startsWith("estimate")) set("estimate");
+    else if (h.startsWith("replacement")) set("replacement");
+    else if (h.startsWith("approval")) set("approval");
+    else if (h.startsWith("originalsalesplan")) set("planned");
+    else if (h === "status") set("status");
+    else if (h.startsWith("nextstep")) set("nextStep");
+  });
+  return cols;
+}
+
+// Valor de uma célula de dinheiro: o número, e a moeda pelo formato mostrado. Zero ("$ -") = sem valor.
+function moneyCell(raw, shown) {
+  const n = amount(raw);
+  if (n === null || n <= 0) return null;
+  const s = String(shown ?? "");
+  const currency = /R\$/.test(s) ? "BRL" : /€|EUR/i.test(s) ? "EUR" : "USD";
+  return { amount: Math.round(n * 100) / 100, currency };
+}
+
+// Linhas do resumo, uma por venda, com aba e nº da linha.
+function readSummary(workbook) {
+  const out = [];
+  for (const sheet of workbook.SheetNames) {
+    const ws = workbook.Sheets[sheet];
+    if (!ws || !ws["!ref"]) continue;
+    const start = XLSX.utils.decode_range(ws["!ref"]).s.r;
+    const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true }).slice(0, MAX_ROWS);
+    const at = grid.findIndex((cells) => {
+      const hs = (cells || []).map(header);
+      return hs.includes("category") && hs.includes("package") && !hs.includes("company");
+    });
+    if (at < 0) continue;
+    const shown = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true }).slice(0, MAX_ROWS);
+    const cols = summaryColumns(grid[at]);
+    for (let i = at + 1; i < grid.length; i++) {
+      const cells = grid[i] || [];
+      const name = text(cells[cols.package]);
+      if (!name) break;
+      const cell = (k) => (cols[k] === undefined ? null : cells[cols[k]]);
+      const view = (k) => (cols[k] === undefined ? null : (shown[i] || [])[cols[k]]);
+      const category = Number(cell("category"));
+      out.push({
+        sheet,
+        row: start + i + 1,
+        name,
+        category: Number.isInteger(category) && category > 0 ? category : null,
+        estimate: moneyCell(cell("estimate"), view("estimate")),
+        replacement: moneyCell(cell("replacement"), view("replacement")),
+        approvedOn: dateOf(cell("approval")),
+        expectedOn: dateOf(cell("expected")),
+        plannedOn: dateOf(cell("planned")),
+        statusNote: text(cell("status"))?.slice(0, 500) || null,
+        nextStep: text(cell("nextStep"))?.slice(0, 300) || null
+      });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- plano
@@ -213,10 +297,11 @@ const addUnique = (list, value) => {
   if (value && !list.includes(value)) list.push(value);
 };
 
-// rows: readSalesMap. packages: [{ id, number, name, sourceValue, status }]. companies: [{ id, name }] já cadastradas.
-// opportunities: [{ companyId, packageId }] já no funil. mapping: { chave do pacote da planilha: packageId ou null
-// (não importar) }; chave ausente = sugestão. sameCompanies: [[chaveA, chaveB]] que o vendedor disse serem a mesma.
-function buildSalesMapPlan({ rows, packages, companies, opportunities, mapping = {}, sameCompanies = [], fileHash = "" }) {
+// rows: readSalesMap. summaryRows: readSummary. packages: [{ id, number, name, sourceValue, status, priority }].
+// companies: [{ id, name }] já cadastradas. opportunities: [{ companyId, packageId }] já existentes. plans: ids dos
+// pacotes que já têm plano de venda. mapping: { chave do pacote da planilha: packageId ou null (não importar) }; chave
+// ausente = sugestão. sameCompanies: [[chaveA, chaveB]] que o vendedor disse serem a mesma.
+function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opportunities, plans = [], mapping = {}, sameCompanies = [], fileHash = "" }) {
   const divergences = [];
   const packageById = new Map(packages.map((p) => [p.id, p]));
 
@@ -228,6 +313,22 @@ function buildSalesMapPlan({ rows, packages, companies, opportunities, mapping =
     const sp = sheetPackages.get(key);
     sp.rows += 1;
     addUnique(sp.sheets, r.sheet);
+  }
+  // Vendas do resumo: mesmo nome de um pacote das abas de compradores = o mesmo pacote (mesma correspondência). Nome
+  // repetido no próprio resumo (ex.: a mesma família em duas fases) vira outra entrada, com a fase no nome.
+  const summaryKeys = new Set();
+  for (const s of summaryRows) {
+    let key = normalizeName(s.name);
+    let name = s.name;
+    if (summaryKeys.has(key)) {
+      name = `${s.name} (${s.category ? `fase ${s.category}` : `${s.sheet}:${s.row}`})`;
+      key = normalizeName(name);
+    }
+    summaryKeys.add(key);
+    if (!sheetPackages.has(key)) sheetPackages.set(key, { key, name, rows: 0, sheets: [] });
+    const sp = sheetPackages.get(key);
+    addUnique(sp.sheets, s.sheet);
+    sp.summary = s;
   }
   const companyKeys = new Set(rows.map((r) => normalizeName(r.company)));
   for (const sp of sheetPackages.values()) {
@@ -349,6 +450,46 @@ function buildSalesMapPlan({ rows, packages, companies, opportunities, mapping =
     });
   }
 
+  // Planos de venda (resumo): só para pacote que ainda não tem plano; dois do resumo no mesmo pacote, vale o primeiro.
+  const existingPlans = new Set(plans);
+  const planPlan = { create: [], skip: [] };
+  const planned = new Set();
+  for (const sp of sheetPackages.values()) {
+    const s = sp.summary;
+    if (!s || !sp.packageId) continue;
+    const p = packageById.get(sp.packageId);
+    const ref = { sheet: s.sheet, row: s.row };
+    if (planned.has(p.id)) {
+      divergences.push({ code: "SUMMARY_SAME_PACKAGE", package: sp.name, packageNumber: p.number, packageName: p.name, refs: [ref] });
+      continue;
+    }
+    planned.add(p.id);
+    if (existingPlans.has(p.id)) {
+      planPlan.skip.push({ sale: sp.name, packageNumber: p.number, packageName: p.name });
+      continue;
+    }
+    if (s.category && p.priority != null && s.category !== p.priority) {
+      divergences.push({ code: "PLAN_PHASE_DIFFERS", package: sp.name, packageNumber: p.number, phase: s.category, priority: p.priority, refs: [ref] });
+    }
+    if (s.plannedOn && s.expectedOn && s.expectedOn < s.plannedOn) {
+      divergences.push({ code: "PLAN_EXPECTED_BEFORE_PLANNED", package: sp.name, packageNumber: p.number, plannedOn: s.plannedOn, expectedOn: s.expectedOn, refs: [ref] });
+    }
+    planPlan.create.push({
+      sale: sp.name,
+      packageId: p.id,
+      packageNumber: p.number,
+      packageName: p.name,
+      estimate: s.estimate,
+      replacement: s.replacement,
+      plannedOn: s.plannedOn,
+      expectedOn: s.expectedOn,
+      approvedOn: s.approvedOn,
+      statusNote: s.statusNote,
+      nextStep: s.nextStep,
+      refs: [ref]
+    });
+  }
+
   const byStage = {};
   for (const o of oppPlan.create) byStage[o.stage] = (byStage[o.stage] || 0) + 1;
   const summary = {
@@ -361,7 +502,10 @@ function buildSalesMapPlan({ rows, packages, companies, opportunities, mapping =
     opportunitiesSkipped: oppPlan.skip.length,
     closed: oppPlan.create.filter((o) => isClosed(o.stage)).length,
     offersLater: oppPlan.create.filter((o) => o.hasOffer).length,
-    byStage
+    byStage,
+    summaryRows: summaryRows.length,
+    plansNew: planPlan.create.length,
+    plansSkipped: planPlan.skip.length
   };
 
   const fingerprint = createHash("sha256")
@@ -372,19 +516,31 @@ function buildSalesMapPlan({ rows, packages, companies, opportunities, mapping =
         merge: [...parent.entries()].sort(),
         companies: companies.map((c) => [c.id, c.name]).sort(),
         opps: [...existingOpp].sort(),
-        packages: packages.map((p) => [p.id, p.status]).sort()
+        packages: packages.map((p) => [p.id, p.status, p.priority ?? null]).sort(),
+        plans: [...existingPlans].sort()
       })
     )
     .digest("hex");
 
   return {
-    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, packageId, chosen }) => ({ key, name, rows: n, sheets, suggestion, packageId, chosen })),
+    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, packageId, chosen, summary: s }) => ({
+      key,
+      name,
+      rows: n,
+      sheets,
+      suggestion,
+      packageId,
+      chosen,
+      phase: s?.category ?? null,
+      inSummary: Boolean(s)
+    })),
     companies: companyPlan,
     opportunities: oppPlan,
+    plans: planPlan,
     divergences,
     summary,
     fingerprint
   };
 }
 
-module.exports = { readSalesMap, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage };
+module.exports = { readSalesMap, readSummary, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage };

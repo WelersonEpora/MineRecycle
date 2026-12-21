@@ -1,6 +1,7 @@
 <template>
   <!-- Painel de vendas (2026-12-21): o espelho do Summary da planilha do cliente. Por pacote, até onde as empresas
-       chegaram; por empresa, a etapa de cada uma em cada pacote. Valores e datas do plano entram com as propostas. -->
+       chegaram e o plano de venda (estimativa, reposição, datas; etapa 2a); por empresa, a etapa de cada uma em cada
+       pacote. A melhor oferta entra com as propostas (etapa 2b). Valores só para a equipe. -->
   <div>
     <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
       <div class="flex-grow-1">
@@ -13,6 +14,12 @@
       {{ t('sales.totals.companies', { n: data.totals.companies }, data.totals.companies) }} ·
       {{ t('sales.totals.recentLinks', { n: data.totals.recentLinks }, data.totals.recentLinks) }} ·
       {{ t('sales.totals.proposals', { n: data.totals.proposals }, data.totals.proposals) }}
+      <template v-if="estimateTotal"> · {{ t('sales.totals.estimate', { value: f.money(estimateTotal, 'USD') }) }}</template>
+    </p>
+    <p v-if="data" class="small text-secondary mb-3">
+      <template v-if="data.rates">{{ t('sales.rates', { brl: rateText(data.rates.usdBrl, 'BRL'), usd: rateText(data.rates.eurUsd, 'USD'), date: f.date(data.rates.updatedAt), name: data.rates.updatedBy?.name || '—' }) }}</template>
+      <template v-else><i class="bi bi-exclamation-triangle text-warning"></i> {{ t('sales.noRates') }}</template>
+      <RouterLink :to="{ name: 'seller-settings' }" class="ms-1">{{ t('sales.changeRates') }}</RouterLink>
     </p>
 
     <ul class="nav nav-pills mb-3" role="tablist">
@@ -45,7 +52,14 @@
           <SortHeader v-model="sort" field="viewed" :label="t('sales.cols.viewed')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="visited" :label="t('sales.cols.visited')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="proposals" :label="t('sales.cols.proposals')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="estimateUsd" :label="t('salePlan.estimate')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="replacementUsd" :label="t('salePlan.replacement')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="plannedOn" :label="t('salePlan.plannedShort')" />
+          <SortHeader v-model="sort" field="expectedOn" :label="t('salePlan.expectedShort')" />
+          <SortHeader v-model="sort" field="delayDays" :label="t('salePlan.delay')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="approvedOn" :label="t('salePlan.approvedShort')" />
           <SortHeader v-model="sort" field="lastContactOn" :label="t('buyers.lastContact')" first-order="desc" />
+          <th style="min-width: 14rem">{{ t('salePlan.nextStep') }}</th>
         </tr>
       </template>
       <template v-else #head>
@@ -76,7 +90,21 @@
           <td class="text-end">
             {{ p.proposals || '' }}<i v-if="p.winner" class="bi bi-trophy text-success ms-1" :title="t('enums.stage.winner')"></i>
           </td>
+          <td class="text-end text-nowrap">
+            <template v-if="p.plan.estimate">{{ usdText(p.plan.estimate) }}<div v-if="p.plan.estimate.currency !== 'USD'" class="small text-secondary">{{ f.money(p.plan.estimate.amount, p.plan.estimate.currency) }}</div></template>
+          </td>
+          <td class="text-end text-nowrap">
+            <template v-if="p.plan.replacement">{{ usdText(p.plan.replacement) }}<div v-if="p.plan.replacement.currency !== 'USD'" class="small text-secondary">{{ f.money(p.plan.replacement.amount, p.plan.replacement.currency) }}</div></template>
+          </td>
+          <td class="small text-nowrap">{{ p.plan.plannedOn ? f.day(p.plan.plannedOn) : '' }}</td>
+          <td class="small text-nowrap">{{ p.plan.expectedOn ? f.day(p.plan.expectedOn) : '' }}</td>
+          <td class="small text-end text-nowrap" :class="{ 'text-danger': p.plan.delayDays > 0 }">{{ p.plan.delayDays ? t('salePlan.days', { n: p.plan.delayDays }, Math.abs(p.plan.delayDays)) : '' }}</td>
+          <td class="small text-nowrap">{{ p.plan.approvedOn ? f.day(p.plan.approvedOn) : '' }}</td>
           <td class="small text-nowrap">{{ p.lastContactOn ? f.day(p.lastContactOn) : '' }}</td>
+          <td class="small">
+            {{ p.plan.nextStep }}
+            <div v-if="p.plan.statusNote" class="text-secondary" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ p.plan.statusNote }}</div>
+          </td>
         </tr>
       </template>
       <template v-else>
@@ -121,6 +149,7 @@ import OpportunityModal from '../../components/seller/buyers/OpportunityModal.vu
 import { OPEN_STAGES, CLOSED_STAGES, STAGE_ORDER } from '../../components/seller/buyers/stages.js'
 import { filterPackages, filterRows, phases, responsibles } from '../../components/seller/buyers/dashboard.js'
 import { slicePage, sortItems } from '../../utils/pagination.js'
+import { intlLocale } from '../../i18n/locale.js'
 
 const f = useFormat()
 const t = f.t
@@ -142,7 +171,23 @@ const page = ref(1)
 const pageSize = ref(50)
 const opp = reactive({ show: false, id: null })
 
-const packages = computed(() => (data.value?.packages || []).map((p) => ({ ...p, responsibleName: p.responsible?.name || '' })))
+// Colunas do plano achatadas para ordenar; valor em dólar pelo câmbio (sem câmbio, real e euro não ordenam).
+const packages = computed(() =>
+  (data.value?.packages || []).map((p) => ({
+    ...p,
+    responsibleName: p.responsible?.name || '',
+    estimateUsd: p.plan.estimate?.usd ?? null,
+    replacementUsd: p.plan.replacement?.usd ?? null,
+    plannedOn: p.plan.plannedOn,
+    expectedOn: p.plan.expectedOn,
+    delayDays: p.plan.delayDays,
+    approvedOn: p.plan.approvedOn
+  }))
+)
+// Soma das estimativas dos pacotes da lista (com os filtros), em dólar.
+const estimateTotal = computed(() => (view.value === 'packages' ? list.value.reduce((n, p) => n + (p.estimateUsd || 0), 0) : 0))
+const usdText = (m) => (m.usd === null ? f.money(m.amount, m.currency) : f.money(m.usd, 'USD'))
+const rateText = (v, currency) => new Intl.NumberFormat(intlLocale(locale.value), { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v)
 const rows = computed(() =>
   (data.value?.rows || []).map((r) => ({
     ...r,

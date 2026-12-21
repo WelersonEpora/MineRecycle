@@ -11,8 +11,9 @@ function isResetPhrase(text) {
 
 // Tabelas apagadas, na ordem das dependências. Ficam usuários, configuração (contato comercial e o registro da
 // própria limpeza) e origens.
-// Funil de compradores e empresas (2026-12-20) também saem: o funil é sobre os pacotes apagados.
-const RESET_TABLES = ["buyer_opportunity_event", "buyer_opportunity", "buyer_company", "inquiry", "access_log", "access_link_package", "access_link", "lot_sale", "package_lot_event", "package_lot", "attachment", "package", "lot"];
+// Empresas compradoras e suas etapas nos pacotes (2026-12-20) e o plano de venda dos pacotes (2026-12-21) também
+// saem: são sobre os pacotes apagados. O câmbio fica (configuração).
+const RESET_TABLES = ["package_sale_plan", "buyer_opportunity_event", "buyer_opportunity", "buyer_company", "inquiry", "access_log", "access_link_package", "access_link", "lot_sale", "package_lot_event", "package_lot", "attachment", "package", "lot"];
 
 // Pastas do armazenamento com os arquivos dos anexos (as importações pendentes ficam: o órfão recolhe depois).
 const RESET_STORAGE_PREFIXES = ["packages", "lots"];

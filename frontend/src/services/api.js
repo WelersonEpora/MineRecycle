@@ -101,6 +101,10 @@ export const api = {
 
   // Processo de venda (2026-12-20): empresas compradoras e funil por pacote
   salesDashboard: () => data(http.get('/seller/sales-dashboard')),
+  salePlan: (packageId) => data(http.get(`/seller/packages/${packageId}/sale-plan`)),
+  updateSalePlan: (packageId, body) => data(http.put(`/seller/packages/${packageId}/sale-plan`, body)),
+  exchangeRates: () => data(http.get('/seller/exchange-rates')),
+  setExchangeRates: (body) => data(http.put('/seller/exchange-rates', body)),
   buyers: () => data(http.get('/seller/buyers')),
   buyer: (id) => data(http.get(`/seller/buyers/${id}`)),
   createBuyer: (body) => data(http.post('/seller/buyers', body)),

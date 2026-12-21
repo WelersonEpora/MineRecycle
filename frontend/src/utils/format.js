@@ -71,6 +71,15 @@ export function usedColumns(lines, columns) {
   return columns.filter((c) => lines.some((l) => l[c] !== null && l[c] !== undefined && l[c] !== ''))
 }
 
+// Valor com moeda (plano de venda, só a equipe vê): sem centavos, com o símbolo da moeda ("R$ 8.500.000",
+// "US$ 1,517,857" ou "$1,517,857", conforme o idioma). Vazio quando não há valor.
+export function formatMoney(amount, currency, intlLocale) {
+  if (amount === null || amount === undefined || amount === '' || !currency) return ''
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return ''
+  return new Intl.NumberFormat(intlLocale, { style: 'currency', currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(n)
+}
+
 // Número digitado num campo, no formato do idioma da tela: inglês "1,234.5", português "1.234,5".
 // -> número, null (vazio) ou NaN (inválido).
 export function parseLocaleNumber(text, intlLocale) {

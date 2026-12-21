@@ -23,6 +23,13 @@ function salesMap() {
     ]),
     "P1"
   );
+  const summary = XLSX.utils.aoa_to_sheet([
+    ["Category", "Package", "# Offers", "Estimate USD", "Replacement Value USD *", "Approval of Recommendation", "Estimated completion of sale", "Original Sales Plan", "Status", "Next Steps"],
+    [1, "Pipes", 0, 112000, 50000, "", "6-Dec-26", "9-Oct-26", "Waiting visits", "Call buyers"],
+    ["", "", "", 112000, 50000]
+  ]);
+  summary.D2.z = '"R$" #,##0';
+  XLSX.utils.book_append_sheet(wb, summary, "Summary");
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
 }
 
@@ -152,6 +159,36 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.ok(d.totals.recentLinks >= 1);
   });
 
+  await t.test("sale plan and exchange rates: the team sees values in the dashboard, the public never does", async () => {
+    assert.equal((await seller.get(`${api}/packages/${pumps.id}/sale-plan`)).data.exists, false);
+    assert.equal((await anon.get(`${api}/packages/${pumps.id}/sale-plan`)).status, 401);
+    assert.equal((await seller.put(`${api}/exchange-rates`, { json: { usdBrl: 0, eurUsd: 1.15 } })).status, 400);
+    const rates = (await seller.put(`${api}/exchange-rates`, { json: { usdBrl: 5.6, eurUsd: 1.15 } })).data;
+    assert.equal(rates.usdBrl, 5.6);
+    assert.ok(rates.updatedBy?.name);
+    assert.equal((await seller.put(`${api}/packages/${pumps.id}/sale-plan`, { json: { estimate: { amount: 10, currency: "GBP" } } })).status, 400);
+    const plan = (
+      await seller.put(`${api}/packages/${pumps.id}/sale-plan`, {
+        json: { estimate: { amount: "56000", currency: "BRL" }, replacement: { amount: 20000, currency: "USD" }, plannedOn: "2026-10-09", expectedOn: "2026-12-06", statusNote: "Offers received" }
+      })
+    ).data;
+    assert.equal(plan.exists, true);
+    assert.deepEqual(plan.estimate, { amount: 56000, currency: "BRL", usd: 10000 });
+    assert.equal(plan.delayDays, 58);
+    assert.ok(plan.updatedBy?.name);
+    // Só o que veio muda.
+    const next = (await seller.put(`${api}/packages/${pumps.id}/sale-plan`, { json: { nextStep: "Visit on Monday" } })).data;
+    assert.equal(next.statusNote, "Offers received");
+    assert.equal(next.nextStep, "Visit on Monday");
+
+    const d = (await seller.get(`${api}/sales-dashboard`)).data;
+    assert.equal(d.rates.usdBrl, 5.6);
+    assert.equal(d.packages.find((p) => p.id === pumps.id).plan.estimate.usd, 10000);
+    // O público e o comprador nunca recebem valores do plano.
+    const pub = JSON.stringify((await anon.get("/api/v1/catalog/packages/21")).data);
+    assert.ok(!/56000|estimate|replacement|exchange/i.test(pub));
+  });
+
   await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
     const res = await seller.del(`${api}/packages/${pumps.id}`);
     assert.equal(res.status, 409);
@@ -188,6 +225,11 @@ test("buyer companies, package funnel, company links and the sales map import", 
     const done = await admin.post(`${api}/sales-map-imports/${p.importId}/commit`, { json: { ...body, fingerprint: preview.fingerprint } });
     assert.equal(done.status, 200);
     assert.equal(done.data.summary.opportunitiesNew, 3);
+    assert.equal(done.data.summary.plansNew, 1);
+    const pipesPlan = (await seller.get(`${api}/packages/${pipes.id}/sale-plan`)).data;
+    assert.deepEqual(pipesPlan.estimate, { amount: 112000, currency: "BRL", usd: 20000 });
+    assert.equal(pipesPlan.expectedOn, "2026-12-06");
+    assert.equal(pipesPlan.nextStep, "Call buyers");
 
     const funnel = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows;
     const kappa = funnel.find((r) => r.company.name === "Kappa Metais");
@@ -203,6 +245,8 @@ test("buyer companies, package funnel, company links and the sales map import", 
     const again2 = (await admin.post(`${api}/sales-map-imports/${again.importId}/preview`, { json: body })).data;
     assert.equal(again2.summary.opportunitiesNew, 0);
     assert.equal(again2.summary.opportunitiesSkipped, 3);
+    assert.equal(again2.summary.plansNew, 0);
+    assert.equal(again2.summary.plansSkipped, 1);
     await admin.del(`${api}/sales-map-imports/${again.importId}`);
   });
 });

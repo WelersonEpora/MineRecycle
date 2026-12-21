@@ -1,7 +1,7 @@
 "use strict";
 
 const { QueryTypes } = require("sequelize");
-const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package } = require("../models");
+const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package, PackageSalePlan } = require("../models");
 const { NotFoundError, ConflictError } = require("../shared/errors");
 const { requiredString, optionalString, oneOf, uuid, fail } = require("../shared/validate");
 const { STAGES, NDA_STATUSES, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
@@ -315,8 +315,9 @@ async function removeOpportunity(id) {
 
 // ---------------------------------------------------------------- painel de vendas
 
-// Pacotes do painel: os que têm empresa e os que estão à venda (ativo, em negociação, aguardando liberação), mesmo
-// sem empresa ainda. Valores, estimativas e datas do plano entram na etapa 2.
+// Pacotes do painel: os que têm empresa, os que têm plano de venda e os que estão à venda (ativo, em negociação,
+// aguardando liberação), mesmo sem empresa ainda. O plano (etapa 2a) traz estimativa, reposição e datas; as propostas
+// com valor entram na etapa 2b.
 const DASHBOARD_STATUSES = ["active", "under_negotiation", "awaiting_release"];
 
 async function salesDashboard() {
@@ -324,7 +325,8 @@ async function salesDashboard() {
     `SELECT p.id, p.number, p.name, p.status, u.id AS "responsibleId", u.name AS "responsibleName",
             (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
        FROM package p LEFT JOIN app_user u ON u.id = p.responsible_id
-      WHERE p.status IN (:statuses) OR EXISTS (SELECT 1 FROM buyer_opportunity o WHERE o.package_id = p.id)`,
+      WHERE p.status IN (:statuses) OR EXISTS (SELECT 1 FROM buyer_opportunity o WHERE o.package_id = p.id)
+         OR EXISTS (SELECT 1 FROM package_sale_plan sp WHERE sp.package_id = p.id)`,
     { replacements: { statuses: DASHBOARD_STATUSES }, type: QueryTypes.SELECT }
   );
   const opps = await sequelize.query(
@@ -351,6 +353,9 @@ async function salesDashboard() {
     { type: QueryTypes.SELECT }
   );
 
+  const salePlans = require("./sale-plan.service");
+  const rates = await salePlans.getRates();
+  const plans = new Map((await PackageSalePlan.findAll()).map((sp) => [sp.packageId, sp]));
   const key = (companyId, packageId) => `${companyId}:${packageId}`;
   const linkSet = new Set(linked.map((l) => key(l.companyId, l.packageId)));
   const viewMap = new Map(views.map((v) => [key(v.companyId, v.packageId), { count: v.count, last: v.last }]));
@@ -381,7 +386,7 @@ async function salesDashboard() {
     const list = byPackage.get(p.id);
     const progress = packageProgress(list.map((r) => ({ stage: r.stage, hasLink: r.hasLink, hasViewed: Boolean(r.views), visited: r.visited })));
     const lastContactOn = list.map((r) => r.lastContactOn).filter(Boolean).sort().pop() || null;
-    return { ...pkgBrief.get(p.id), ...progress, stages: stageCounts(list.map((r) => r.stage)), lastContactOn };
+    return { ...pkgBrief.get(p.id), ...progress, stages: stageCounts(list.map((r) => r.stage)), lastContactOn, plan: salePlans.planDto(plans.get(p.id), rates) };
   });
 
   return {
@@ -392,7 +397,8 @@ async function salesDashboard() {
       proposals: packageRows.reduce((n, p) => n + p.proposals, 0)
     },
     packages: packageRows,
-    rows
+    rows,
+    rates
   };
 }
 

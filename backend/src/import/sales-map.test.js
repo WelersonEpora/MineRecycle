@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const XLSX = require("xlsx");
-const { readSalesMap, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage } = require("./sales-map");
+const { readSalesMap, readSummary, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage } = require("./sales-map");
 const { normalizeName } = require("../domain/buyer-funnel");
 
 // Planilha fictícia no formato da de acompanhamento: título, cabeçalho, blocos com o pacote só na primeira linha,
@@ -142,4 +142,66 @@ test("the plan merges repeated rows, keeps the existing data and lists the diver
   assert.ok(again.companies.existing.some((c) => c.id === "c-beta"));
   assert.ok(again.opportunities.skip.some((o) => o.company === "Beta Sucatas" && o.packageNumber === 8));
   assert.ok(again.opportunities.create.some((o) => o.company === "Beta Sucatas" && o.packageId === "p-plant"));
+});
+
+// Aba de resumo fictícia, como a Summary do cliente: valores em dólar ou em reais (pelo formato da célula), datas do
+// Excel ou em texto, e a linha de totais sem pacote no fim.
+function summaryWorkbook() {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["", "", 5.6],
+    ["Category", "Package", "# Offers", "Estimate USD", "Replacement Value USD *", "Approval of Recommendation", "Estimated completion of sale", "Original Sales Plan", "Status", "Next Steps", "Responsible"],
+    [1, "Wires", 3, 150000, 200000, 46309, 46362, 46304, "Offers received", "Prepare recommendation", "Team A"],
+    [3, "Pumps", 0, 47500, 0, "", "3-Feb-27", "3-Feb-27", "", "", "Team A"],
+    [3, "Wires", 0, 1000, "", "", "", "", "", "", ""],
+    [2, "Whole Plant", 1, "", 70000, "", 46030, 46258, "On hold", "", ""],
+    ["", "", "", 198500, 270000]
+  ]);
+  ws.D4.z = '"R$" #,##0';
+  XLSX.utils.book_append_sheet((summaryWorkbook.wb = XLSX.utils.book_new()), ws, "Summary");
+  return XLSX.read(XLSX.write(summaryWorkbook.wb, { type: "buffer", bookType: "xlsx" }), { type: "buffer" });
+}
+
+test("reads the summary sheet: one sale per row, currency by the cell format, until the totals row", () => {
+  const rows = readSummary(summaryWorkbook());
+  assert.equal(rows.length, 4);
+  const [wires, pumps, , plant] = rows;
+  assert.deepEqual(wires.estimate, { amount: 150000, currency: "USD" });
+  assert.equal(wires.approvedOn, "2026-10-14");
+  assert.equal(wires.expectedOn, "2026-12-06");
+  assert.equal(wires.plannedOn, "2026-10-09");
+  assert.equal(wires.statusNote, "Offers received");
+  assert.equal(wires.nextStep, "Prepare recommendation");
+  assert.equal(wires.category, 1);
+  assert.deepEqual(pumps.estimate, { amount: 47500, currency: "BRL" });
+  assert.equal(pumps.replacement, null); // zero = sem valor
+  assert.equal(pumps.expectedOn, "2027-02-03");
+  assert.equal(plant.estimate, null);
+  assert.equal(plant.row, 6);
+});
+
+test("the summary becomes the sale plan of the mapped package, only where there is none yet", () => {
+  const summaryRows = readSummary(summaryWorkbook());
+  const packages = [
+    { id: "p-wire", number: 8, name: "Wire", sourceValue: "Wires", status: "active", priority: 1 },
+    { id: "p-pump", number: 9, name: "Pumps", sourceValue: null, status: "draft", priority: 2 },
+    { id: "p-plant", number: 40, name: "Processing plant", sourceValue: null, status: "draft", priority: 2 }
+  ];
+  const base = { rows: [], summaryRows, packages, companies: [], opportunities: [] };
+  const plan = buildSalesMapPlan({ ...base, mapping: { [normalizeName("Whole Plant")]: "p-plant" } });
+  // A segunda "Wires" (fase 3) é outra entrada; sugerida para o mesmo pacote, vale a primeira.
+  assert.ok(plan.packages.some((p) => p.name === "Wires (fase 3)" && p.inSummary && p.phase === 3));
+  assert.ok(plan.divergences.some((d) => d.code === "SUMMARY_SAME_PACKAGE" && d.package === "Wires (fase 3)"));
+  assert.deepEqual(plan.plans.create.map((p) => p.packageNumber).sort(), [40, 8, 9].sort());
+  const wires = plan.plans.create.find((p) => p.packageId === "p-wire");
+  assert.equal(wires.estimate.amount, 150000);
+  // Fase do resumo diferente da prioridade dos lotes; previsto antes do planejado.
+  assert.ok(plan.divergences.some((d) => d.code === "PLAN_PHASE_DIFFERS" && d.packageNumber === 9 && d.phase === 3 && d.priority === 2));
+  assert.ok(plan.divergences.some((d) => d.code === "PLAN_EXPECTED_BEFORE_PLANNED" && d.packageNumber === 40));
+  assert.equal(plan.summary.plansNew, 3);
+
+  // Pacote que já tem plano: fica como está.
+  const again = buildSalesMapPlan({ ...base, plans: ["p-wire"], mapping: { [normalizeName("Whole Plant")]: "p-plant" } });
+  assert.ok(again.plans.skip.some((p) => p.packageNumber === 8));
+  assert.ok(!again.plans.create.some((p) => p.packageId === "p-wire"));
+  assert.notEqual(again.fingerprint, plan.fingerprint);
 });
