@@ -349,12 +349,20 @@ test("lot import", { skip }, async (t) => {
     const facets = (await seller.get("/api/v1/seller/lots/facets")).data;
     assert.deepEqual(facets.priority, [{ value: 1, count: 1 }, { value: 2, count: 1 }, { value: 3, count: 2 }, { value: null, count: 1 }]);
 
-    // Lista de pacotes do vendedor: a prioridade do pacote é a menor entre os lotes; filtro por ela.
+    // Fase do pacote (2026-12-22): campo do pacote, não vem da prioridade dos lotes. Nasce vazia; o vendedor define
+    // (em massa ou no pacote), filtra por ela, e ela fica só com a equipe.
     const water = await pkgBy("linked_system", "Water System");
     const packages = (await seller.get("/api/v1/seller/packages")).data;
-    assert.equal(packages.find((p) => p.id === water.id).priority, 1);
-    assert.ok((await seller.get("/api/v1/seller/packages?priority=1")).data.some((p) => p.id === water.id));
-    assert.ok(!(await seller.get("/api/v1/seller/packages?priority=2")).data.some((p) => p.id === water.id));
+    assert.equal(packages.find((p) => p.id === water.id).phase, null);
+    assert.ok((await seller.get("/api/v1/seller/packages?phase=-")).data.some((p) => p.id === water.id));
+    assert.equal((await seller.post("/api/v1/seller/packages/phase", { json: { packageIds: [water.id], phase: "3" } })).data.updated, 1);
+    assert.ok((await seller.get("/api/v1/seller/packages?phase=3")).data.some((p) => p.id === water.id));
+    assert.ok(!(await seller.get("/api/v1/seller/packages?phase=1")).data.some((p) => p.id === water.id));
+    const badPhase = await seller.post("/api/v1/seller/packages/phase", { json: { packageIds: [water.id], phase: "P2" } });
+    assert.equal(badPhase.data.error.code, "PACKAGE_PHASE_INVALID");
+    assert.equal((await seller.patch(`/api/v1/seller/packages/${water.id}`, { json: { phase: 1 } })).data.phase, 1);
+    assert.equal((await seller.get(`/api/v1/seller/packages/${water.id}`)).data.phase, 1);
+    assert.equal((await seller.post("/api/v1/seller/packages/phase", { json: { packageIds: [water.id], phase: "" } })).data.updated, 1);
 
     // Edição em massa e por lote.
     const [l2, l3, l5] = await Promise.all(["L-2", "L-3", "L-5"].map(byNumber));

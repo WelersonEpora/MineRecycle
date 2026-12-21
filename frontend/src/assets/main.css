@@ -1202,9 +1202,36 @@ body {
   color: var(--mr-muted);
 }
 
-/* Painel lateral do Painel de vendas (detalhes da venda, 2026-12-21): sem fundo escuro, para a tabela continuar à vista
-   e clicável; fica abaixo das janelas (1050). */
+/* Painel lateral do Painel de vendas (detalhes da venda, 2026-12-21): fundo escuro leve (a tabela continua legível) e
+   clicar fora fecha; fica abaixo das janelas (1050), que fecham primeiro. */
+.mr-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1039;
+  background: rgba(15, 20, 25, 0.3);
+  animation: mr-fade-in 0.15s ease-out;
+}
+body.mr-drawer-open {
+  overflow: hidden;
+}
+@keyframes mr-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mr-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-drawer,
+  .mr-drawer-backdrop {
+    animation: none !important;
+  }
+}
 .mr-drawer {
+  animation: mr-slide-in 0.2s ease-out;
   position: fixed;
   top: 0;
   right: 0;
@@ -1244,4 +1271,25 @@ body {
 }
 .mr-pkg-link:hover .bi {
   opacity: 1;
+}
+
+/* Selos de NDA e minuta de contrato (2026-12-22). */
+.mr-deal-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.15em 0.45em;
+}
+
+/* Painel lateral do Mapa de Vendas: cada empresa é um tbody (linha principal e a das observações, OBs e Status da
+   planilha); o destaque do mouse vale para as duas. */
+.mr-drawer-companies > tbody:hover > tr > * { --bs-table-bg-state: var(--bs-table-hover-bg); }
+.mr-drawer-companies > tbody > tr.mr-has-note > * { border-bottom-width: 0; }
+.mr-drawer-companies > tbody > tr.mr-note-row > td { padding-top: 0; }
+.mr-note-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
 }

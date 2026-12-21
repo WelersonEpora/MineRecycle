@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const XLSX = require("xlsx");
-const { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage } = require("./sales-map");
+const { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, rankPackages, similarCompanies, deriveStage } = require("./sales-map");
 const { normalizeName } = require("../domain/buyer-funnel");
 
 // Planilha fictícia no formato da de acompanhamento: título, cabeçalho, blocos com o pacote só na primeira linha,
@@ -79,6 +79,30 @@ test("the stage comes from what the sheet says", () => {
   assert.equal(deriveStage(e({ offer: 5, status: ["Partial offer - not considered"] })), "not_considered");
 });
 
+test("recommendations when there is no single suggestion: the most similar packages, best first", () => {
+  const list = [
+    { id: "a", number: 3, name: "Electrical panels and transformers", sourceValue: null, status: "active" },
+    { id: "b", number: 4, name: "Electrical cables", sourceValue: null, status: "draft" },
+    { id: "c", number: 5, name: "Office furniture", sourceValue: null, status: "active" },
+    { id: "d", number: 6, name: "Pumps", sourceValue: "Process pumps and valves", status: "active" }
+  ];
+  const ids = (name) => rankPackages(name, list).map((c) => c.id);
+  assert.deepEqual(ids("Transformers & Panels"), ["a"]);
+  // Duas candidatas: as duas, da mais parecida para a menos.
+  assert.deepEqual(ids("Electrical"), ["b", "a"]);
+  // Palavra que começa a outra ("valve" / "valves") e o valor de origem também contam.
+  assert.deepEqual(ids("Valves"), ["d"]);
+  assert.deepEqual(ids("Kitchen"), []);
+  assert.equal(rankPackages("Electrical", list)[0].number, 4);
+  // No plano: só para nome sem sugestão única, e nada é escolhido sozinho.
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Package", "Company"], ["Electrical", "Kappa"]]), "P1");
+  const rows = readSalesMap(wb);
+  const plan = buildSalesMapPlan({ rows, packages: list, companies: [], opportunities: [] });
+  assert.deepEqual(plan.packages[0].candidates.map((c) => c.id), ["b", "a"]);
+  assert.equal(plan.packages[0].packageId, null);
+});
+
 test("package suggestions: same name or source value (also plural), or a single partial match", () => {
   assert.equal(suggestPackage("WIRES", PACKAGES).id, "p-wire");
   assert.equal(suggestPackage("Wires and Cables", PACKAGES).id, "p-wire");
@@ -119,7 +143,10 @@ test("the plan merges repeated rows, keeps the existing data and lists the diver
   assert.equal(byCompany("Zeta", "p-wire").stage, "mapped");
   assert.equal(byCompany("Eta Ferro", "p-plant").stage, "visited");
   assert.equal(byCompany("Eta Ferro", "p-plant").lastContactOn, "2026-09-03");
-  assert.match(byCompany("Delta Trading", "p-wire").note, /CT: TRUE/);
+  // CT verdadeiro = minuta de contrato "de acordo" (não vai mais para a observação).
+  assert.equal(byCompany("Delta Trading", "p-wire").contractStatus, "agreed");
+  assert.doesNotMatch(byCompany("Delta Trading", "p-wire").note || "", /CT/);
+  assert.equal(byCompany("Zeta", "p-wire").contractStatus, "none");
 
   const beta = plan.companies.create.find((c) => c.name === "Beta Sucatas");
   assert.equal(beta.ndaStatus, "sent");
@@ -163,6 +190,15 @@ test("the plan merges repeated rows, keeps the existing data and lists the diver
   assert.ok(withProposal.proposals.skip.some((x) => x.company === "Épsilon"));
   assert.ok(!withProposal.proposals.create.some((x) => x.company === "Épsilon"));
   assert.notEqual(noProposal.fingerprint, withProposal.fingerprint);
+
+  // CT numa linha que já existe: preenche só se ainda não há minuta marcada na tela.
+  const delta = { companies: [{ id: "c-delta", name: "Delta Trading" }] };
+  const blank = buildSalesMapPlan({ ...base, ...delta, opportunities: [{ companyId: "c-delta", packageId: "p-wire", contractStatus: "none" }] });
+  assert.deepEqual(blank.contracts.fill.map((x) => [x.companyId, x.packageId]), [["c-delta", "p-wire"]]);
+  assert.equal(blank.summary.contractsFilled, 1);
+  const marked = buildSalesMapPlan({ ...base, ...delta, opportunities: [{ companyId: "c-delta", packageId: "p-wire", contractStatus: "sent" }] });
+  assert.equal(marked.contracts.fill.length, 0);
+  assert.notEqual(blank.fingerprint, marked.fingerprint);
 });
 
 // Matriz de preços por kg, como a aba Support Facilities: 1ª célula vazia, empresas no cabeçalho, valores em R$.
@@ -283,9 +319,9 @@ test("reads the summary sheet: one sale per row, currency by the cell format, un
 test("the summary becomes the sale plan of the mapped package, only where there is none yet", () => {
   const summaryRows = readSummary(summaryWorkbook());
   const packages = [
-    { id: "p-wire", number: 8, name: "Wire", sourceValue: "Wires", status: "active", priority: 1 },
-    { id: "p-pump", number: 9, name: "Pumps", sourceValue: null, status: "draft", priority: 2 },
-    { id: "p-plant", number: 40, name: "Processing plant", sourceValue: null, status: "draft", priority: 2 }
+    { id: "p-wire", number: 8, name: "Wire", sourceValue: "Wires", status: "active", phase: 1 },
+    { id: "p-pump", number: 9, name: "Pumps", sourceValue: null, status: "draft", phase: 2 },
+    { id: "p-plant", number: 40, name: "Processing plant", sourceValue: null, status: "draft", phase: null }
   ];
   const base = { rows: [], summaryRows, packages, companies: [], opportunities: [] };
   const plan = buildSalesMapPlan({ ...base, mapping: { [normalizeName("Whole Plant")]: "p-plant" } });
@@ -295,8 +331,11 @@ test("the summary becomes the sale plan of the mapped package, only where there 
   assert.deepEqual(plan.plans.create.map((p) => p.packageNumber).sort(), [40, 8, 9].sort());
   const wires = plan.plans.create.find((p) => p.packageId === "p-wire");
   assert.equal(wires.estimate.amount, 150000);
-  // Fase do resumo diferente da prioridade dos lotes; previsto antes do planejado.
-  assert.ok(plan.divergences.some((d) => d.code === "PLAN_PHASE_DIFFERS" && d.packageNumber === 9 && d.phase === 3 && d.priority === 2));
+  // Fase do pacote (2026-12-22): a "Category" preenche só o pacote sem fase; diferente da que ele tem, divergência.
+  assert.deepEqual(plan.phases.fill.map((x) => [x.packageId, x.phase]), [["p-plant", 2]]);
+  assert.equal(plan.summary.phasesFilled, 1);
+  assert.ok(plan.divergences.some((d) => d.code === "PLAN_PHASE_DIFFERS" && d.packageNumber === 9 && d.phase === 3 && d.packagePhase === 2));
+  // Previsto antes do planejado.
   assert.ok(plan.divergences.some((d) => d.code === "PLAN_EXPECTED_BEFORE_PLANNED" && d.packageNumber === 40));
   assert.equal(plan.summary.plansNew, 3);
 
@@ -304,5 +343,8 @@ test("the summary becomes the sale plan of the mapped package, only where there 
   const again = buildSalesMapPlan({ ...base, plans: ["p-wire"], mapping: { [normalizeName("Whole Plant")]: "p-plant" } });
   assert.ok(again.plans.skip.some((p) => p.packageNumber === 8));
   assert.ok(!again.plans.create.some((p) => p.packageId === "p-wire"));
+  // A fase não depende do plano: preenche mesmo em pacote que já tem plano.
+  const planned = buildSalesMapPlan({ ...base, plans: ["p-plant"], mapping: { [normalizeName("Whole Plant")]: "p-plant" } });
+  assert.deepEqual(planned.phases.fill.map((x) => x.packageId), ["p-plant"]);
   assert.notEqual(again.fingerprint, plan.fingerprint);
 });

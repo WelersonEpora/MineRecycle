@@ -1,9 +1,9 @@
-// Filtros da lista de pacotes do vendedor, refletidos na URL (?status=&level=&originId=&site=&priority=&responsible=&q=) para a lista
+// Filtros da lista de pacotes do vendedor, refletidos na URL (?status=&level=&originId=&site=&phase=&responsible=&q=) para a lista
 // voltar filtrada depois de abrir um pacote e para o link poder ser passado a um colega. Regras puras, sem Vue.
 // Nível = de onde veio o pacote (sistema, família, subfamília ou montado pelo vendedor); site = onde estão os lotes.
 // Responsável (2026-11-26): '' = todos, 'me' = meus pacotes, 'none' = sem responsável, ou o id de um usuário.
-// Prioridade (2026-12-17): a do pacote (a menor entre os lotes), um número ou '-' (sem prioridade); filtrada na API.
-export const EMPTY_SELLER_FILTERS = { status: '', level: '', originId: '', site: '', priority: '', responsible: '', q: '' }
+// Fase (2026-12-22; antes a prioridade, a menor entre os lotes): campo do pacote, um número ou '-' (sem fase); filtrada na API.
+export const EMPTY_SELLER_FILTERS = { status: '', level: '', originId: '', site: '', phase: '', responsible: '', q: '' }
 
 export function sellerFiltersFromQuery(query) {
   const one = (v) => String((Array.isArray(v) ? v[0] : v) || '')
@@ -12,7 +12,7 @@ export function sellerFiltersFromQuery(query) {
     level: one(query.level),
     originId: one(query.originId),
     site: one(query.site).slice(0, 120),
-    priority: /^(\d{1,2}|-)$/.test(one(query.priority)) ? one(query.priority) : '',
+    phase: /^(\d{1,2}|-)$/.test(one(query.phase)) ? one(query.phase) : '',
     responsible: one(query.responsible).slice(0, 36),
     q: one(query.q).slice(0, 100)
   }
@@ -20,7 +20,7 @@ export function sellerFiltersFromQuery(query) {
 
 export function sellerFiltersToQuery(f) {
   const q = {}
-  for (const k of ['status', 'level', 'originId', 'site', 'priority', 'responsible']) if (f[k]) q[k] = f[k]
+  for (const k of ['status', 'level', 'originId', 'site', 'phase', 'responsible']) if (f[k]) q[k] = f[k]
   if (f.q.trim()) q.q = f.q.trim()
   return q
 }

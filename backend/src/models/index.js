@@ -51,6 +51,8 @@ const Package = sequelize.define(
     status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "draft" },
     // Responsável pelo pacote (2026-11-26, opcional): o contato dele aparece na página do pacote.
     responsibleId: { type: DataTypes.UUID },
+    // Fase da venda (2026-12-22): 1 a 99 (CHECK no banco), opcional; só a equipe vê.
+    phase: { type: DataTypes.SMALLINT },
     createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },
@@ -142,9 +144,10 @@ const Attachment = sequelize.define(
   "Attachment",
   {
     id,
-    // Do pacote ou do lote, nunca dos dois (CHECK no banco).
+    // Do pacote, do lote ou de uma proposta (documento da proposta, 2026-12-22): sempre um só (CHECK no banco).
     packageId: { type: DataTypes.UUID },
     lotId: { type: DataTypes.UUID },
+    proposalId: { type: DataTypes.UUID },
     kind: { type: DataTypes.STRING(16), allowNull: false },
     visibility: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "restricted" },
     title: { type: DataTypes.STRING(200) },
@@ -273,6 +276,10 @@ const BuyerOpportunity = sequelize.define(
     lastContactOn: { type: DataTypes.DATEONLY },
     nextStep: { type: DataTypes.STRING(300) },
     note: { type: DataTypes.TEXT },
+    // Minuta de contrato (o "CT" da planilha, 2026-12-22): none, sent, agreed (CHECK no banco).
+    contractStatus: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "none" },
+    contractSentOn: { type: DataTypes.DATEONLY },
+    contractAgreedOn: { type: DataTypes.DATEONLY },
     createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },
@@ -396,5 +403,6 @@ BuyerOpportunityEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
 BuyerOpportunity.hasMany(BuyerProposal, { foreignKey: "opportunityId", as: "proposals" });
 BuyerProposal.belongsTo(BuyerOpportunity, { foreignKey: "opportunityId", as: "opportunity" });
 BuyerProposal.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
+BuyerProposal.hasMany(Attachment, { foreignKey: "proposalId", as: "documents" });
 
 module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan, BuyerProposal };

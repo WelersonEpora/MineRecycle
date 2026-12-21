@@ -1,6 +1,8 @@
 <template>
   <!-- Uma empresa num pacote (2026-12-20): etapa, encerramento, visita, próximo passo, nota, contatos e
-       histórico. As etapas automáticas aparecem marcadas; o vendedor também pode escolhê-las para corrigir. -->
+       histórico. As etapas automáticas aparecem marcadas; o vendedor também pode escolhê-las para corrigir.
+       NDA (da empresa, vale para todos os pacotes) e minuta de contrato (desta empresa neste pacote; o "CT" da
+       planilha), 2026-12-22: marcar "Vencedora" sem a minuta de acordo pede confirmação. -->
   <ModalDialog :show="show" :title="o ? o.company.name : t('common.loading')" size="lg" scrollable @update:show="emit('update:show', $event)">
     <p v-if="!o && !error" class="text-secondary small">{{ t('common.loading') }}</p>
     <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
@@ -10,7 +12,6 @@
           <div>{{ t('seller.fields.number') }} {{ o.package.number }} · {{ o.package.name }}</div>
           <div>
             {{ [o.company.contactName, o.company.email, o.company.phone].filter(Boolean).join(' · ') || t('buyers.noContact') }}
-            · {{ t('buyers.fields.nda') }}: {{ t(`enums.nda.${o.company.ndaStatus}`) }}<template v-if="o.company.ndaDate"> ({{ f.day(o.company.ndaDate) }})</template>
           </div>
         </div>
         <RouterLink class="btn btn-sm btn-outline-secondary" :to="{ name: 'seller-buyer', params: { id: o.company.id } }" @click="emit('update:show', false)">{{ t('buyers.companyPage') }}</RouterLink>
@@ -29,6 +30,31 @@
       <p class="small text-secondary">{{ t('buyers.stageHint') }}</p>
 
       <div class="row g-3 mb-3">
+        <div class="col-sm-5">
+          <label class="form-label small mb-1" for="mr-opp-nda">{{ t('buyers.fields.nda') }} <span class="text-secondary">· {{ t('buyers.ndaAllPackagesShort') }}</span></label>
+          <div class="d-flex gap-2">
+            <select id="mr-opp-nda" v-model="form.ndaStatus" class="form-select form-select-sm">
+              <option v-for="n in NDA_STATUSES" :key="n" :value="n">{{ t(`enums.nda.${n}`) }}</option>
+            </select>
+            <input v-if="form.ndaStatus !== 'none'" v-model="form.ndaDate" type="date" class="form-control form-control-sm" :aria-label="t('buyers.fields.ndaDate')" :title="t('buyers.fields.ndaDate')" />
+          </div>
+        </div>
+        <div class="col-sm-7">
+          <label class="form-label small mb-1" for="mr-opp-contract">{{ t('buyers.contract') }}<HelpTip :text="t('buyers.contractHelp')" :label="t('seller.fields.help', { field: t('buyers.contract') })" /></label>
+          <div class="d-flex flex-wrap gap-2">
+            <select id="mr-opp-contract" v-model="form.contractStatus" class="form-select form-select-sm" style="max-width: 11rem">
+              <option v-for="c in CONTRACT_STATUSES" :key="c" :value="c">{{ t(`enums.contract.${c}`) }}</option>
+            </select>
+            <label v-if="form.contractStatus !== 'none'" class="d-flex align-items-center gap-1 small text-secondary mb-0">
+              {{ t('buyers.contractSentOn') }}
+              <input v-model="form.contractSentOn" type="date" class="form-control form-control-sm" style="max-width: 10rem" />
+            </label>
+            <label v-if="form.contractStatus === 'agreed'" class="d-flex align-items-center gap-1 small text-secondary mb-0">
+              {{ t('buyers.contractAgreedOn') }}
+              <input v-model="form.contractAgreedOn" type="date" class="form-control form-control-sm" style="max-width: 10rem" />
+            </label>
+          </div>
+        </div>
         <div class="col-sm-4">
           <div class="small text-secondary">{{ t('buyers.linkAccess') }}</div>
           <div class="small">
@@ -93,7 +119,8 @@ import { confirmDialog } from '../../../composables/useDialog.js'
 import { api } from '../../../services/api.js'
 import { dateInputValue } from '../../../utils/format.js'
 import ModalDialog from '../../ModalDialog.vue'
-import { OPEN_STAGES, CLOSED_STAGES, AUTO_STAGES } from './stages.js'
+import HelpTip from '../../HelpTip.vue'
+import { OPEN_STAGES, CLOSED_STAGES, AUTO_STAGES, NDA_STATUSES, CONTRACT_STATUSES } from './stages.js'
 import ProposalsSection from './ProposalsSection.vue'
 
 const props = defineProps({
@@ -106,19 +133,42 @@ const t = f.t
 const o = ref(null)
 const error = ref('')
 const busy = ref(false)
-const form = reactive({ visited: false, visitedOn: '', nextStep: '', note: '' })
+const form = reactive({ visited: false, visitedOn: '', nextStep: '', note: '', ndaStatus: 'none', ndaDate: '', contractStatus: 'none', contractSentOn: '', contractAgreedOn: '' })
 const contact = reactive({ on: dateInputValue(0), text: '' })
 
 const passed = (s) => o.value && OPEN_STAGES.indexOf(s) < OPEN_STAGES.indexOf(o.value.stage)
+const ndaDirty = computed(() => o.value && (form.ndaStatus !== o.value.company.ndaStatus || (form.ndaStatus !== 'none' && (form.ndaDate || null) !== (o.value.company.ndaDate || null))))
+const contractDirty = computed(() => {
+  const c = o.value?.contract
+  if (!c) return false
+  if (form.contractStatus !== c.status) return true
+  if (c.status === 'none') return false
+  return (form.contractSentOn || null) !== c.sentOn || (c.status === 'agreed' && (form.contractAgreedOn || null) !== c.agreedOn)
+})
 const dirty = computed(
   () =>
     o.value &&
-    (form.visited !== o.value.visited || (form.visitedOn || null) !== o.value.visitedOn || (form.nextStep || null) !== o.value.nextStep || (form.note || null) !== o.value.note)
+    (form.visited !== o.value.visited ||
+      (form.visitedOn || null) !== o.value.visitedOn ||
+      (form.nextStep || null) !== o.value.nextStep ||
+      (form.note || null) !== o.value.note ||
+      ndaDirty.value ||
+      contractDirty.value)
 )
 
 function fill(data) {
   o.value = data
-  Object.assign(form, { visited: data.visited, visitedOn: data.visitedOn || '', nextStep: data.nextStep || '', note: data.note || '' })
+  Object.assign(form, {
+    visited: data.visited,
+    visitedOn: data.visitedOn || '',
+    nextStep: data.nextStep || '',
+    note: data.note || '',
+    ndaStatus: data.company.ndaStatus,
+    ndaDate: data.company.ndaDate || '',
+    contractStatus: data.contract.status,
+    contractSentOn: data.contract.sentOn || '',
+    contractAgreedOn: data.contract.agreedOn || ''
+  })
 }
 
 async function load() {
@@ -163,9 +213,29 @@ function onProposals(data) {
   emit('changed')
 }
 
-const setStage = (stage) => stage !== o.value.stage && run(() => api.updateOpportunity(o.value.id, { stage }))
+// Vencedora sem a minuta de contrato de acordo: confirma (o vendedor deve apresentar a minuta antes de fechar).
+async function setStage(stage) {
+  if (stage === o.value.stage) return
+  if (stage === 'winner' && o.value.contract.status !== 'agreed') {
+    const ok = await confirmDialog({
+      title: t('buyers.winnerNoContractTitle'),
+      message: t('buyers.winnerNoContract', { status: t(`enums.contract.${o.value.contract.status}`) }),
+      confirmLabel: t('buyers.winnerAnyway')
+    })
+    if (!ok) return
+  }
+  await run(() => api.updateOpportunity(o.value.id, { stage }))
+}
+// O NDA é da empresa (vale para todos os pacotes): grava na empresa e depois a linha.
 const save = () =>
-  run(() => api.updateOpportunity(o.value.id, { visited: form.visited, visitedOn: form.visited ? form.visitedOn || null : null, nextStep: form.nextStep, note: form.note }))
+  run(async () => {
+    if (ndaDirty.value) await api.updateBuyer(o.value.company.id, { ndaStatus: form.ndaStatus, ndaDate: form.ndaStatus === 'none' ? null : form.ndaDate || null })
+    const body = { visited: form.visited, visitedOn: form.visited ? form.visitedOn || null : null, nextStep: form.nextStep, note: form.note }
+    if (contractDirty.value) {
+      body.contract = { status: form.contractStatus, sentOn: form.contractSentOn || null, agreedOn: form.contractStatus === 'agreed' ? form.contractAgreedOn || null : null }
+    }
+    return api.updateOpportunity(o.value.id, body)
+  })
 async function addContact() {
   if (!contact.text.trim()) return
   await run(() => api.addOpportunityContact(o.value.id, { on: contact.on || null, text: contact.text }))
@@ -198,6 +268,7 @@ function eventText(e) {
   if (e.kind === 'stage') return e.fromStage ? t('buyers.events.stageChange', { from: stage(e.fromStage), to: stage(e.toStage) }) : t('buyers.events.entered', { to: stage(e.toStage) })
   if (e.kind === 'import') return t('buyers.events.imported', { to: stage(e.toStage), rows: e.text || '' })
   if (e.kind === 'proposal') return t('buyers.events.proposal', { version: e.text || '' })
+  if (e.kind === 'contract') return t('buyers.events.contract', { status: t(`enums.contract.${e.text}`) })
   return t('buyers.events.contact', { text: e.text })
 }
 </script>

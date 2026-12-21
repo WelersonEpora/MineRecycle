@@ -69,4 +69,21 @@ function packageProgress(rows) {
   return out;
 }
 
-module.exports = { OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress };
+// Minuta de contrato (o "CT" da planilha de acompanhamento, 2026-12-22): da empresa em cada pacote. Antes de fechar, o
+// vendedor apresenta a minuta e marca se o comprador está de acordo; marcar "Vencedora" sem isso pede confirmação na
+// tela (não impede).
+const CONTRACT_STATUSES = ["none", "sent", "agreed"];
+
+// Nova situação da minuta: current = { status, sentOn, agreedOn }; input = { status, sentOn?, agreedOn? } (datas
+// "AAAA-MM-DD"; undefined = manter ou, faltando, hoje). "Não enviada" limpa as datas; "enviada" não tem data de
+// acordo; "de acordo" sem data de envio fica sem ela (a minuta pode ter ido fora do sistema).
+function planContract(current, input, today) {
+  const status = input.status;
+  if (status === "none") return { status, sentOn: null, agreedOn: null };
+  const pick = (given, kept) => (given !== undefined ? given : kept);
+  if (status === "sent") return { status, sentOn: pick(input.sentOn, current.sentOn) || today, agreedOn: null };
+  const agreedOn = pick(input.agreedOn, current.status === "agreed" ? current.agreedOn : null) || today;
+  return { status, sentOn: pick(input.sentOn, current.sentOn) || null, agreedOn };
+}
+
+module.exports = { CONTRACT_STATUSES, planContract, OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress };

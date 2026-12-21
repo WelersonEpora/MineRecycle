@@ -1,7 +1,9 @@
 <template>
   <!-- Propostas da empresa neste pacote (etapa 2b, 2026-12-21), em versões: a nova vira a seguinte e é a que vale.
        Preço por unidade × quantidade (vazia = a quantidade de referência do plano de venda) ou valor fechado, com
-       escopo e condições. O formulário abre aqui mesmo (já estamos num modal). Só a equipe vê. -->
+       escopo e condições. O formulário abre aqui mesmo (já estamos num modal). Só a equipe vê.
+       Documentos da proposta (2026-12-22): o arquivo que a empresa mandou (PDF, Word, e-mail salvo...), em cada versão;
+       sempre internos (nunca para o comprador nem para o público). -->
   <section>
     <div class="d-flex align-items-center gap-2 mb-2">
       <h3 class="h6 mb-0 flex-grow-1">{{ t('proposals.title') }}</h3>
@@ -69,6 +71,11 @@
           <label class="form-label small mb-1" for="pp-terms">{{ t('proposals.terms') }}</label>
           <textarea id="pp-terms" v-model="form.terms" class="form-control form-control-sm" rows="2" maxlength="4000"></textarea>
         </div>
+        <div class="col-12">
+          <label class="form-label small mb-1" for="pp-files">{{ t('proposals.documentsAdd') }}</label>
+          <input id="pp-files" type="file" multiple class="form-control form-control-sm" :disabled="busy" @change="pendingFiles = [...$event.target.files]" />
+          <div class="form-text"><i class="bi bi-lock"></i> {{ t('proposals.documentsHint') }}</div>
+        </div>
       </div>
       <div v-if="error" class="alert alert-danger py-1 px-2 small mt-2 mb-0">{{ error }}</div>
       <div class="d-flex justify-content-end gap-2 mt-2">
@@ -88,6 +95,7 @@
             <th class="text-end">{{ t('proposals.total') }}</th>
             <th>{{ t('proposals.scope') }}</th>
             <th>{{ t('proposals.validUntil') }}</th>
+            <th class="text-center"><i class="bi bi-paperclip" :title="t('proposals.documents')" aria-hidden="true"></i><span class="visually-hidden">{{ t('proposals.documents') }}</span></th>
             <th><span class="visually-hidden">{{ t('common.actions') }}</span></th>
           </tr>
         </thead>
@@ -109,13 +117,46 @@
               </td>
               <td>{{ t(`enums.scope.${p.scope}`) }}<div v-if="p.scopeNote" class="text-secondary">{{ p.scopeNote }}</div></td>
               <td class="text-nowrap">{{ p.validUntil ? f.day(p.validUntil) : '—' }}</td>
+              <td class="text-center text-nowrap">
+                <button
+                  type="button"
+                  class="btn btn-link btn-sm p-0"
+                  :class="{ 'text-secondary': !p.documents.length }"
+                  :aria-expanded="String(openDocs.includes(p.id))"
+                  :title="t('proposals.documentsCount', { n: p.documents.length }, p.documents.length)"
+                  @click="toggleDocs(p)"
+                >
+                  <i class="bi bi-paperclip"></i><span v-if="p.documents.length">{{ p.documents.length }}</span><span class="visually-hidden">{{ t('proposals.documentsCount', { n: p.documents.length }, p.documents.length) }}</span>
+                </button>
+              </td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-link btn-sm p-0 me-2" :disabled="busy" :title="t('common.edit')" :aria-label="t('common.edit')" @click="openEdit(p)"><i class="bi bi-pencil"></i></button>
                 <button type="button" class="btn btn-link btn-sm p-0 text-danger" :disabled="busy" :title="t('common.delete')" :aria-label="t('common.delete')" @click="remove(p)"><i class="bi bi-trash"></i></button>
               </td>
             </tr>
             <tr v-if="conditions(p)" :class="{ 'text-secondary': i > 0 }">
-              <td colspan="7" class="border-top-0 pt-0" style="white-space: pre-wrap">{{ t('proposals.conditions') }}: {{ conditions(p) }}</td>
+              <td colspan="8" class="border-top-0 pt-0" style="white-space: pre-wrap">{{ t('proposals.conditions') }}: {{ conditions(p) }}</td>
+            </tr>
+            <tr v-if="openDocs.includes(p.id)">
+              <td colspan="8" class="border-top-0 pt-0">
+                <div class="border rounded p-2 bg-light">
+                  <ul v-if="p.documents.length" class="list-unstyled mb-2">
+                    <li v-for="d in p.documents" :key="d.id" class="d-flex align-items-center gap-2 py-1">
+                      <i class="bi bi-file-earmark-text text-secondary" aria-hidden="true"></i>
+                      <a :href="d.url" target="_blank" rel="noopener" class="text-break">{{ d.title || d.originalName }}</a>
+                      <span class="text-secondary text-nowrap">{{ f.bytes(d.sizeBytes) }} · {{ f.date(d.createdAt) }}</span>
+                      <button type="button" class="btn btn-link btn-sm p-0 ms-auto text-danger" :disabled="busy" :title="t('common.delete')" :aria-label="t('proposals.documentDelete', { name: d.originalName })" @click="removeDoc(d)"><i class="bi bi-x-lg"></i></button>
+                    </li>
+                  </ul>
+                  <p v-else class="text-secondary mb-2">{{ t('proposals.documentsNone') }}</p>
+                  <label class="btn btn-sm btn-outline-dark mb-0" :class="{ disabled: busy }">
+                    <i class="bi bi-upload"></i> {{ t('proposals.documentsAddTo', { n: p.version }) }}
+                    <input type="file" multiple class="d-none" :disabled="busy" @change="addDocs(p, $event)" />
+                  </label>
+                  <span class="text-secondary ms-2"><i class="bi bi-lock"></i> {{ t('proposals.documentsHint') }}</span>
+                  <div v-if="docError" class="alert alert-danger py-1 px-2 small mt-2 mb-0">{{ docError }}</div>
+                </div>
+              </td>
             </tr>
           </template>
         </tbody>
@@ -151,6 +192,10 @@ const busy = ref(false)
 const error = ref('')
 const invalid = ref([])
 const form = reactive(proposalForm(null, String))
+// Documentos escolhidos no formulário, enviados depois de gravar a versão; e as versões com a lista aberta.
+const pendingFiles = ref([])
+const openDocs = ref([])
+const docError = ref('')
 
 const unitLabel = (u) => (u ? t(`enums.unit.${u}`) : '')
 const fmt = { money: f.money, price: f.price, unit: unitLabel }
@@ -176,12 +221,14 @@ function openNew() {
   if (!base) form.receivedOn = new Date().toISOString().slice(0, 10)
   invalid.value = []
   error.value = ''
+  pendingFiles.value = []
   editing.value = 'new'
 }
 function openEdit(p) {
   Object.assign(form, proposalForm(p, toInput))
   invalid.value = []
   error.value = ''
+  pendingFiles.value = []
   editing.value = p
 }
 
@@ -204,12 +251,63 @@ async function save() {
   invalid.value = bad || []
   if (bad) return
   const target = editing.value
-  const ok = await run(() => (target === 'new' ? api.createProposal(props.o.id, body) : api.updateProposal(target.id, body)))
-  if (ok) editing.value = null
+  const files = pendingFiles.value
+  let saved = null
+  const ok = await run(async () => {
+    saved = await (target === 'new' ? api.createProposal(props.o.id, body) : api.updateProposal(target.id, body))
+    return saved
+  })
+  if (!ok) return
+  // A versão gravada: a nova é a primeira (ordem da maior para a menor).
+  const version = target === 'new' ? saved.proposals[0] : saved.proposals.find((p) => p.id === target.id)
+  if (files.length && version) {
+    // Se o envio falhar, a versão já existe: o formulário passa a corrigi-la (salvar de novo não cria outra).
+    const sent = await run(() => api.uploadProposalDocuments(version.id, files))
+    if (!sent) {
+      editing.value = version
+      return
+    }
+    if (!openDocs.value.includes(version.id)) openDocs.value = [...openDocs.value, version.id]
+  }
+  pendingFiles.value = []
+  editing.value = null
+}
+
+function toggleDocs(p) {
+  docError.value = ''
+  openDocs.value = openDocs.value.includes(p.id) ? openDocs.value.filter((id) => id !== p.id) : [...openDocs.value, p.id]
+}
+
+async function docsCall(call) {
+  busy.value = true
+  docError.value = ''
+  try {
+    emit('updated', await call())
+  } catch (err) {
+    docError.value = f.errorMessage(err)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function addDocs(p, e) {
+  const files = [...e.target.files]
+  e.target.value = ''
+  if (files.length) await docsCall(() => api.uploadProposalDocuments(p.id, files))
+}
+
+async function removeDoc(d) {
+  const ok = await confirmDialog({ title: t('proposals.documentDeleteTitle'), message: t('proposals.documentDeleteConfirm', { name: d.title || d.originalName }), confirmLabel: t('common.delete') })
+  if (!ok) return
+  await docsCall(async () => {
+    await api.deleteAttachment(d.id)
+    return api.opportunity(props.o.id)
+  })
 }
 
 async function remove(p) {
-  const ok = await confirmDialog({ title: t('proposals.deleteTitle'), message: t('proposals.deleteConfirm', { n: p.version }), confirmLabel: t('common.delete') })
+  const message = p.documents.length ? `${t('proposals.deleteConfirm', { n: p.version })} ${t('proposals.deleteWithDocuments', { n: p.documents.length }, p.documents.length)}` : t('proposals.deleteConfirm', { n: p.version })
+  const ok = await confirmDialog({ title: t('proposals.deleteTitle'), message, confirmLabel: t('common.delete') })
   if (ok) await run(() => api.deleteProposal(p.id))
 }
 </script>

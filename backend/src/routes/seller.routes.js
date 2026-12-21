@@ -73,6 +73,8 @@ router.delete("/lot-imports/:importId", async (req, res) => {
 router.get("/packages", async (req, res) => res.json(await packageService.listForSeller(req.query)));
 router.post("/packages", async (req, res) => res.status(201).json(await packageService.create(req.body || {}, userId(req))));
 // Responsável de vários pacotes de uma vez: { packageIds, responsibleId } (vazio tira o responsável).
+// Fase de vários pacotes de uma vez: { packageIds, phase } (vazio tira a fase; 2026-12-22).
+router.post("/packages/phase", async (req, res) => res.json(await packageService.setPhase(req.body || {}, userId(req))));
 router.post("/packages/responsible", async (req, res) => res.json(await packageService.setResponsible(req.body || {}, userId(req))));
 router.get("/packages/:id", async (req, res) => res.json(await packageService.getForSeller(req.params.id)));
 router.patch("/packages/:id", async (req, res) => res.json(await packageService.update(req.params.id, req.body || {}, userId(req))));
@@ -143,6 +145,12 @@ router.post("/opportunities/:oppId/proposals", async (req, res) => {
 router.put("/proposals/:proposalId", async (req, res) => {
   const p = await proposalService.update(req.params.proposalId, req.body || {}, userId(req));
   res.json(await buyerService.getOpportunity(p.opportunityId));
+});
+// Documentos da proposta (2026-12-22): sempre internos; excluir é o DELETE /attachments/:id de sempre.
+router.post("/proposals/:proposalId/documents", upload.array("files", 30), async (req, res) => {
+  await attachmentService.uploadProposalDocuments(req.params.proposalId, req.files, userId(req));
+  const p = await proposalService.find(req.params.proposalId);
+  res.status(201).json(await buyerService.getOpportunity(p.opportunityId));
 });
 router.delete("/proposals/:proposalId", async (req, res) => {
   const p = await proposalService.remove(req.params.proposalId);

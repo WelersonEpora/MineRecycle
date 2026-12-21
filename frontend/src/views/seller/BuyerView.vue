@@ -52,7 +52,7 @@
                 <span class="mr-number fw-normal me-2">{{ o.package.number }}</span>{{ o.package.name }}
                 <RouterLink class="small ms-2" :to="{ name: 'seller-package', params: { id: o.package.id }, query: { tab: 'buyers' } }" @click.stop>{{ t('buyers.openPackage') }}</RouterLink>
               </td>
-              <td><StageBadge :stage="o.stage" /></td>
+              <td><StageBadge :stage="o.stage" /> <DealBadges :contract="o.contract" /></td>
               <td class="small"><ProposalCell :proposal="o.proposal" /></td>
               <td class="small text-nowrap">{{ o.lastContactOn ? f.day(o.lastContactOn) : '' }}</td>
               <td class="small">{{ o.nextStep }}</td>
@@ -78,6 +78,7 @@ import { confirmDialog } from '../../composables/useDialog.js'
 import { api } from '../../services/api.js'
 import StageBadge from '../../components/seller/buyers/StageBadge.vue'
 import ProposalCell from '../../components/seller/buyers/ProposalCell.vue'
+import DealBadges from '../../components/seller/buyers/DealBadges.vue'
 import CompanyFormModal from '../../components/seller/buyers/CompanyFormModal.vue'
 import OpportunityModal from '../../components/seller/buyers/OpportunityModal.vue'
 import AccessLinksPanel from '../../components/seller/AccessLinksPanel.vue'

@@ -1,10 +1,10 @@
 "use strict";
 
 const { QueryTypes } = require("sequelize");
-const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package, PackageSalePlan } = require("../models");
+const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package, PackageSalePlan, BuyerProposal } = require("../models");
 const { NotFoundError, ConflictError } = require("../shared/errors");
 const { requiredString, optionalString, oneOf, uuid, fail } = require("../shared/validate");
-const { STAGES, NDA_STATUSES, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
+const { STAGES, NDA_STATUSES, CONTRACT_STATUSES, planContract, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
 const { linkState } = require("../domain/access-policy");
 const { bestOffer, offerRatio } = require("../domain/proposal");
 const logger = require("../shared/logger");
@@ -114,6 +114,7 @@ async function getCompany(id) {
       lastContactOn: o.lastContactOn,
       nextStep: o.nextStep,
       updatedAt: o.updatedAt,
+      contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
       proposal: latest.get(o.id) || null,
       package: { id: o.package.id, number: o.package.number, name: o.package.name, status: o.package.status }
     })),
@@ -193,6 +194,7 @@ function oppDto(o, facts, latest = new Map()) {
     lastContactOn: o.lastContactOn,
     nextStep: o.nextStep,
     note: o.note,
+    contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     updatedBy: o.updater ? { id: o.updater.id, name: o.updater.name } : null,
@@ -297,6 +299,21 @@ async function updateOpportunity(id, body, userId) {
       patch.stage = stage;
       await event(o.id, { kind: "stage", fromStage: o.stage, toStage: stage, userId }, transaction);
     }
+    // Minuta de contrato: { status, sentOn?, agreedOn? }; mudança de situação entra no histórico.
+    if (body.contract !== undefined) {
+      const c = body.contract || {};
+      const next = planContract(
+        { status: o.contractStatus, sentOn: o.contractSentOn, agreedOn: o.contractAgreedOn },
+        {
+          status: oneOf(c.status, "contract.status", CONTRACT_STATUSES),
+          sentOn: c.sentOn === undefined ? undefined : optionalDate(c.sentOn, "contract.sentOn"),
+          agreedOn: c.agreedOn === undefined ? undefined : optionalDate(c.agreedOn, "contract.agreedOn")
+        },
+        new Date().toISOString().slice(0, 10)
+      );
+      if (next.status !== o.contractStatus) await event(o.id, { kind: "contract", text: next.status, userId }, transaction);
+      Object.assign(patch, { contractStatus: next.status, contractSentOn: next.sentOn, contractAgreedOn: next.agreedOn });
+    }
     await o.update(patch, { transaction });
   });
   return getOpportunity(id);
@@ -324,7 +341,10 @@ async function addContact(id, body, userId) {
 
 async function removeOpportunity(id) {
   const o = await findOpportunity(id);
+  const proposalIds = (await BuyerProposal.findAll({ where: { opportunityId: o.id }, attributes: ["id"] })).map((p) => p.id);
   await o.destroy();
+  // Propostas e seus documentos saem com a linha (CASCADE); os arquivos dos documentos, aqui.
+  await proposals().removeDocumentFiles(proposalIds);
 }
 
 // ---------------------------------------------------------------- painel de vendas
@@ -337,7 +357,7 @@ const DASHBOARD_STATUSES = ["active", "under_negotiation", "awaiting_release"];
 async function salesDashboard() {
   const packages = await sequelize.query(
     `SELECT p.id, p.number, p.name, p.status, u.id AS "responsibleId", u.name AS "responsibleName",
-            (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
+            p.phase
        FROM package p LEFT JOIN app_user u ON u.id = p.responsible_id
       WHERE p.status IN (:statuses) OR EXISTS (SELECT 1 FROM buyer_opportunity o WHERE o.package_id = p.id)
          OR EXISTS (SELECT 1 FROM package_sale_plan sp WHERE sp.package_id = p.id)`,
@@ -345,7 +365,9 @@ async function salesDashboard() {
   );
   const opps = await sequelize.query(
     `SELECT o.id, o.company_id AS "companyId", c.name AS "companyName", o.package_id AS "packageId", o.stage, o.visited,
-            o.visited_on AS "visitedOn", o.last_contact_on AS "lastContactOn", o.next_step AS "nextStep", o.updated_at AS "updatedAt"
+            o.visited_on AS "visitedOn", o.last_contact_on AS "lastContactOn", o.next_step AS "nextStep", o.note, o.updated_at AS "updatedAt",
+            o.contract_status AS "contractStatus", o.contract_sent_on AS "contractSentOn", o.contract_agreed_on AS "contractAgreedOn",
+            c.nda_status AS "ndaStatus", c.nda_date AS "ndaDate"
        FROM buyer_opportunity o JOIN buyer_company c ON c.id = o.company_id`,
     { type: QueryTypes.SELECT }
   );
@@ -376,7 +398,7 @@ async function salesDashboard() {
   const pkgBrief = new Map(
     packages.map((p) => [
       p.id,
-      { id: p.id, number: p.number, name: p.name, status: p.status, priority: p.priority, responsible: p.responsibleId ? { id: p.responsibleId, name: p.responsibleName } : null }
+      { id: p.id, number: p.number, name: p.name, status: p.status, phase: p.phase ?? null, responsible: p.responsibleId ? { id: p.responsibleId, name: p.responsibleName } : null }
     ])
   );
 
@@ -387,11 +409,13 @@ async function salesDashboard() {
     visitedOn: o.visitedOn,
     lastContactOn: o.lastContactOn,
     nextStep: o.nextStep,
+    note: o.note || null,
     updatedAt: o.updatedAt,
     hasLink: linkSet.has(key(o.companyId, o.packageId)),
     views: viewMap.get(key(o.companyId, o.packageId)) || null,
     proposal: latest.get(o.id) || null,
-    company: { id: o.companyId, name: o.companyName },
+    contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
+    company: { id: o.companyId, name: o.companyName, ndaStatus: o.ndaStatus, ndaDate: o.ndaDate || null },
     package: pkgBrief.get(o.packageId)
   }));
 

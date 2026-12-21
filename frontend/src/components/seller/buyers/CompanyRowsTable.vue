@@ -19,7 +19,7 @@
         <tr>
           <SortHeader v-model="sort" field="companyName" :label="t('buyers.company')" />
           <SortHeader v-model="sort" field="packageNumber" :label="t('buyers.package')" />
-          <SortHeader v-model="sort" field="priority" :label="t('sales.phase')" />
+          <SortHeader v-model="sort" field="phase" :label="t('sales.phase')" />
           <SortHeader v-model="sort" field="stageRank" :label="t('buyers.stage')" first-order="desc" />
           <SortHeader v-model="sort" field="proposalUsd" :label="t('proposals.column')" first-order="desc" class="text-end" />
           <th>{{ t('buyers.linkAccess') }}</th>
@@ -29,11 +29,11 @@
         </tr>
       </template>
       <tr v-for="r in pageItems" :key="r.id" @click="Object.assign(opp, { show: true, id: r.id })">
-        <td class="fw-medium">{{ r.company.name }}</td>
+        <td class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></td>
         <td>
           <span class="text-secondary mr-mono">#{{ r.package.number }}</span> {{ r.package.name }}
         </td>
-        <td class="text-nowrap">{{ r.package.priority ?? '' }}</td>
+        <td class="text-nowrap">{{ r.package.phase ?? '' }}</td>
         <td><StageBadge :stage="r.stage" /></td>
         <td class="text-end text-nowrap small">
           <template v-if="r.proposal">
@@ -68,6 +68,7 @@ import DataTableCard from '../../table/DataTableCard.vue'
 import SortHeader from '../../table/SortHeader.vue'
 import ChipGroup from '../../ChipGroup.vue'
 import StageBadge from './StageBadge.vue'
+import DealBadges from './DealBadges.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import ResponsibleSelect from './ResponsibleSelect.vue'
 import { OPEN_STAGES, CLOSED_STAGES, STAGE_ORDER } from './stages.js'
@@ -97,7 +98,7 @@ const rows = computed(() =>
     ...r,
     companyName: r.company.name,
     packageNumber: r.package.number,
-    priority: r.package.priority,
+    phase: r.package.phase,
     stageRank: STAGE_ORDER.indexOf(r.stage),
     proposalUsd: r.proposal?.total?.usd ?? null
   }))

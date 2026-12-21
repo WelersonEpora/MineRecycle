@@ -16,7 +16,7 @@ function salesMap() {
     wb,
     XLSX.utils.aoa_to_sheet([
       ["Package", "Company", "Contact", "VISIT", "Proposal received", "Best Offer R$", "NDA", "CT", "OBs", "Status"],
-      ["Pumps", "Kappa Metais", "Kátia", true, true, 1000, true, false, "Offer by kg", ""],
+      ["Pumps", "Kappa Metais", "Kátia", true, true, 1000, true, true, "Offer by kg", ""],
       ["", "Lambda Sucatas", "Luís", false, false, "", false, false, "waiting response", ""],
       ["", "Lambda Sucatas Ltda", "", false, false, "", false, false, "", "Declined"],
       ["Unknown block", "Mu Trading", "", false, false, "", false, false, "", ""]
@@ -271,6 +271,69 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.ok(!/84000|53000|proposal|asking|reference/i.test(pub));
   });
 
+  await t.test("contract draft: sent then agreed, with dates and history; shown with the NDA in the dashboard rows", async () => {
+    const start = (await seller.get(`${api}/opportunities/${oppId}`)).data;
+    assert.deepEqual(start.contract, { status: "none", sentOn: null, agreedOn: null });
+    const sent = (await seller.patch(`${api}/opportunities/${oppId}`, { json: { contract: { status: "sent", sentOn: "2026-12-15" } } })).data;
+    assert.deepEqual(sent.contract, { status: "sent", sentOn: "2026-12-15", agreedOn: null });
+    assert.equal(sent.events[0].kind, "contract");
+    assert.equal(sent.events[0].text, "sent");
+    const agreed = (await seller.patch(`${api}/opportunities/${oppId}`, { json: { contract: { status: "agreed", agreedOn: "2026-12-18" } } })).data;
+    assert.deepEqual(agreed.contract, { status: "agreed", sentOn: "2026-12-15", agreedOn: "2026-12-18" });
+    assert.equal((await seller.patch(`${api}/opportunities/${oppId}`, { json: { contract: { status: "signed" } } })).status, 400);
+    const row = (await seller.get(`${api}/sales-dashboard`)).data.rows.find((r) => r.id === oppId);
+    assert.equal(row.contract.status, "agreed");
+    assert.equal(row.company.ndaStatus, "signed");
+    assert.equal(row.company.ndaDate, "2026-12-02");
+    assert.equal((await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows.find((r) => r.id === oppId).contract.status, "agreed");
+    // Voltar a "não enviada" limpa as datas.
+    const cleared = (await seller.patch(`${api}/opportunities/${oppId}`, { json: { contract: { status: "none" } } })).data;
+    assert.deepEqual(cleared.contract, { status: "none", sentOn: null, agreedOn: null });
+    assert.ok(!/contract|agreed/i.test(JSON.stringify((await anon.get("/api/v1/catalog/packages/21")).data)));
+  });
+
+  await t.test("proposal documents: kept with the proposal version, only sellers download, removed with it", async () => {
+    const pdf = { name: "Proposta Kappa.pdf", buffer: Buffer.from("%PDF-1.4\nvalor 84000\n%%EOF") };
+    const v = (await seller.post(`${api}/opportunities/${oppId}/proposals`, { json: { priceType: "lump_sum", amount: 90000, currency: "BRL" } })).data;
+    const prop = v.proposals[0];
+    assert.deepEqual(prop.documents, []);
+    const up = await seller.post(`${api}/proposals/${prop.id}/documents`, { form: h.fileForm({ visibility: "public", kind: "photo" }, [pdf, { name: "email.eml", buffer: Buffer.from("Subject: offer") }]) });
+    assert.equal(up.status, 201);
+    const docs = up.data.proposals.find((p) => p.id === prop.id).documents;
+    assert.equal(docs.length, 2);
+    // Sempre interno e com tipo próprio, peça o que pedir.
+    assert.ok(docs.every((d) => d.visibility === "internal" && d.kind === "buyer_proposal" && d.proposalId === prop.id && !d.packageId));
+    const [doc] = docs;
+    // Tipo fora da lista: recusado.
+    const bad = await seller.post(`${api}/proposals/${prop.id}/documents`, { form: h.fileForm({}, [{ name: "x.html", buffer: Buffer.from("<b>") }]) });
+    assert.equal(bad.data.error.code, "ATTACHMENT_FILE_TYPE");
+
+    // Só o vendedor baixa; o comprador com link do pacote e o público recebem 404.
+    assert.equal((await seller.get(doc.url)).status, 200);
+    const buyer = h.client(server.base);
+    await buyer.post("/api/v1/access/redeem", { json: { token } });
+    assert.equal((await buyer.get("/api/v1/catalog/packages/21")).status, 200);
+    assert.equal((await buyer.get(doc.url)).status, 404);
+    assert.equal((await anon.get(doc.url)).status, 404);
+    // Não aparece no pacote (nem para o vendedor, nem pelo link) e não conta nos arquivos dele.
+    assert.ok(!JSON.stringify((await buyer.get("/api/v1/catalog/packages/21")).data).includes(doc.id));
+    assert.ok(!JSON.stringify((await seller.get(`${api}/packages/${pumps.id}/attachments`)).data).includes(doc.id));
+    // Visibilidade e tipo não mudam; o título sim.
+    const patched = (await seller.patch(`${api}/attachments/${doc.id}`, { json: { visibility: "public", kind: "datasheet", title: "Signed offer" } })).data;
+    assert.deepEqual([patched.visibility, patched.kind, patched.title], ["internal", "buyer_proposal", "Signed offer"]);
+    assert.equal((await anon.get(doc.url)).status, 404);
+
+    // Excluir um documento; depois, a versão leva o outro junto, com o arquivo.
+    const filesOf = () => h.listFiles(process.env.STORAGE_DIR).filter((k) => k.startsWith(`proposals/${prop.id}/`));
+    assert.equal(filesOf().length, 2);
+    assert.equal((await seller.del(`${api}/attachments/${doc.id}`)).status, 204);
+    assert.equal(filesOf().length, 1);
+    const after = (await seller.del(`${api}/proposals/${prop.id}`)).data;
+    assert.ok(!after.proposals.some((p) => p.id === prop.id));
+    assert.equal(filesOf().length, 0);
+    assert.equal((await seller.post(`${api}/proposals/${prop.id}/documents`, { form: h.fileForm({}, [pdf]) })).data.error.code, "PROPOSAL_NOT_FOUND");
+  });
+
   await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
     const res = await seller.del(`${api}/packages/${pumps.id}`);
     assert.equal(res.status, 409);
@@ -318,6 +381,9 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.deepEqual(pipesPlan.asking, { amount: 200000, currency: "EUR", usd: 230000 });
     assert.deepEqual(pipesPlan.options.components, { chance: "medium", comment: "Valves, fittings" });
     assert.equal(pipesPlan.optionsNote, "Sell by kg");
+    // Fase do pacote pela "Category" do Summary (o pacote não tinha fase); só a equipe vê.
+    assert.equal((await seller.get(`${api}/packages/${pipes.id}`)).data.phase, 1);
+    assert.equal("phase" in (await anon.get("/api/v1/catalog/packages/22")).data, false);
 
     const funnel = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows;
     const kappa = funnel.find((r) => r.company.name === "Kappa Metais");
@@ -326,6 +392,9 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal(kappa.company.ndaStatus, "signed");
     assert.equal(funnel.find((r) => r.company.name.startsWith("Lambda")).stage, "declined");
     assert.equal(kappa.proposal.total.amount, 1000);
+    // CT verdadeiro = minuta de contrato de acordo, fora da observação.
+    assert.equal(kappa.contract.status, "agreed");
+    assert.doesNotMatch(kappa.note || "", /CT/);
     const kappaRow = (await seller.get(`${api}/opportunities/${kappa.id}`)).data;
     assert.equal(kappaRow.events.find((e) => e.kind === "import").text, "P1:2");
     assert.equal(kappaRow.proposals[0].terms, "Offer by kg\nP1:2");
@@ -343,6 +412,7 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal(again2.summary.plansFilled, 0);
     assert.equal(again2.summary.proposalsNew, 0);
     assert.equal(again2.summary.proposalsSkipped, 2);
+    assert.equal(again2.summary.contractsFilled, 0);
     await admin.del(`${api}/sales-map-imports/${again.importId}`);
   });
 });

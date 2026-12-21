@@ -3,7 +3,7 @@
 const path = require("node:path");
 const { QueryTypes } = require("sequelize");
 const { createHash, randomUUID } = require("node:crypto");
-const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan } = require("../models");
+const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan, Package } = require("../models");
 const { NotFoundError, ValidationError, ConflictError } = require("../shared/errors");
 const { isUuid } = require("../shared/validate");
 const { storage, keys } = require("../storage");
@@ -52,7 +52,7 @@ async function plan(importId, body, transaction) {
   if (!rows.length && !summaryRows.length && !sellingRows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
   const packages = await sequelize.query(
     `SELECT p.id, p.number, p.name, p.source_value AS "sourceValue", p.status,
-            (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
+            p.phase
        FROM package p ORDER BY p.number`,
     { type: QueryTypes.SELECT, transaction }
   );
@@ -69,7 +69,8 @@ async function plan(importId, body, transaction) {
   }));
   const companies = (await BuyerCompany.findAll({ attributes: ["id", "name"], transaction })).map((c) => c.get({ plain: true }));
   const opportunities = await sequelize.query(
-    `SELECT o.company_id AS "companyId", o.package_id AS "packageId", EXISTS (SELECT 1 FROM buyer_proposal bp WHERE bp.opportunity_id = o.id) AS "hasProposals"
+    `SELECT o.company_id AS "companyId", o.package_id AS "packageId", EXISTS (SELECT 1 FROM buyer_proposal bp WHERE bp.opportunity_id = o.id) AS "hasProposals",
+            o.contract_status AS "contractStatus"
        FROM buyer_opportunity o`,
     { type: QueryTypes.SELECT, transaction }
   );
@@ -90,6 +91,8 @@ function report(importId, { result, packages }) {
       create: cut(result.opportunities.create.map(({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }) => ({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }))),
       skip: cut(result.opportunities.skip)
     },
+    contracts: { fill: cut(result.contracts.fill.map(({ companyId: _c, packageId: _p, ...x }) => x)) },
+    phases: { fill: cut(result.phases.fill.map(({ packageId: _p, ...x }) => x)) },
     plans: { create: cut(result.plans.create.map(({ packageId: _id, ...p }) => p)), fill: cut(result.plans.fill.map(({ packageId: _id, ...p }) => p)), skip: cut(result.plans.skip) },
     proposals: {
       create: cut(result.proposals.create.map(({ company, packageNumber, packageName, existing, versions }) => ({ company, packageNumber, packageName, existing, versions: versions.map(({ terms: _t, ...v }) => v) }))),
@@ -158,6 +161,7 @@ async function apply(result, userId, transaction) {
         visited: o.visited,
         lastContactOn: o.lastContactOn,
         note: o.note,
+        contractStatus: o.contractStatus,
         createdBy: userId,
         updatedBy: userId
       },
@@ -165,6 +169,19 @@ async function apply(result, userId, transaction) {
     );
     await BuyerOpportunityEvent.create({ opportunityId: created.id, kind: "import", toStage: o.stage, text: refsText(o.refs), userId }, { transaction });
     oppIds.set(`${o.companyKey}|${o.packageId}`, created.id);
+  }
+  // CT verdadeiro numa linha que já existe e ainda não tinha minuta: "de acordo", com o registro no histórico. A linha
+  // "CT: TRUE" que a importação antiga punha na observação sai.
+  for (const x of result.contracts.fill) {
+    const o = await BuyerOpportunity.findOne({ where: { companyId: x.companyId, packageId: x.packageId, contractStatus: "none" }, transaction });
+    if (!o) continue;
+    const note = (o.note || "").split("\n").filter((l) => l.trim() !== "CT: TRUE").join("\n").trim() || null;
+    await o.update({ contractStatus: "agreed", note, updatedBy: userId }, { transaction });
+    await BuyerOpportunityEvent.create({ opportunityId: o.id, kind: "contract", text: "agreed", bySystem: true, userId }, { transaction });
+  }
+  // Fase do pacote pela "Category" do Summary, só onde ainda não há fase.
+  for (const x of result.phases.fill) {
+    await Package.update({ phase: x.phase, updatedBy: userId }, { where: { id: x.packageId, phase: null }, transaction });
   }
   for (const p of result.plans.create) {
     await PackageSalePlan.create(

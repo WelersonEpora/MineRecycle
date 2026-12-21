@@ -6,6 +6,8 @@ export const STAGE_ORDER = [...OPEN_STAGES, ...CLOSED_STAGES]
 // Marcadas pelo sistema (ao gerar o link e quando a empresa abre o pacote).
 export const AUTO_STAGES = ['link_sent', 'viewed']
 export const NDA_STATUSES = ['none', 'sent', 'signed']
+// Minuta de contrato da empresa no pacote (o "CT" da planilha, 2026-12-22).
+export const CONTRACT_STATUSES = ['none', 'sent', 'agreed']
 // Origens sugeridas no cadastro da empresa (texto livre).
 export const ORIGIN_SUGGESTIONS = ['referral', 'direct', 'previousConsultancy']
 

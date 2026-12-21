@@ -6,8 +6,7 @@
   <div>
     <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
       <div class="flex-grow-1">
-        <h1 class="h4 mb-1">{{ t('sales.title') }}</h1>
-        <p class="small text-secondary mb-0">{{ t('sales.intro') }}</p>
+        <h1 class="h4 mb-0">{{ t('sales.title') }} <span class="text-secondary fw-normal">– {{ t('sales.intro') }}</span></h1>
       </div>
     </div>
 
@@ -63,7 +62,7 @@
 
       <template #head>
         <tr>
-          <SortHeader v-model="sort" field="priority" :label="t('sales.phase')" compact class="px-1" style="width: 1%" />
+          <SortHeader v-model="sort" field="phase" :label="t('sales.phase')" compact class="px-1" style="width: 1%" />
           <th class="px-1"><span class="visually-hidden">{{ t('catalog.status') }}</span></th>
           <SortHeader v-model="sort" field="number" :label="t('buyers.package')" />
           <SortHeader v-model="sort" field="proposals" :label="t('sales.cols.proposals')" first-order="desc" class="text-end" />
@@ -78,11 +77,11 @@
         </tr>
       </template>
         <tr v-for="p in pageItems" :key="p.id" :class="{ 'mr-row-open': p.id === openId }" @click="openDrawer(p)">
-          <td class="px-1 text-center">{{ p.priority ?? '' }}</td>
+          <td class="px-1 text-center">{{ p.phase ?? '' }}</td>
           <td class="px-1"><StatusDot :status="p.status" /></td>
           <td class="small" style="min-width: 18rem">
             <span class="text-secondary mr-mono">#{{ p.number }}</span>
-            <RouterLink class="mr-pkg-link fw-medium ms-1" :to="{ name: 'seller-package', params: { id: p.id } }" :title="t('sales.drawer.openPackage')" @click.stop>{{ p.name }}<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i></RouterLink>
+            <RouterLink class="mr-pkg-link fw-medium ms-1" :data-pkg="p.id" :to="{ name: 'seller-package', params: { id: p.id } }" :title="t('sales.drawer.openPackage')" @click.stop>{{ p.name }}<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i></RouterLink>
           </td>
           <td class="text-end">
             {{ p.proposals || '' }}<i v-if="p.winner" class="bi bi-trophy text-success ms-1" :title="t('enums.stage.winner')"></i>
@@ -116,7 +115,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../composables/useFormat.js'
@@ -219,9 +218,12 @@ watch([filters, sort], () => router.replace({ query: dashboardQuery(filters, sor
 watch(
   () => route.query.package,
   (id) => {
+    const lastOpen = openId.value
     openId.value = (Array.isArray(id) ? id[0] : id) || null
     if (openId.value) return
     pushedOpen = false
+    // O foco do teclado volta para o pacote que estava aberto.
+    if (lastOpen) nextTick(() => document.querySelector(`[data-pkg="${lastOpen}"]`)?.focus())
     // Voltar pode trazer filtros antigos no endereço: ele volta a dizer o que a tela mostra.
     router.replace({ query: dashboardQuery(filters, sort.value, null) })
   }

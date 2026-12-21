@@ -52,6 +52,13 @@
                   <option v-for="s in report.systemPackages" :key="s.id" :value="s.id">{{ s.number }} · {{ s.name }} ({{ f.statusLabel(s.status) }})</option>
                 </select>
                 <span v-if="p.packageId && !p.chosen && p.suggestion" class="text-secondary">{{ t(`salesMap.suggested.${p.suggestion.by}`) }}</span>
+                <!-- Sem sugestão única: os pacotes mais parecidos, para escolher com um clique (nada é escolhido sozinho). -->
+                <div v-if="!p.packageId && p.candidates?.length" class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                  <span class="text-secondary">{{ t('salesMap.recommended', p.candidates.length) }}</span>
+                  <button v-for="c in p.candidates" :key="c.id" type="button" class="btn btn-sm btn-outline-primary py-0 px-2" :disabled="busy" :title="t('salesMap.useRecommendation')" @click="choosePackage(p.key, c.id)">
+                    {{ c.number }} · {{ c.name }}
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -115,6 +122,18 @@
           </tbody>
         </table>
       </details>
+      <details v-if="report.phases?.fill.total" class="mb-2">
+        <summary class="small fw-medium">{{ t('salesMap.phasesFilled') }} ({{ report.phases.fill.total }})</summary>
+        <ul class="small mb-0">
+          <li v-for="(x, i) in report.phases.fill.items" :key="i">{{ x.packageNumber }} {{ x.packageName }}: {{ t('sales.phase') }} {{ x.phase }}</li>
+        </ul>
+      </details>
+      <details v-if="report.contracts?.fill.total" class="mb-2">
+        <summary class="small fw-medium">{{ t('salesMap.contractsFilled') }} ({{ report.contracts.fill.total }})</summary>
+        <ul class="small mb-0">
+          <li v-for="(c, i) in report.contracts.fill.items" :key="i">{{ c.company }} · {{ c.packageNumber }} {{ c.packageName }}</li>
+        </ul>
+      </details>
       <details v-if="report.plans.fill.total" class="mb-2">
         <summary class="small fw-medium">{{ t('salesMap.plansFilled') }} ({{ report.plans.fill.total }})</summary>
         <ul class="small mb-0">
@@ -159,7 +178,7 @@
 
     <template #footer>
       <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="close">{{ done ? t('common.close') : t('common.cancel') }}</button>
-      <button v-if="!done" class="btn btn-accent btn-sm" :disabled="busy || !report || !(report.summary.opportunitiesNew || report.summary.plansNew || report.summary.plansFilled || report.summary.proposalsNew)" @click="commit">{{ t('salesMap.confirm') }}</button>
+      <button v-if="!done" class="btn btn-accent btn-sm" :disabled="busy || !report || !(report.summary.opportunitiesNew || report.summary.plansNew || report.summary.plansFilled || report.summary.proposalsNew || report.summary.contractsFilled || report.summary.phasesFilled)" @click="commit">{{ t('salesMap.confirm') }}</button>
     </template>
   </ModalDialog>
 </template>
@@ -205,7 +224,9 @@ const counters = computed(() => {
     { key: 'plansNew', value: s.plansNew || 0 },
     { key: 'plansFilled', value: s.plansFilled || 0 },
     { key: 'proposalsNew', value: s.proposalsNew || 0 },
-    { key: 'proposalsSkipped', value: s.proposalsSkipped || 0 }
+    { key: 'proposalsSkipped', value: s.proposalsSkipped || 0 },
+    { key: 'contractsAgreed', value: s.contractsAgreed || 0 },
+    { key: 'phasesFilled', value: s.phasesFilled || 0 }
   ]
 })
 
@@ -272,7 +293,7 @@ function divergenceText(d) {
     case 'SUMMARY_SAME_PACKAGE':
       return `${d.package} → ${d.packageNumber} ${d.packageName}${where}`
     case 'PLAN_PHASE_DIFFERS':
-      return t('salesMap.div.PLAN_PHASE_DIFFERS.item', { name: d.package, pkg: d.packageNumber, phase: d.phase, priority: d.priority })
+      return t('salesMap.div.PLAN_PHASE_DIFFERS.item', { name: d.package, pkg: d.packageNumber, phase: d.phase, packagePhase: d.packagePhase })
     case 'PLAN_EXPECTED_BEFORE_PLANNED':
       return t('salesMap.div.PLAN_EXPECTED_BEFORE_PLANNED.item', { name: d.package, pkg: d.packageNumber, expected: f.day(d.expectedOn), planned: f.day(d.plannedOn) })
     case 'PACKAGE_LOOKS_LIKE_COMPANY':

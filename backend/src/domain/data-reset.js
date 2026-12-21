@@ -16,6 +16,7 @@ function isResetPhrase(text) {
 const RESET_TABLES = ["package_sale_plan", "buyer_proposal", "buyer_opportunity_event", "buyer_opportunity", "buyer_company", "inquiry", "access_log", "access_link_package", "access_link", "lot_sale", "package_lot_event", "package_lot", "attachment", "package", "lot"];
 
 // Pastas do armazenamento com os arquivos dos anexos (as importações pendentes ficam: o órfão recolhe depois).
-const RESET_STORAGE_PREFIXES = ["packages", "lots"];
+// Documentos das propostas (proposals/, 2026-12-22) também.
+const RESET_STORAGE_PREFIXES = ["packages", "lots", "proposals"];
 
 module.exports = { RESET_PHRASES, isResetPhrase, RESET_TABLES, RESET_STORAGE_PREFIXES };

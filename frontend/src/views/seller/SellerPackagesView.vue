@@ -33,12 +33,12 @@
           <option v-for="s in sites" :key="s" :value="s">{{ s }}</option>
         </select>
       </div>
-      <!-- Prioridade do pacote (2026-12-17): a menor entre os lotes dele. -->
-      <div v-if="priorities.length">
-        <label class="form-label">{{ t('lots.priority') }}<HelpTip :text="t('lots.priorityPackageHint')" :label="t('seller.fields.help', { field: t('lots.priority') })" /></label>
-        <select v-model="filters.priority" class="form-select form-select-sm">
+      <!-- Fase do pacote (2026-12-22): campo do pacote, da importação da planilha de acompanhamento ou definido aqui. -->
+      <div>
+        <label class="form-label">{{ t('seller.fields.phase') }}<HelpTip :text="t('seller.fields.phaseHint')" :label="t('seller.fields.help', { field: t('seller.fields.phase') })" /></label>
+        <select v-model="filters.phase" class="form-select form-select-sm">
           <option value="">{{ t('common.all') }}</option>
-          <option v-for="p in priorities" :key="p" :value="String(p)">{{ p }}</option>
+          <option v-for="p in phases" :key="p" :value="String(p)">{{ p }}</option>
           <option value="-">{{ t('lots.emptyValue') }}</option>
         </select>
       </div>
@@ -79,6 +79,10 @@
           <option value="none">{{ t('seller.bulkRemoveResponsible') }}</option>
         </select>
         <button type="button" class="btn btn-accent btn-sm" :disabled="!bulk.responsibleId || bulk.busy" @click="applyBulk">{{ t('seller.bulkApply') }}</button>
+        <span class="vr mx-1" aria-hidden="true"></span>
+        <input v-model="bulk.phase" type="number" min="1" max="99" step="1" class="form-control form-control-sm" style="width: 9rem" :placeholder="t('seller.bulkPhase')" :aria-label="t('seller.bulkPhase')" />
+        <button type="button" class="btn btn-accent btn-sm" :disabled="bulk.phase === '' || bulk.phase === null || bulk.busy" @click="applyPhase(bulk.phase)">{{ t('seller.bulkApply') }}</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="bulk.busy" @click="applyPhase(null)">{{ t('seller.bulkRemovePhase') }}</button>
         <button type="button" class="btn btn-link btn-sm" @click="selected = []">{{ t('seller.clearSelection') }}</button>
       </div>
       <button v-if="allOnPage && selected.length < sorted.length" type="button" class="btn btn-link btn-sm" @click="selectAllFiltered">
@@ -98,7 +102,7 @@
         <th style="width: 1%">{{ t('seller.site') }}</th>
         <SortHeader v-model="sort" field="status" :label="t('catalog.status')" />
         <SortHeader v-model="sort" field="responsibleName" :label="t('seller.fields.responsible')" />
-        <SortHeader v-model="sort" field="priority" :label="t('lots.priority')" />
+        <SortHeader v-model="sort" field="phase" :label="t('seller.fields.phase')" />
         <SortHeader v-model="sort" field="lotCount" :label="t('seller.lotCount')" first-order="desc" />
         <SortHeader v-model="sort" field="attachmentCount" :label="t('seller.attachmentCount')" first-order="desc" />
         <SortHeader v-model="sort" field="updatedAt" :label="t('seller.updated')" first-order="desc" />
@@ -124,7 +128,7 @@
         <template v-if="p.responsible">{{ p.responsible.name }}<i v-if="!p.responsible.active" class="bi bi-person-slash text-secondary ms-1" :title="t('seller.fields.responsibleInactive')"></i></template>
         <span v-else class="text-secondary">—</span>
       </td>
-      <td class="small text-nowrap">{{ p.priority ?? '' }}</td>
+      <td class="small text-nowrap">{{ p.phase ?? '' }}</td>
       <td class="text-nowrap">
         {{ p.lotCount }}
         <div v-if="p.soldCount" class="small text-secondary">{{ t('seller.soldOf', { sold: p.soldCount, total: p.lotCount }) }}</div>
@@ -176,17 +180,21 @@ if (SHOW_ORIGIN) {
     .then((list) => (origins.value = list))
     .catch(() => {})
 }
-// Sites dos lotes (como estão na planilha) e prioridades em uso, para os filtros.
+// Sites dos lotes (como estão na planilha), para o filtro.
 const sites = ref([])
-const priorities = ref([])
 api
   .lotFacets()
   .then((x) => {
     sites.value = x.site.map((s) => s.value).filter(Boolean)
-    priorities.value = (x.priority || []).map((p) => p.value).filter((v) => v !== null)
   })
   .catch(() => {})
 const items = ref([])
+// Fases em uso, para o filtro: lidas da lista sem o filtro de fase (com ele, a lista só teria a fase escolhida).
+const knownPhases = ref([])
+watch(items, (list) => {
+  if (!filters.phase) knownPhases.value = [...new Set(list.map((p) => p.phase).filter((v) => v != null))].sort((a, b) => a - b)
+})
+const phases = computed(() => [...new Set([...knownPhases.value, ...(/^\d+$/.test(filters.phase) ? [Number(filters.phase)] : [])])].sort((a, b) => a - b))
 const loading = ref(true)
 const error = ref('')
 const creating = ref(false)
@@ -245,7 +253,7 @@ function reset() {
 
 function openCreate() {
   const next = items.value.reduce((m, p) => Math.max(m, p.number), 0) + 1
-  draft.value = { number: next, name: '', category: 'other', originId: '', responsibleId: '', description: '' }
+  draft.value = { number: next, name: '', category: 'other', originId: '', responsibleId: '', phase: '', description: '' }
   createError.value = ''
   creating.value = true
 }
@@ -267,7 +275,7 @@ async function create() {
 // ---------- Seleção e responsável em massa ----------
 // A seleção vale para o que está filtrado: mudar um filtro limpa a seleção (nada escondido muda sem ser visto).
 const selected = ref([])
-const bulk = reactive({ responsibleId: '', busy: false })
+const bulk = reactive({ responsibleId: '', phase: '', busy: false })
 const allOnPage = computed(() => pageItems.value.length > 0 && pageItems.value.every((p) => selected.value.includes(p.id)))
 watch(
   () => JSON.stringify(sellerFiltersToQuery(filters)),
@@ -285,6 +293,23 @@ function togglePage() {
 
 function selectAllFiltered() {
   selected.value = sorted.value.map((p) => p.id)
+}
+
+// Fase de vários pacotes de uma vez (2026-12-22); null tira a fase.
+async function applyPhase(phase) {
+  bulk.busy = true
+  error.value = ''
+  try {
+    const { updated } = await api.setPackagesPhase(selected.value, phase === null ? null : String(phase))
+    notify(t('seller.bulkDone', { n: updated }, updated))
+    selected.value = []
+    bulk.phase = ''
+    await load()
+  } catch (err) {
+    error.value = f.errorMessage(err)
+  } finally {
+    bulk.busy = false
+  }
 }
 
 async function applyBulk() {

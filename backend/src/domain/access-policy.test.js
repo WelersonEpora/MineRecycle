@@ -10,7 +10,8 @@ const {
   lotVisibleTo,
   canReadAttachment,
   attachmentVisibleTo,
-  effectiveVisibility
+  effectiveVisibility,
+  isProposalDocument
 } = require("./access-policy");
 
 const NOW = new Date("2026-11-16T12:00:00Z");
@@ -180,4 +181,19 @@ test("lot attachment follows the lot into every package", () => {
   assert.equal(canReadAttachment({ attachment: lotAtt({ lotId: "other" }), lot: lot(), lotPackages: [pkg("active")], viewer: seller, now: NOW }), false);
   // Original de foto: nunca para o público, também no lote.
   assert.equal(read({ lotPackages: [pkg("active")], variant: "original" }), false);
+});
+
+test("proposal document: only a logged-in seller, never the buyer link or the public", () => {
+  const doc = { id: "a9", packageId: null, lotId: null, proposalId: "bp1", kind: "buyer_proposal", visibility: "internal" };
+  assert.equal(canReadAttachment({ attachment: doc, viewer: seller, now: NOW }), true);
+  assert.equal(canReadAttachment({ attachment: doc, viewer: buyer(), now: NOW }), false);
+  assert.equal(canReadAttachment({ attachment: doc, viewer: anon, now: NOW }), false);
+  // Mesmo que a visibilidade gravada dissesse outra coisa, ou que viesse junto de um pacote do link.
+  const odd = { ...doc, visibility: "public" };
+  assert.equal(canReadAttachment({ attachment: odd, pkg: pkg("active"), viewer: buyer(), now: NOW }), false);
+  assert.equal(attachmentVisibleTo(odd, "buyer"), false);
+  assert.equal(attachmentVisibleTo(odd, "public"), false);
+  assert.equal(attachmentVisibleTo(odd, "seller"), true);
+  assert.equal(isProposalDocument(odd), true);
+  assert.equal(isProposalDocument(att()), false);
 });

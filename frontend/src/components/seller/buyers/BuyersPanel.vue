@@ -33,7 +33,7 @@
           <input class="form-check-input" type="checkbox" :checked="selected.includes(r.company.id)" :aria-label="r.company.name" @change="toggle(r.company.id)" />
         </td>
         <td>
-          <div class="fw-medium">{{ r.company.name }}</div>
+          <div class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></div>
           <div class="small text-secondary">{{ [r.company.contactName, r.company.email].filter(Boolean).join(' · ') }}</div>
         </td>
         <td><StageBadge :stage="r.stage" /></td>
@@ -103,6 +103,7 @@ import DataTableCard from '../../table/DataTableCard.vue'
 import ChipGroup from '../../ChipGroup.vue'
 import ModalDialog from '../../ModalDialog.vue'
 import StageBadge from './StageBadge.vue'
+import DealBadges from './DealBadges.vue'
 import ProposalCell from './ProposalCell.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import CompanyFormModal from './CompanyFormModal.vue'

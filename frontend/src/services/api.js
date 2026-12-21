@@ -42,6 +42,7 @@ export const api = {
   createPackage: (body) => data(http.post('/seller/packages', body)),
   updatePackage: (id, body) => data(http.patch(`/seller/packages/${id}`, body)),
   // Responsável de vários pacotes de uma vez (responsibleId null tira). Devolve { updated }.
+  setPackagesPhase: (packageIds, phase) => data(http.post('/seller/packages/phase', { packageIds, phase })),
   setPackagesResponsible: (packageIds, responsibleId) => data(http.post('/seller/packages/responsible', { packageIds, responsibleId })),
   // Equipe (usuários ativos, id e nome) para os campos Responsável.
   team: () => data(http.get('/seller/team')),
@@ -120,6 +121,12 @@ export const api = {
   createProposal: (opportunityId, body) => data(http.post(`/seller/opportunities/${opportunityId}/proposals`, body)),
   updateProposal: (id, body) => data(http.put(`/seller/proposals/${id}`, body)),
   deleteProposal: (id) => data(http.delete(`/seller/proposals/${id}`)),
+  // Documentos da proposta (2026-12-22): sempre internos; devolve a linha da empresa no pacote atualizada.
+  uploadProposalDocuments: (proposalId, files) => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f)
+    return data(http.post(`/seller/proposals/${proposalId}/documents`, form, { timeout: 600000 }))
+  },
   // Importação da planilha de acompanhamento (só admin)
   startSalesMapImport: (file) => {
     const form = new FormData()

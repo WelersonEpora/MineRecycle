@@ -1,7 +1,10 @@
 "use strict";
 
 const { QueryTypes } = require("sequelize");
-const { sequelize, BuyerOpportunity, BuyerOpportunityEvent, BuyerProposal, PackageSalePlan } = require("../models");
+const { sequelize, BuyerOpportunity, BuyerOpportunityEvent, BuyerProposal, PackageSalePlan, Attachment } = require("../models");
+const { storage, keys } = require("../storage");
+const logger = require("../shared/logger");
+const { attachmentDto } = require("./dto");
 const { NotFoundError } = require("../shared/errors");
 const { optionalString, oneOf, uuid, fail } = require("../shared/validate");
 const { CURRENCIES, toUsd } = require("../domain/sale-plan");
@@ -75,7 +78,9 @@ function proposalDto(p, reference, rates) {
     total: total ? { ...total, usd: toUsd(total.amount, total.currency, rates) } : null,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
-    updatedBy: p.updater ? { id: p.updater.id, name: p.updater.name } : null
+    updatedBy: p.updater ? { id: p.updater.id, name: p.updater.name } : null,
+    // Documentos da proposta (2026-12-22): o arquivo que a empresa mandou; só a equipe.
+    documents: (p.documents || []).sort((a, b) => a.sortOrder - b.sortOrder).map((a) => attachmentDto(a, { full: true }))
   };
 }
 
@@ -88,7 +93,7 @@ async function listFor(opportunity, rates) {
   const reference = await referenceOf(opportunity.packageId);
   const list = await BuyerProposal.findAll({
     where: { opportunityId: opportunity.id },
-    include: [{ association: "updater", attributes: ["id", "name"] }],
+    include: [{ association: "updater", attributes: ["id", "name"] }, { association: "documents" }],
     order: [["version", "DESC"]]
   });
   return { reference, proposals: list.map((p) => proposalDto(p, reference, rates)) };
@@ -118,7 +123,7 @@ async function latestByOpportunity(opportunityIds, rates) {
       reference,
       rates
     );
-    out.set(oppId, { id: dto.id, version: dto.version, priceType: dto.priceType, amount: dto.amount, currency: dto.currency, unit: dto.unit, scope: dto.scope, receivedOn: dto.receivedOn, total: dto.total, count: list.length });
+    out.set(oppId, { id: dto.id, version: dto.version, priceType: dto.priceType, amount: dto.amount, currency: dto.currency, unit: dto.unit, quantity: dto.quantity, scope: dto.scope, receivedOn: dto.receivedOn, total: dto.total, count: list.length });
   }
   return out;
 }
@@ -170,10 +175,24 @@ async function update(id, body, userId) {
   return p;
 }
 
+// Os registros dos documentos saem com a proposta (CASCADE); os arquivos, depois, aqui.
+async function removeDocumentFiles(proposalIds) {
+  for (const id of proposalIds) {
+    try {
+      await storage.removePrefix(keys.proposalPrefix(id));
+    } catch (err) {
+      // O arquivo que sobrar vira órfão (npm run files:orphans); a exclusão vale.
+      logger.error({ err: { message: err.message } }, "Proposal: could not remove stored documents");
+    }
+  }
+}
+
 async function remove(id) {
   const p = await findProposal(id);
+  const hasDocuments = (await Attachment.count({ where: { proposalId: p.id } })) > 0;
   await p.destroy();
+  if (hasDocuments) await removeDocumentFiles([p.id]);
   return p;
 }
 
-module.exports = { proposalInput, proposalDto, listFor, latestByOpportunity, create, update, remove };
+module.exports = { find: (id) => findProposal(id), proposalInput, proposalDto, listFor, latestByOpportunity, create, update, remove, removeDocumentFiles };

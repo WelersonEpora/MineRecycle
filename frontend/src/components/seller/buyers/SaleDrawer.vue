@@ -1,10 +1,12 @@
 <template>
   <!-- Detalhes da venda (2026-12-21): painel lateral do Painel de vendas. Clicar numa linha abre aqui o que a venda do
        pacote tem (até onde as empresas chegaram, melhor oferta, plano de venda e as empresas), sem sair do Painel: a
-       tabela continua à vista e clicável atrás. Anterior/próximo seguem a ordem e os filtros da tabela (também ← e →);
+       tela atrás escurece (leve) e clicar fora fecha; a página atrás não rola e o foco do
+       teclado fica no painel (volta ao nome do pacote ao fechar). Anterior/próximo seguem a ordem e os filtros da tabela (também ← e →);
        Esc fecha. Uma empresa abre a janela que já existe (etapa, contato, propostas). Só a equipe vê. -->
   <Teleport to="body">
-    <aside v-if="pkg" ref="panel" class="mr-drawer" role="dialog" aria-modal="false" :aria-labelledby="titleId" tabindex="-1">
+    <div v-if="pkg" class="mr-drawer-backdrop" @mousedown.self="emit('close')"></div>
+    <aside v-if="pkg" ref="panel" class="mr-drawer" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
       <header class="mr-drawer-head border-bottom px-3 py-2">
         <div class="d-flex align-items-center gap-1 mb-1">
           <span class="small text-secondary flex-grow-1">{{ t('sales.drawer.title') }}<template v-if="position"> · {{ t('sales.drawer.position', position) }}</template></span>
@@ -15,7 +17,7 @@
         <h2 :id="titleId" class="h5 mb-1"><span class="text-secondary mr-mono fw-normal">#{{ pkg.number }}</span> {{ pkg.name }}</h2>
         <div class="d-flex flex-wrap align-items-center gap-2 small">
           <StatusBadge :status="pkg.status" />
-          <span v-if="pkg.priority" class="text-secondary">{{ t('sales.phase') }} {{ pkg.priority }}</span>
+          <span v-if="pkg.phase" class="text-secondary">{{ t('sales.phase') }} {{ pkg.phase }}</span>
           <span class="text-secondary">{{ t('seller.fields.responsible') }}: {{ pkg.responsible?.name || '—' }}</span>
           <RouterLink class="ms-auto" :to="packageTo">{{ t('sales.drawer.openPackage') }} <i class="bi bi-box-arrow-up-right"></i></RouterLink>
         </div>
@@ -56,7 +58,7 @@
         <h3 class="h6">{{ t('sales.drawer.companies', { n: companies.length }) }}</h3>
         <p v-if="!companies.length" class="small text-secondary">{{ t('sales.drawer.noCompanies') }}</p>
         <div v-else class="table-responsive mb-3">
-          <table class="table table-sm table-hover small align-middle mb-0">
+          <table class="table table-sm small align-middle mb-0 mr-drawer-companies">
             <thead>
               <tr>
                 <th>{{ t('buyers.company') }}</th>
@@ -66,10 +68,10 @@
                 <th>{{ t('buyers.lastContact') }}</th>
               </tr>
             </thead>
-            <tbody>
-              <tr v-for="r in companies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
+            <tbody v-for="r in companies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
+              <tr :class="{ 'mr-has-note': r.note }">
                 <td class="fw-medium">
-                  {{ r.company.name }}
+                  {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
                   <div v-if="r.nextStep" class="text-secondary fw-normal">{{ r.nextStep }}</div>
                 </td>
                 <td><StageBadge :stage="r.stage" /><div v-if="r.visited" class="text-secondary"><i class="bi bi-check2"></i> {{ t('buyers.visited') }}</div></td>
@@ -77,7 +79,9 @@
                   <template v-if="r.proposal">
                     <template v-if="r.proposal.total">{{ usdText(r.proposal.total) }}</template>
                     <template v-else>{{ priceText(r.proposal, fmt) }}</template>
-                    <div class="text-secondary">v{{ r.proposal.version }}</div>
+                    <div class="text-secondary">
+                      <template v-if="r.proposal.quantity">{{ f.num(r.proposal.quantity, 3) }} {{ t(`enums.unit.${r.proposal.unit || 'kg'}`) }} · </template>v{{ r.proposal.version }}
+                    </div>
                   </template>
                 </td>
                 <td>
@@ -85,6 +89,9 @@
                   <span v-else class="text-secondary">{{ t('buyers.noLink') }}</span>
                 </td>
                 <td class="text-nowrap">{{ r.lastContactOn ? f.day(r.lastContactOn) : '' }}</td>
+              </tr>
+              <tr v-if="r.note" class="mr-note-row">
+                <td colspan="5" class="text-secondary"><div class="mr-note-clamp" :title="r.note">{{ r.note }}</div></td>
               </tr>
             </tbody>
           </table>
@@ -103,6 +110,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useFormat } from '../../../composables/useFormat.js'
 import StatusBadge from '../../StatusBadge.vue'
 import StageBadge from './StageBadge.vue'
+import DealBadges from './DealBadges.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import SalePlanPanel from '../SalePlanPanel.vue'
 import { priceText } from './proposal.js'
@@ -140,10 +148,28 @@ function openRow(r) {
   Object.assign(opp, { show: true, id: r.id })
 }
 
+// Tab circula só dentro do painel.
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+function trapTab(e) {
+  const items = [...panel.value.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null)
+  if (!items.length) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const inside = panel.value.contains(document.activeElement)
+  if (e.shiftKey && (!inside || document.activeElement === first || document.activeElement === panel.value)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+    e.preventDefault()
+    first.focus()
+  }
+}
+
 // Teclado: Esc fecha, ← e → passam de pacote. Nada disso enquanto uma janela (empresa, editar plano) está aberta ou
 // o foco está num campo.
 function onKey(e) {
-  if (!props.pkg || document.querySelector('.mr-modal-backdrop')) return
+  if (!props.pkg || !panel.value || document.querySelector('.mr-modal-backdrop')) return
+  if (e.key === 'Tab') return trapTab(e)
   const tag = e.target?.tagName
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target?.isContentEditable) return
   if (e.key === 'Escape') emit('close')
@@ -157,11 +183,16 @@ watch(
   async (id, before) => {
     if (id && !before) {
       document.addEventListener('keydown', onKey)
+      document.body.classList.add('mr-drawer-open')
       await nextTick()
       panel.value?.focus()
-    } else if (!id) document.removeEventListener('keydown', onKey)
+    } else if (!id) release()
   },
   { immediate: true }
 )
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+function release() {
+  document.removeEventListener('keydown', onKey)
+  document.body.classList.remove('mr-drawer-open')
+}
+onBeforeUnmount(release)
 </script>

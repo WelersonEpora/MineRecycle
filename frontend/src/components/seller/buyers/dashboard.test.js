@@ -5,9 +5,9 @@ import { filterPackages, filterRows, phases, responsibles, phaseOf, dashboardCar
 const ana = { id: 'u1', name: 'Ana' }
 const bia = { id: 'u2', name: 'Bia' }
 const pkgs = [
-  { id: 'p1', number: 12, name: 'Cabos de média tensão', priority: 1, responsible: ana },
-  { id: 'p2', number: 40, name: 'Planta de beneficiamento', priority: 2, responsible: bia },
-  { id: 'p3', number: 7, name: 'Bombas', priority: null, responsible: null }
+  { id: 'p1', number: 12, name: 'Cabos de média tensão', phase: 1, responsible: ana },
+  { id: 'p2', number: 40, name: 'Planta de beneficiamento', phase: 2, responsible: bia },
+  { id: 'p3', number: 7, name: 'Bombas', phase: null, responsible: null }
 ]
 const rows = [
   { stage: 'proposal', company: { name: 'Alfa Metais' }, package: pkgs[0] },
@@ -36,7 +36,7 @@ test('the company view filters by company or package text, stage, phase and resp
   assert.equal(filterRows(rows, { responsible: 'u1' }).length, 2)
 })
 
-test('phases come in order with the packages without priority last; responsibles by name', () => {
+test('phases come in order with the packages without phase last; responsibles by name', () => {
   assert.deepEqual(phases(pkgs), ['1', '2', '-'])
   assert.deepEqual(responsibles(pkgs).map((r) => r.name), ['Ana', 'Bia'])
 })

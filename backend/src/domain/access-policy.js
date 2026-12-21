@@ -1,6 +1,6 @@
 "use strict";
 
-const { BUYER_HIDDEN_STATUSES, PUBLIC_STATUSES, ALWAYS_RESTRICTED_KINDS } = require("./constants");
+const { BUYER_HIDDEN_STATUSES, PUBLIC_STATUSES, ALWAYS_RESTRICTED_KINDS, PROPOSAL_DOCUMENT_KIND } = require("./constants");
 const { isLotOffered } = require("./lot-status");
 
 // Regras de quem vê o quê. Puras (sem banco): o serviço monta o `viewer` e chama estas funções.
@@ -64,13 +64,19 @@ function lotVisibleTo(lot, access) {
 
 // Restrito para o público: tudo que não é "public" (restrito e interno) e as propostas.
 function isEffectivelyRestricted(attachment) {
-  return attachment.visibility !== "public" || ALWAYS_RESTRICTED_KINDS.includes(attachment.kind);
+  return attachment.visibility !== "public" || ALWAYS_RESTRICTED_KINDS.includes(attachment.kind) || isProposalDocument(attachment);
+}
+
+// Documento da proposta de uma empresa (2026-12-22): tem valores; só vendedor logado, sempre, seja qual for a
+// visibilidade gravada (o banco já exige "internal").
+function isProposalDocument(attachment) {
+  return Boolean(attachment.proposalId) || attachment.kind === PROPOSAL_DOCUMENT_KIND;
 }
 
 // Interno: só vendedor logado (nem o comprador com link). Ex.: a planilha original guardada na importação, que pode
 // ter colunas de valor.
 function isInternal(attachment) {
-  return attachment.visibility === "internal";
+  return attachment.visibility === "internal" || isProposalDocument(attachment);
 }
 
 // O anexo aparece para este nível de acesso ao pacote ("seller", "buyer", "public")? Não trata variantes de foto.
@@ -88,6 +94,8 @@ function attachmentVisibleTo(attachment, access) {
 // os pacotes que contêm o lote; vale o melhor acesso entre eles, e o lote precisa estar visível.
 function canReadAttachment({ attachment, pkg, lot, lotPackages, viewer, variant = "original", now = new Date() }) {
   if (!attachment) return false;
+  // Documento da proposta: não é de pacote nem de lote; só o vendedor.
+  if (isProposalDocument(attachment)) return Boolean(viewer?.seller);
   let access;
   if (attachment.packageId) {
     if (!pkg || attachment.packageId !== pkg.id) return false;
@@ -127,6 +135,7 @@ module.exports = {
   canReadAttachment,
   isEffectivelyRestricted,
   isInternal,
+  isProposalDocument,
   attachmentVisibleTo,
   effectiveVisibility
 };

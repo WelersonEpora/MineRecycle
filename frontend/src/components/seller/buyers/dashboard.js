@@ -1,5 +1,5 @@
 // Filtros do Painel de vendas (2026-12-21), sem Vue. O Painel (por pacote) e "Empresas nos pacotes" (Compradores) usam
-// a mesma fase e o mesmo responsável: o do pacote. Fase = a menor prioridade dos lotes do pacote; sem prioridade, "-".
+// a mesma fase e o mesmo responsável: o do pacote. Fase = a do pacote (2026-12-22, campo próprio); sem fase, "-".
 import { filterByStage } from './stages.js'
 
 const norm = (v) =>
@@ -8,7 +8,7 @@ const norm = (v) =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 
-export const phaseOf = (pkg) => (pkg?.priority == null ? '-' : String(pkg.priority))
+export const phaseOf = (pkg) => (pkg?.phase == null ? '-' : String(pkg.phase))
 
 // responsible: '' = todos, 'me' = os do usuário, 'none' = sem responsável, ou o id de um usuário.
 function matchesResponsible(pkg, responsible, myId) {
@@ -81,7 +81,7 @@ export function responsibles(packages) {
 // Estado do Painel no endereço (2026-12-21), para o "voltar" e o "← Painel de vendas" da página do pacote trazerem o
 // Painel como estava. Só vai o que difere do padrão: q, phase, resp, late=1, st (situações, separadas por vírgula; "-"
 // = nenhuma), sort (campo:ordem) e package (o pacote aberto no painel lateral).
-export const DEFAULT_SORT = { field: 'priority', order: 'asc' }
+export const DEFAULT_SORT = { field: 'phase', order: 'asc' }
 
 export function dashboardQuery(filters, sort, packageId) {
   const q = {}

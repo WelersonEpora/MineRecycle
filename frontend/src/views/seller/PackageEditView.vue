@@ -62,6 +62,8 @@
           <span v-else class="text-secondary">{{ t('seller.fields.responsibleNone') }}</span>
           <div class="small text-secondary">{{ t(pkg.responsible?.shown ? 'seller.fields.responsibleShown' : pkg.responsible?.active ? 'seller.fields.responsibleNoContact' : 'seller.fields.responsibleTeamShown') }}</div>
         </dd>
+        <dt>{{ t('seller.fields.phase') }}</dt>
+        <dd>{{ pkg.phase ?? '—' }}</dd>
         <dt>{{ t('seller.site') }}</dt>
         <dd>{{ pkg.sites?.length ? pkg.sites.join(' · ') : '—' }}</dd>
         <dt>{{ t('seller.fields.description') }}</dt>
@@ -172,7 +174,7 @@ async function reload() {
 // Cada abertura parte do que está gravado: Cancelar descarta de fato.
 function openEdit() {
   const p = pkg.value
-  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', responsibleId: p.responsibleId || '', description: p.description || '' }
+  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', responsibleId: p.responsibleId || '', phase: p.phase ?? '', description: p.description || '' }
   editError.value = ''
   editing.value = true
 }

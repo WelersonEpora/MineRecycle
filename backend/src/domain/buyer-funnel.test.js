@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress, isClosed } = require("./buyer-funnel");
+const { autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress, isClosed, planContract, CONTRACT_STATUSES } = require("./buyer-funnel");
 
 test("the system only moves a funnel row forward, never back, and never touches a closed row", () => {
   assert.equal(autoAdvance(null, "link_sent"), "link_sent");
@@ -52,4 +52,20 @@ test("the sales dashboard counts the companies that reached each point, also tho
   ]);
   assert.deepEqual(p, { companies: 7, open: 4, closed: 3, linked: 4, viewed: 3, visited: 1, proposals: 2, winner: true });
   assert.deepEqual(packageProgress([]), { companies: 0, open: 0, closed: 0, linked: 0, viewed: 0, visited: 0, proposals: 0, winner: false });
+});
+
+test("contract draft: status with dates; none clears them, sent has no agreement date", () => {
+  const today = "2026-12-22";
+  const none = { status: "none", sentOn: null, agreedOn: null };
+  assert.deepEqual(planContract(none, { status: "sent" }, today), { status: "sent", sentOn: today, agreedOn: null });
+  assert.deepEqual(planContract(none, { status: "sent", sentOn: "2026-12-01" }, today), { status: "sent", sentOn: "2026-12-01", agreedOn: null });
+  const sent = { status: "sent", sentOn: "2026-12-01", agreedOn: null };
+  assert.deepEqual(planContract(sent, { status: "agreed" }, today), { status: "agreed", sentOn: "2026-12-01", agreedOn: today });
+  // De acordo direto (minuta tratada fora do sistema): sem data de envio.
+  assert.deepEqual(planContract(none, { status: "agreed", agreedOn: "2026-12-10" }, today), { status: "agreed", sentOn: null, agreedOn: "2026-12-10" });
+  const agreed = { status: "agreed", sentOn: "2026-12-01", agreedOn: "2026-12-10" };
+  assert.deepEqual(planContract(agreed, { status: "agreed" }, today), agreed);
+  assert.deepEqual(planContract(agreed, { status: "sent" }, today), { status: "sent", sentOn: "2026-12-01", agreedOn: null });
+  assert.deepEqual(planContract(agreed, { status: "none" }, today), none);
+  assert.ok(CONTRACT_STATUSES.includes("agreed"));
 });

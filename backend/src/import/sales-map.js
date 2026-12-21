@@ -426,6 +426,29 @@ function suggestPackage(name, packages) {
   return null;
 }
 
+// Recomendações (2026-12-22) para o nome da planilha que não teve sugestão única: os pacotes mais parecidos, pelas
+// palavras em comum (sem plural nem palavras de ligação; palavra que começa a outra, com 4 letras ou mais, também
+// conta), até 3, do mais parecido para o menos. Não escolhem sozinhas: o admin confirma na prévia.
+const STOP_WORDS = new Set(["and", "e", "de", "do", "da", "dos", "das", "of", "the", "for", "para", "com", "with", "em", "in", "a", "o"]);
+const tokensOf = (text) => [...new Set(singular(normalizeName(text)).split(" ").filter((w) => w && !STOP_WORDS.has(w)))];
+const sameWord = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
+function similarity(a, b) {
+  if (!a.length || !b.length) return 0;
+  const matches = a.filter((w) => b.some((x) => sameWord(w, x))).length;
+  return matches / (a.length + b.length - matches);
+}
+
+function rankPackages(name, packages, { limit = 3, min = 0.25 } = {}) {
+  const words = tokensOf(name);
+  return packages
+    .map((p) => ({ p, score: Math.max(similarity(words, tokensOf(p.name)), similarity(words, tokensOf(p.sourceValue || ""))) }))
+    .filter((x) => x.score >= min)
+    .sort((x, y) => y.score - x.score || x.p.number - y.p.number)
+    .slice(0, limit)
+    .map(({ p, score }) => ({ id: p.id, number: p.number, name: p.name, status: p.status, score: Math.round(score * 100) / 100 }));
+}
+
 // Etapa da linha pelo que a planilha diz. Recusa depois de proposta = desistiu.
 function deriveStage(e) {
   const words = `${e.obs.join(" ")} ${e.status.join(" ")}`.toLowerCase();
@@ -456,7 +479,7 @@ function offersOf(r) {
 }
 
 // rows: readSalesMap e readUnitPrices. summaryRows: readSummary. sellingRows: readSellingPlan. packages: [{ id, number,
-// name, sourceValue, status, priority }]. companies: [{ id, name }] já cadastradas. opportunities: [{ companyId,
+// name, sourceValue, status, phase }]. companies: [{ id, name }] já cadastradas. opportunities: [{ companyId,
 // packageId, hasProposals }] já existentes. plans: planos que já existem, [{ packageId, filled: [campos da P3 já
 // preenchidos] }] (ou só o id). mapping: { chave do pacote da planilha: packageId ou null (não importar) }; chave
 // ausente = sugestão. sameCompanies: [[chaveA, chaveB]] que o vendedor disse serem a mesma.
@@ -510,6 +533,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
   if (unitSheets.length) divergences.push({ code: "UNIT_PRICES_PER_KG", sheets: unitSheets, rows: rows.filter((r) => r.unitPrice).length });
   for (const sp of sheetPackages.values()) {
     sp.suggestion = suggestPackage(sp.name, packages);
+    sp.candidates = sp.suggestion ? [] : rankPackages(sp.name, packages);
     if (Object.prototype.hasOwnProperty.call(mapping, sp.key)) {
       const chosen = mapping[sp.key];
       sp.packageId = chosen && packageById.has(chosen) ? chosen : null;
@@ -540,6 +564,8 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
   const existingByKey = new Map(companies.map((c) => [normalizeName(c.name), c]));
   const existingOpp = new Set(opportunities.map((o) => `${o.companyId}|${o.packageId}`));
   const withProposals = new Set(opportunities.filter((o) => o.hasProposals).map((o) => `${o.companyId}|${o.packageId}`));
+  // Minuta de contrato (CT, 2026-12-22): linha que já existe só ganha "de acordo" se ainda não tem minuta marcada.
+  const withContract = new Set(opportunities.filter((o) => o.contractStatus && o.contractStatus !== "none").map((o) => `${o.companyId}|${o.packageId}`));
 
   // Linhas dos pacotes com correspondência, juntadas por empresa e pacote.
   const entries = new Map();
@@ -599,6 +625,8 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
 
   // Linhas do funil e as propostas (só para linha sem nenhuma proposta).
   const oppPlan = { create: [], skip: [] };
+  // CT verdadeiro = minuta "de acordo" (sem data: a planilha não diz quando).
+  const contractPlan = { fill: [] };
   const proposalPlan = { create: [], skip: [] };
   for (const e of entries.values()) {
     const c = companyAgg.get(e.companyKey);
@@ -615,12 +643,13 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
     }
     if (exists) {
       oppPlan.skip.push({ company: c.name, packageNumber: p.number, packageName: p.name });
+      if (e.ct && !withContract.has(`${c.id}|${e.packageId}`)) contractPlan.fill.push({ companyId: c.id, company: c.name, packageId: e.packageId, packageNumber: p.number, packageName: p.name });
       continue;
     }
     const stage = deriveStage(e);
     if (e.offer !== null && !e.proposal) divergences.push({ code: "OFFER_WITHOUT_PROPOSAL", company: c.name, packageNumber: p.number, refs: e.refs });
     if (stage === "withdrew") divergences.push({ code: "DECLINED_AFTER_PROPOSAL", company: c.name, packageNumber: p.number, refs: e.refs });
-    const note = [...e.obs, ...e.status.map((s) => `Status: ${s}`), ...(e.ct ? ["CT: TRUE"] : [])].join("\n") || null;
+    const note = [...e.obs, ...e.status.map((s) => `Status: ${s}`)].join("\n") || null;
     oppPlan.create.push({
       companyKey: e.companyKey,
       company: c.name,
@@ -631,6 +660,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
       visited: e.visit,
       lastContactOn: e.lastContact,
       note,
+      contractStatus: e.ct ? "agreed" : "none",
       hasOffer: e.offer !== null,
       refs: e.refs
     });
@@ -651,6 +681,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
     return out;
   };
   const planned = new Set();
+  const phasePlan = { fill: [] };
   for (const sp of sheetPackages.values()) {
     const s = sp.summary;
     if (!s || !sp.packageId) continue;
@@ -661,12 +692,17 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
       continue;
     }
     planned.add(p.id);
+    // Fase do pacote (2026-12-22): a "Category" do Summary preenche a fase do pacote que ainda não tem; com fase
+    // diferente, fica a do pacote e a divergência aparece.
+    if (s.category && s.category <= 99) {
+      if (p.phase == null) phasePlan.fill.push({ packageId: p.id, packageNumber: p.number, packageName: p.name, sale: sp.name, phase: s.category });
+      else if (s.category !== p.phase) {
+        divergences.push({ code: "PLAN_PHASE_DIFFERS", package: sp.name, packageNumber: p.number, phase: s.category, packagePhase: p.phase, refs: [ref] });
+      }
+    }
     if (existingPlans.has(p.id)) {
       planPlan.skip.push({ sale: sp.name, packageNumber: p.number, packageName: p.name });
       continue;
-    }
-    if (s.category && p.priority != null && s.category !== p.priority) {
-      divergences.push({ code: "PLAN_PHASE_DIFFERS", package: sp.name, packageNumber: p.number, phase: s.category, priority: p.priority, refs: [ref] });
     }
     if (s.plannedOn && s.expectedOn && s.expectedOn < s.plannedOn) {
       divergences.push({ code: "PLAN_EXPECTED_BEFORE_PLANNED", package: sp.name, packageNumber: p.number, plannedOn: s.plannedOn, expectedOn: s.expectedOn, refs: [ref] });
@@ -722,6 +758,9 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
     companiesExisting: companyPlan.existing.length,
     opportunitiesNew: oppPlan.create.length,
     opportunitiesSkipped: oppPlan.skip.length,
+    contractsAgreed: oppPlan.create.filter((o) => o.contractStatus === "agreed").length + contractPlan.fill.length,
+    contractsFilled: contractPlan.fill.length,
+    phasesFilled: phasePlan.fill.length,
     closed: oppPlan.create.filter((o) => isClosed(o.stage)).length,
     byStage,
     summaryRows: summaryRows.length,
@@ -744,19 +783,21 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
         companies: companies.map((c) => [c.id, c.name]).sort(),
         opps: [...existingOpp].sort(),
         withProposals: [...withProposals].sort(),
-        packages: packages.map((p) => [p.id, p.status, p.priority ?? null]).sort(),
+        withContract: [...withContract].sort(),
+        packages: packages.map((p) => [p.id, p.status, p.phase ?? null]).sort(),
         plans: [...planInfo.values()].map((x) => [x.packageId, [...x.filled].sort()]).sort()
       })
     )
     .digest("hex");
 
   return {
-    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, packageId, chosen, summary: s, selling }) => ({
+    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, candidates, packageId, chosen, summary: s, selling }) => ({
       key,
       name,
       rows: n,
       sheets,
       suggestion,
+      candidates,
       packageId,
       chosen,
       phase: s?.category ?? null,
@@ -765,6 +806,8 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
     })),
     companies: companyPlan,
     opportunities: oppPlan,
+    contracts: contractPlan,
+    phases: phasePlan,
     proposals: proposalPlan,
     plans: planPlan,
     divergences,
@@ -773,4 +816,4 @@ function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages,
   };
 }
 
-module.exports = { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage };
+module.exports = { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, rankPackages, similarCompanies, deriveStage };
