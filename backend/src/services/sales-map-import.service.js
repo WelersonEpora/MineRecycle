@@ -8,14 +8,18 @@ const { NotFoundError, ValidationError, ConflictError } = require("../shared/err
 const { isUuid } = require("../shared/validate");
 const { storage, keys } = require("../storage");
 const { readWorkbook } = require("../import/lot-sheet");
-const { readSalesMap, readSummary, buildSalesMapPlan } = require("../import/sales-map");
+const { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan } = require("../import/sales-map");
+const proposalService = require("./proposal.service");
+const { OPTION_COLUMNS } = require("./sale-plan.service");
 
 // Importação da planilha de acompanhamento das vendas (Sales Map), processo de venda etapa 1 (2026-12-20). Mesmo
 // caminho da importação de lotes: o arquivo fica guardado só até o fim (imports/<id>), a prévia não grava nada e a
 // confirmação refaz o plano e só grava se nada mudou (impressão digital), numa transação com trava.
 // Só cria: empresas que ainda não existem e linhas de funil que ainda não existem. Rodar de novo não duplica.
 // Etapa 2a (2026-12-21): a aba de resumo cria o plano de venda dos pacotes que ainda não têm (estimativa, reposição,
-// datas, situação e próximo passo). As ofertas ainda não são lidas (etapa 2b). O arquivo não é guardado como anexo.
+// datas, situação e próximo passo). O arquivo não é guardado como anexo.
+// Etapa 2b (2026-12-21): as ofertas viram propostas (só em linha sem proposta), a matriz de preços por kg (Support
+// Facilities) cria linhas e propostas, e o plano do topo da P3 preenche preço pedido e formas de venda (só campo vazio).
 
 const IMPORT_EXTENSIONS = [".xlsx", ".xlsm", ".xls"];
 const LOCK_KEY = 72616002;
@@ -42,19 +46,34 @@ function options(body = {}) {
 
 async function plan(importId, body, transaction) {
   const { workbook, fileHash } = await loadFile(importId);
-  const rows = readSalesMap(workbook);
+  const rows = [...readSalesMap(workbook), ...readUnitPrices(workbook)];
   const summaryRows = readSummary(workbook);
-  if (!rows.length && !summaryRows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
+  const sellingRows = readSellingPlan(workbook);
+  if (!rows.length && !summaryRows.length && !sellingRows.length) throw new ValidationError("No buyer rows found (a header with Package and Company).", null, "SALES_MAP_EMPTY");
   const packages = await sequelize.query(
     `SELECT p.id, p.number, p.name, p.source_value AS "sourceValue", p.status,
             (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
        FROM package p ORDER BY p.number`,
     { type: QueryTypes.SELECT, transaction }
   );
-  const plans = (await PackageSalePlan.findAll({ attributes: ["packageId"], transaction })).map((p) => p.packageId);
+  // Campos da P3 já preenchidos em cada plano (a importação só preenche os vazios).
+  const plans = (await PackageSalePlan.findAll({ transaction })).map((sp) => ({
+    packageId: sp.packageId,
+    filled: [
+      ...(sp.askingAmount !== null ? ["asking"] : []),
+      ...Object.entries(OPTION_COLUMNS)
+        .filter(([, [chance, comment]]) => sp[chance] || sp[comment])
+        .map(([k]) => k),
+      ...(sp.optionsNote ? ["optionsNote"] : [])
+    ]
+  }));
   const companies = (await BuyerCompany.findAll({ attributes: ["id", "name"], transaction })).map((c) => c.get({ plain: true }));
-  const opportunities = (await BuyerOpportunity.findAll({ attributes: ["companyId", "packageId"], transaction })).map((o) => o.get({ plain: true }));
-  const result = buildSalesMapPlan({ rows, summaryRows, packages, companies, opportunities, plans, ...options(body), fileHash });
+  const opportunities = await sequelize.query(
+    `SELECT o.company_id AS "companyId", o.package_id AS "packageId", EXISTS (SELECT 1 FROM buyer_proposal bp WHERE bp.opportunity_id = o.id) AS "hasProposals"
+       FROM buyer_opportunity o`,
+    { type: QueryTypes.SELECT, transaction }
+  );
+  const result = buildSalesMapPlan({ rows, summaryRows, sellingRows, packages, companies, opportunities, plans, ...options(body), fileHash });
   return { result, packages };
 }
 
@@ -71,7 +90,11 @@ function report(importId, { result, packages }) {
       create: cut(result.opportunities.create.map(({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }) => ({ company, packageNumber, packageName, stage, visited, lastContactOn, refs }))),
       skip: cut(result.opportunities.skip)
     },
-    plans: { create: cut(result.plans.create.map(({ packageId: _id, ...p }) => p)), skip: cut(result.plans.skip) },
+    plans: { create: cut(result.plans.create.map(({ packageId: _id, ...p }) => p)), fill: cut(result.plans.fill.map(({ packageId: _id, ...p }) => p)), skip: cut(result.plans.skip) },
+    proposals: {
+      create: cut(result.proposals.create.map(({ company, packageNumber, packageName, existing, versions }) => ({ company, packageNumber, packageName, existing, versions: versions.map(({ terms: _t, ...v }) => v) }))),
+      skip: cut(result.proposals.skip)
+    },
     divergences: cut(result.divergences),
     fingerprint: result.fingerprint
   };
@@ -103,8 +126,22 @@ async function cancel(importId) {
 
 const refsText = (refs) => refs.map((r) => `${r.sheet}:${r.row}`).join(", ");
 
+// Campos do topo da P3 em colunas do plano.
+function sellingColumnsOf(selling = {}) {
+  const out = {};
+  if (selling.asking) Object.assign(out, { askingAmount: selling.asking.amount, askingCurrency: selling.asking.currency });
+  for (const [k, [chance, comment]] of Object.entries(OPTION_COLUMNS)) {
+    if (!selling[k]) continue;
+    out[chance] = selling[k].chance;
+    out[comment] = selling[k].comment;
+  }
+  if (selling.optionsNote) out.optionsNote = selling.optionsNote;
+  return out;
+}
+
 async function apply(result, userId, transaction) {
   const idByKey = new Map(result.companies.existing.map((c) => [c.key, c.id]));
+  const oppIds = new Map();
   for (const c of result.companies.create) {
     const created = await BuyerCompany.create(
       { name: c.name, contactName: c.contactName, email: c.email, ndaStatus: c.ndaStatus, createdBy: userId, updatedBy: userId },
@@ -127,6 +164,7 @@ async function apply(result, userId, transaction) {
       { transaction }
     );
     await BuyerOpportunityEvent.create({ opportunityId: created.id, kind: "import", toStage: o.stage, text: refsText(o.refs), userId }, { transaction });
+    oppIds.set(`${o.companyKey}|${o.packageId}`, created.id);
   }
   for (const p of result.plans.create) {
     await PackageSalePlan.create(
@@ -141,10 +179,27 @@ async function apply(result, userId, transaction) {
         approvedOn: p.approvedOn,
         statusNote: p.statusNote,
         nextStep: p.nextStep,
+        ...sellingColumnsOf(p.selling),
         updatedBy: userId
       },
       { transaction }
     );
+  }
+  for (const p of result.plans.fill) {
+    await PackageSalePlan.update({ ...sellingColumnsOf(p.selling), updatedBy: userId }, { where: { packageId: p.packageId }, transaction });
+  }
+  // Propostas: versões na ordem da planilha; a observação da linha vai nas condições, com a aba e a linha.
+  for (const x of result.proposals.create) {
+    let oppId = oppIds.get(`${x.companyKey}|${x.packageId}`);
+    if (!oppId) {
+      const companyId = idByKey.get(x.companyKey);
+      const o = await BuyerOpportunity.findOne({ where: { companyId, packageId: x.packageId }, attributes: ["id"], transaction });
+      oppId = o.id;
+    }
+    for (const v of x.versions) {
+      const terms = [v.terms, `${v.ref.sheet}:${v.ref.row}`].filter(Boolean).join("\n");
+      await proposalService.create(oppId, { priceType: v.priceType, amount: v.amount, currency: v.currency, unit: v.unit, terms }, userId, { transaction });
+    }
   }
 }
 

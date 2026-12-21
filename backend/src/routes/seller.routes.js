@@ -18,6 +18,7 @@ const userService = require("../services/user.service");
 const authService = require("../services/auth.service");
 const buyerService = require("../services/buyer.service");
 const salesMapImportService = require("../services/sales-map-import.service");
+const proposalService = require("../services/proposal.service");
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.uploadMaxBytes, files: 30 } });
@@ -133,6 +134,19 @@ router.post("/opportunities/:oppId/contacts", async (req, res) => res.json(await
 router.delete("/opportunities/:oppId", async (req, res) => {
   await buyerService.removeOpportunity(req.params.oppId);
   res.status(204).end();
+});
+// Propostas (etapa 2b): nova versão, correção e exclusão de uma versão; todas devolvem a linha atualizada.
+router.post("/opportunities/:oppId/proposals", async (req, res) => {
+  await proposalService.create(req.params.oppId, req.body || {}, userId(req));
+  res.status(201).json(await buyerService.getOpportunity(req.params.oppId));
+});
+router.put("/proposals/:proposalId", async (req, res) => {
+  const p = await proposalService.update(req.params.proposalId, req.body || {}, userId(req));
+  res.json(await buyerService.getOpportunity(p.opportunityId));
+});
+router.delete("/proposals/:proposalId", async (req, res) => {
+  const p = await proposalService.remove(req.params.proposalId);
+  res.json(await buyerService.getOpportunity(p.opportunityId));
 });
 // Importação da planilha de acompanhamento (Sales Map), só admin: prévia com divergências, depois confirmação.
 router.post("/sales-map-imports", requireAdmin, upload.single("file"), async (req, res) => res.status(201).json(await salesMapImportService.start(req.file)));

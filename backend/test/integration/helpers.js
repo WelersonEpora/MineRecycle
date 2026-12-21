@@ -26,7 +26,7 @@ async function startServer() {
 async function resetDatabase() {
   const { sequelize } = require("../../src/models");
   await sequelize.query(
-    "TRUNCATE package_sale_plan, buyer_opportunity_event, buyer_opportunity, buyer_company, inquiry, access_log, access_link_package, access_link, attachment, lot_sale, package_lot_event, package_lot, lot, package, origin, setting, app_user RESTART IDENTITY CASCADE"
+    "TRUNCATE package_sale_plan, buyer_proposal, buyer_opportunity_event, buyer_opportunity, buyer_company, inquiry, access_log, access_link_package, access_link, attachment, lot_sale, package_lot_event, package_lot, lot, package, origin, setting, app_user RESTART IDENTITY CASCADE"
   );
   // Origens iniciais, como a migration de dados 20261117110100 cria.
   await sequelize.query(

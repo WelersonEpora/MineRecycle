@@ -6,11 +6,17 @@ const { NotFoundError, ConflictError } = require("../shared/errors");
 const { requiredString, optionalString, oneOf, uuid, fail } = require("../shared/validate");
 const { STAGES, NDA_STATUSES, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
 const { linkState } = require("../domain/access-policy");
+const { bestOffer, offerRatio } = require("../domain/proposal");
 const logger = require("../shared/logger");
 
 // Processo de venda, etapa 1 (protótipo aprovado em 2026-12-20): cadastro de empresas compradoras, a etapa de cada uma
 // em cada pacote (aba Compradores do pacote) e o Painel de vendas.
 // Só a equipe vê. "Link enviado" e "Viu o material" o sistema marca (linkSent e markViewed); o resto, o vendedor.
+// Etapa 2b (2026-12-21): as propostas (proposal.service) aparecem na linha, nas listas e no painel (melhor oferta).
+
+// Requires tardios: proposal.service e sale-plan.service usam optionalDate deste arquivo.
+const proposals = () => require("./proposal.service");
+const salePlans = () => require("./sale-plan.service");
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function optionalDate(value, field) {
@@ -99,6 +105,7 @@ async function getCompany(id) {
   });
   const accessLinks = require("./access-link.service");
   const links = await accessLinks.list({ companyId: c.id });
+  const latest = await proposals().latestByOpportunity(opps.map((o) => o.id), await salePlans().getRates());
   return companyDto(c, {
     opportunities: opps.map((o) => ({
       id: o.id,
@@ -107,6 +114,7 @@ async function getCompany(id) {
       lastContactOn: o.lastContactOn,
       nextStep: o.nextStep,
       updatedAt: o.updatedAt,
+      proposal: latest.get(o.id) || null,
       package: { id: o.package.id, number: o.package.number, name: o.package.name, status: o.package.status }
     })),
     links
@@ -176,7 +184,7 @@ async function linkFacts(packageId, companyIds) {
   return { links: byCompany, views: new Map(views.map((v) => [v.companyId, { count: v.count, downloads: v.downloads, first: v.first, last: v.last }])) };
 }
 
-function oppDto(o, facts) {
+function oppDto(o, facts, latest = new Map()) {
   return {
     id: o.id,
     stage: o.stage,
@@ -190,7 +198,8 @@ function oppDto(o, facts) {
     updatedBy: o.updater ? { id: o.updater.id, name: o.updater.name } : null,
     company: companyBrief(o.company),
     link: facts.links.get(o.companyId) || null,
-    views: facts.views.get(o.companyId) || null
+    views: facts.views.get(o.companyId) || null,
+    proposal: latest.get(o.id) || null
   };
 }
 
@@ -201,7 +210,8 @@ async function packageFunnel(packageId) {
     include: [{ association: "company" }, { association: "updater", attributes: ["id", "name"] }]
   });
   const facts = await linkFacts(pkg.id, opps.map((o) => o.companyId));
-  const rows = opps.map((o) => oppDto(o, facts)).sort((a, b) => a.company.name.localeCompare(b.company.name));
+  const latest = await proposals().latestByOpportunity(opps.map((o) => o.id), await salePlans().getRates());
+  const rows = opps.map((o) => oppDto(o, facts, latest)).sort((a, b) => a.company.name.localeCompare(b.company.name));
   return { counts: stageCounts(opps.map((o) => o.stage)), rows };
 }
 
@@ -246,9 +256,13 @@ async function getOpportunity(id) {
       ["id", "DESC"]
     ]
   });
+  const rates = await salePlans().getRates();
+  const { reference, proposals: list } = await proposals().listFor(o, rates);
   return {
-    ...oppDto(o, facts),
+    ...oppDto(o, facts, new Map(list.length ? [[o.id, { ...list[0], count: list.length }]] : [])),
     package: { id: o.package.id, number: o.package.number, name: o.package.name, status: o.package.status },
+    reference,
+    proposals: list,
     events: events.map((e) => ({
       id: Number(e.id),
       kind: e.kind,
@@ -317,7 +331,7 @@ async function removeOpportunity(id) {
 
 // Pacotes do painel: os que têm empresa, os que têm plano de venda e os que estão à venda (ativo, em negociação,
 // aguardando liberação), mesmo sem empresa ainda. O plano (etapa 2a) traz estimativa, reposição e datas; as propostas
-// com valor entram na etapa 2b.
+// (etapa 2b), a melhor oferta (domain/proposal.js, bestOffer) e oferta ÷ estimativa.
 const DASHBOARD_STATUSES = ["active", "under_negotiation", "awaiting_release"];
 
 async function salesDashboard() {
@@ -353,9 +367,9 @@ async function salesDashboard() {
     { type: QueryTypes.SELECT }
   );
 
-  const salePlans = require("./sale-plan.service");
-  const rates = await salePlans.getRates();
+  const rates = await salePlans().getRates();
   const plans = new Map((await PackageSalePlan.findAll()).map((sp) => [sp.packageId, sp]));
+  const latest = await proposals().latestByOpportunity(opps.map((o) => o.id), rates);
   const key = (companyId, packageId) => `${companyId}:${packageId}`;
   const linkSet = new Set(linked.map((l) => key(l.companyId, l.packageId)));
   const viewMap = new Map(views.map((v) => [key(v.companyId, v.packageId), { count: v.count, last: v.last }]));
@@ -376,6 +390,7 @@ async function salesDashboard() {
     updatedAt: o.updatedAt,
     hasLink: linkSet.has(key(o.companyId, o.packageId)),
     views: viewMap.get(key(o.companyId, o.packageId)) || null,
+    proposal: latest.get(o.id) || null,
     company: { id: o.companyId, name: o.companyName },
     package: pkgBrief.get(o.packageId)
   }));
@@ -386,7 +401,19 @@ async function salesDashboard() {
     const list = byPackage.get(p.id);
     const progress = packageProgress(list.map((r) => ({ stage: r.stage, hasLink: r.hasLink, hasViewed: Boolean(r.views), visited: r.visited })));
     const lastContactOn = list.map((r) => r.lastContactOn).filter(Boolean).sort().pop() || null;
-    return { ...pkgBrief.get(p.id), ...progress, stages: stageCounts(list.map((r) => r.stage)), lastContactOn, plan: salePlans.planDto(plans.get(p.id), rates) };
+    const plan = salePlans().planDto(plans.get(p.id), rates);
+    const best = bestOffer(list.map((r) => ({ stage: r.stage, total: r.proposal?.total || null, row: r })), rates);
+    const bestRow = best?.row.row;
+    return {
+      ...pkgBrief.get(p.id),
+      ...progress,
+      stages: stageCounts(list.map((r) => r.stage)),
+      lastContactOn,
+      plan,
+      offers: list.filter((r) => r.proposal).length,
+      bestOffer: best ? { ...bestRow.proposal.total, usd: best.usd, company: bestRow.company, opportunityId: bestRow.id, version: bestRow.proposal.version } : null,
+      offerRatio: offerRatio(best?.usd ?? null, plan.estimate?.usd ?? null)
+    };
   });
 
   return {
@@ -394,7 +421,8 @@ async function salesDashboard() {
       packages: packageRows.length,
       companies: new Set(rows.map((r) => r.company.id)).size,
       recentLinks: recent.n,
-      proposals: packageRows.reduce((n, p) => n + p.proposals, 0)
+      proposals: packageRows.reduce((n, p) => n + p.proposals, 0),
+      bestOffersUsd: Math.round(packageRows.reduce((n, p) => n + (p.bestOffer?.usd || 0), 0) * 100) / 100
     },
     packages: packageRows,
     rows,

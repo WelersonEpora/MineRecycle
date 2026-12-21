@@ -80,6 +80,14 @@ export function formatMoney(amount, currency, intlLocale) {
   return new Intl.NumberFormat(intlLocale, { style: 'currency', currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(n)
 }
 
+// Preço por unidade (proposta, só a equipe vê): com centavos, até 4 casas ("R$ 26,30", "R$ 0,055").
+export function formatPrice(amount, currency, intlLocale) {
+  if (amount === null || amount === undefined || amount === '' || !currency) return ''
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return ''
+  return new Intl.NumberFormat(intlLocale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n)
+}
+
 // Número digitado num campo, no formato do idioma da tela: inglês "1,234.5", português "1.234,5".
 // -> número, null (vazio) ou NaN (inválido).
 export function parseLocaleNumber(text, intlLocale) {

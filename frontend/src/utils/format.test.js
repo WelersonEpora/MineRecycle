@@ -80,3 +80,11 @@ test('a value shows with its currency symbol and no cents', async () => {
   assert.equal(formatMoney(null, 'USD', 'en-US'), '')
   assert.equal(formatMoney(10, '', 'en-US'), '')
 })
+
+test('a unit price shows with cents (up to four decimals)', async () => {
+  const { formatPrice } = await import('./format.js')
+  const clean = (s) => s.replace(/\s/g, ' ')
+  assert.equal(clean(formatPrice(26.3, 'BRL', 'pt-BR')), 'R$ 26,30')
+  assert.equal(formatPrice(0.055, 'USD', 'en-US'), '$0.055')
+  assert.equal(formatPrice('', 'USD', 'en-US'), '')
+})

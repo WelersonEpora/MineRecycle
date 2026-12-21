@@ -21,6 +21,7 @@
           </th>
           <th>{{ t('buyers.company') }}</th>
           <th>{{ t('buyers.stage') }}</th>
+          <th>{{ t('proposals.column') }}</th>
           <th>{{ t('buyers.linkAccess') }}</th>
           <th>{{ t('buyers.visit') }}</th>
           <th>{{ t('buyers.lastContact') }}</th>
@@ -36,6 +37,7 @@
           <div class="small text-secondary">{{ [r.company.contactName, r.company.email].filter(Boolean).join(' · ') }}</div>
         </td>
         <td><StageBadge :stage="r.stage" /></td>
+        <td class="small"><ProposalCell :proposal="r.proposal" /></td>
         <td class="small">
           <template v-if="r.link">{{ f.date(r.link.latest.createdAt) }}<span v-if="r.link.latest.state !== 'valid'" class="text-secondary"> · {{ t(`enums.linkState.${r.link.latest.state}`) }}</span></template>
           <span v-else class="text-secondary">—</span>
@@ -101,6 +103,7 @@ import DataTableCard from '../../table/DataTableCard.vue'
 import ChipGroup from '../../ChipGroup.vue'
 import ModalDialog from '../../ModalDialog.vue'
 import StageBadge from './StageBadge.vue'
+import ProposalCell from './ProposalCell.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import CompanyFormModal from './CompanyFormModal.vue'
 import { OPEN_STAGES, filterByStage } from './stages.js'

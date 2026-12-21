@@ -1,7 +1,7 @@
 <template>
   <!-- Painel de vendas (2026-12-21): o espelho do Summary da planilha do cliente. Por pacote, até onde as empresas
-       chegaram e o plano de venda (estimativa, reposição, datas; etapa 2a); por empresa, a etapa de cada uma em cada
-       pacote. A melhor oferta entra com as propostas (etapa 2b). Valores só para a equipe. -->
+       chegaram, a melhor oferta e oferta ÷ estimativa (etapa 2b) e o plano de venda (estimativa, reposição, datas;
+       etapa 2a); por empresa, a etapa de cada uma em cada pacote e a proposta que vale. Valores só para a equipe. -->
   <div>
     <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
       <div class="flex-grow-1">
@@ -14,6 +14,7 @@
       {{ t('sales.totals.companies', { n: data.totals.companies }, data.totals.companies) }} ·
       {{ t('sales.totals.recentLinks', { n: data.totals.recentLinks }, data.totals.recentLinks) }} ·
       {{ t('sales.totals.proposals', { n: data.totals.proposals }, data.totals.proposals) }}
+      <template v-if="bestTotal"> · {{ t('sales.totals.bestOffers', { value: f.money(bestTotal, 'USD') }) }}</template>
       <template v-if="estimateTotal"> · {{ t('sales.totals.estimate', { value: f.money(estimateTotal, 'USD') }) }}</template>
     </p>
     <p v-if="data" class="small text-secondary mb-3">
@@ -52,7 +53,9 @@
           <SortHeader v-model="sort" field="viewed" :label="t('sales.cols.viewed')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="visited" :label="t('sales.cols.visited')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="proposals" :label="t('sales.cols.proposals')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="bestOfferUsd" :label="t('sales.cols.bestOffer')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="estimateUsd" :label="t('salePlan.estimate')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="offerRatio" :label="t('sales.cols.offerRatio')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="replacementUsd" :label="t('salePlan.replacement')" first-order="desc" class="text-end" />
           <SortHeader v-model="sort" field="plannedOn" :label="t('salePlan.plannedShort')" />
           <SortHeader v-model="sort" field="expectedOn" :label="t('salePlan.expectedShort')" />
@@ -68,6 +71,7 @@
           <SortHeader v-model="sort" field="packageNumber" :label="t('buyers.package')" />
           <SortHeader v-model="sort" field="priority" :label="t('sales.phase')" />
           <SortHeader v-model="sort" field="stageRank" :label="t('buyers.stage')" first-order="desc" />
+          <SortHeader v-model="sort" field="proposalUsd" :label="t('proposals.column')" first-order="desc" class="text-end" />
           <th>{{ t('buyers.linkAccess') }}</th>
           <th>{{ t('buyers.visit') }}</th>
           <SortHeader v-model="sort" field="lastContactOn" :label="t('buyers.lastContact')" first-order="desc" />
@@ -91,8 +95,18 @@
             {{ p.proposals || '' }}<i v-if="p.winner" class="bi bi-trophy text-success ms-1" :title="t('enums.stage.winner')"></i>
           </td>
           <td class="text-end text-nowrap">
+            <template v-if="p.bestOffer">
+              {{ usdText(p.bestOffer) }}
+              <div class="small text-secondary">
+                <template v-if="p.bestOffer.currency !== 'USD'">{{ f.money(p.bestOffer.amount, p.bestOffer.currency) }} · </template>{{ p.bestOffer.company.name }}
+              </div>
+            </template>
+            <span v-else-if="p.offers" class="small text-secondary" :title="t('sales.noTotalHint')">{{ t('sales.offersNoTotal', { n: p.offers }, p.offers) }}</span>
+          </td>
+          <td class="text-end text-nowrap">
             <template v-if="p.plan.estimate">{{ usdText(p.plan.estimate) }}<div v-if="p.plan.estimate.currency !== 'USD'" class="small text-secondary">{{ f.money(p.plan.estimate.amount, p.plan.estimate.currency) }}</div></template>
           </td>
+          <td class="text-end text-nowrap">{{ p.offerRatio === null ? '' : `${f.num(p.offerRatio, 2)}x` }}</td>
           <td class="text-end text-nowrap">
             <template v-if="p.plan.replacement">{{ usdText(p.plan.replacement) }}<div v-if="p.plan.replacement.currency !== 'USD'" class="small text-secondary">{{ f.money(p.plan.replacement.amount, p.plan.replacement.currency) }}</div></template>
           </td>
@@ -115,6 +129,13 @@
           </td>
           <td class="text-nowrap">{{ r.package.priority ?? '' }}</td>
           <td><StageBadge :stage="r.stage" /></td>
+          <td class="text-end text-nowrap small">
+            <template v-if="r.proposal">
+              <template v-if="r.proposal.total">{{ usdText(r.proposal.total) }}</template>
+              <template v-else>{{ priceText(r.proposal, fmt) }}</template>
+              <div class="text-secondary">v{{ r.proposal.version }}<template v-if="r.proposal.total && r.proposal.total.currency !== 'USD'"> · {{ f.money(r.proposal.total.amount, r.proposal.total.currency) }}</template></div>
+            </template>
+          </td>
           <td class="small">
             <template v-if="r.hasLink">{{ r.views ? t('buyers.viewed', { n: r.views.count, date: f.date(r.views.last) }, r.views.count) : t('buyers.notViewed') }}</template>
             <span v-else class="text-secondary">{{ t('buyers.noLink') }}</span>
@@ -149,6 +170,7 @@ import OpportunityModal from '../../components/seller/buyers/OpportunityModal.vu
 import { OPEN_STAGES, CLOSED_STAGES, STAGE_ORDER } from '../../components/seller/buyers/stages.js'
 import { filterPackages, filterRows, phases, responsibles } from '../../components/seller/buyers/dashboard.js'
 import { slicePage, sortItems } from '../../utils/pagination.js'
+import { priceText } from '../../components/seller/buyers/proposal.js'
 import { intlLocale } from '../../i18n/locale.js'
 
 const f = useFormat()
@@ -177,6 +199,7 @@ const packages = computed(() =>
     ...p,
     responsibleName: p.responsible?.name || '',
     estimateUsd: p.plan.estimate?.usd ?? null,
+    bestOfferUsd: p.bestOffer?.usd ?? null,
     replacementUsd: p.plan.replacement?.usd ?? null,
     plannedOn: p.plan.plannedOn,
     expectedOn: p.plan.expectedOn,
@@ -186,6 +209,8 @@ const packages = computed(() =>
 )
 // Soma das estimativas dos pacotes da lista (com os filtros), em dólar.
 const estimateTotal = computed(() => (view.value === 'packages' ? list.value.reduce((n, p) => n + (p.estimateUsd || 0), 0) : 0))
+const bestTotal = computed(() => (view.value === 'packages' ? list.value.reduce((n, p) => n + (p.bestOfferUsd || 0), 0) : 0))
+const fmt = { money: f.money, price: f.price, unit: (u) => t(`enums.unit.${u}`) }
 const usdText = (m) => (m.usd === null ? f.money(m.amount, m.currency) : f.money(m.usd, 'USD'))
 const rateText = (v, currency) => new Intl.NumberFormat(intlLocale(locale.value), { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v)
 const rows = computed(() =>
@@ -194,7 +219,8 @@ const rows = computed(() =>
     companyName: r.company.name,
     packageNumber: r.package.number,
     priority: r.package.priority,
-    stageRank: STAGE_ORDER.indexOf(r.stage)
+    stageRank: STAGE_ORDER.indexOf(r.stage),
+    proposalUsd: r.proposal?.total?.usd ?? null
   }))
 )
 const people = computed(() => responsibles(packages.value))

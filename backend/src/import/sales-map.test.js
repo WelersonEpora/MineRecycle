@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const XLSX = require("xlsx");
-const { readSalesMap, readSummary, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage } = require("./sales-map");
+const { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage } = require("./sales-map");
 const { normalizeName } = require("../domain/buyer-funnel");
 
 // Planilha fictícia no formato da de acompanhamento: título, cabeçalho, blocos com o pacote só na primeira linha,
@@ -124,7 +124,19 @@ test("the plan merges repeated rows, keeps the existing data and lists the diver
   const beta = plan.companies.create.find((c) => c.name === "Beta Sucatas");
   assert.equal(beta.ndaStatus, "sent");
   assert.equal(plan.companies.create.find((c) => c.name === "Delta Trading").email, "delta@example.test");
-  assert.equal(plan.summary.offersLater, 4);
+  // Ofertas viram propostas: 1ª oferta e melhor oferta, quando diferentes, são as versões 1 e 2.
+  assert.equal(plan.summary.proposalRows, 4);
+  assert.equal(plan.summary.proposalsNew, 5);
+  const alphaLtda = plan.proposals.create.find((x) => x.company === "Alpha Metais Ltda");
+  assert.deepEqual(
+    alphaLtda.versions.map((v) => [v.priceType, v.amount, v.currency]),
+    [
+      ["lump_sum", 1000, "BRL"],
+      ["lump_sum", 1200, "BRL"]
+    ]
+  );
+  assert.equal(alphaLtda.versions[0].terms, "Offer by kg");
+  assert.equal(alphaLtda.existing, false);
 
   // O vendedor diz que as duas Alpha são a mesma: uma empresa, uma linha (juntada, com divergência de linha repetida).
   const merged = buildSalesMapPlan({ ...base, sameCompanies: [["Alpha Metais Ltda", "Alpha Metais"]] });
@@ -142,6 +154,95 @@ test("the plan merges repeated rows, keeps the existing data and lists the diver
   assert.ok(again.companies.existing.some((c) => c.id === "c-beta"));
   assert.ok(again.opportunities.skip.some((o) => o.company === "Beta Sucatas" && o.packageNumber === 8));
   assert.ok(again.opportunities.create.some((o) => o.company === "Beta Sucatas" && o.packageId === "p-plant"));
+
+  // Linha que já existe e ainda não tem proposta ganha as da planilha; com proposta, fica como está.
+  const known = { companies: [{ id: "c-eps", name: "Épsilon" }] };
+  const noProposal = buildSalesMapPlan({ ...base, ...known, opportunities: [{ companyId: "c-eps", packageId: "p-wire", hasProposals: false }] });
+  assert.ok(noProposal.proposals.create.some((x) => x.company === "Épsilon" && x.existing));
+  const withProposal = buildSalesMapPlan({ ...base, ...known, opportunities: [{ companyId: "c-eps", packageId: "p-wire", hasProposals: true }] });
+  assert.ok(withProposal.proposals.skip.some((x) => x.company === "Épsilon"));
+  assert.ok(!withProposal.proposals.create.some((x) => x.company === "Épsilon"));
+  assert.notEqual(noProposal.fingerprint, withProposal.fingerprint);
+});
+
+// Matriz de preços por kg, como a aba Support Facilities: 1ª célula vazia, empresas no cabeçalho, valores em R$.
+function unitPriceWorkbook() {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["", "Alpha Metais", "Kappa Sucatas", "3 Irmãos"],
+    ["Scrap Cables", "", 5.5, 26.3],
+    ["Tools", 1, 0.35, ""],
+    [],
+    ["Other", 99, 99, 99]
+  ]);
+  for (const a of ["C2", "D2", "B3", "C3", "B5", "C5", "D5"]) ws[a].z = '"R$" #,##0.00';
+  const other = XLSX.utils.aoa_to_sheet([["EUR"], ["Pumps", 2500]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Support Facilities");
+  XLSX.utils.book_append_sheet(wb, other, "Notes");
+  return XLSX.read(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), { type: "buffer" });
+}
+
+test("reads the per-kg price matrix: one proposal per company and package, until the first blank row", () => {
+  const rows = readUnitPrices(unitPriceWorkbook());
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((r) => r.sheet === "Support Facilities" && r.proposal));
+  const kappa = rows.find((r) => r.company === "Kappa Sucatas" && r.packageName === "Scrap Cables");
+  assert.deepEqual(kappa.unitPrice, { amount: 5.5, currency: "BRL", unit: "kg" });
+  assert.equal(kappa.row, 2);
+  assert.ok(rows.some((r) => r.company === "3 Irmãos"));
+  assert.ok(!rows.some((r) => r.packageName === "Other"));
+
+  const plan = buildSalesMapPlan({ rows, packages: [{ id: "p-tools", number: 15, name: "Tools", sourceValue: null, status: "active" }], companies: [], opportunities: [] });
+  assert.ok(plan.divergences.some((d) => d.code === "UNIT_PRICES_PER_KG"));
+  const tools = plan.proposals.create.filter((x) => x.packageId === "p-tools");
+  assert.equal(tools.length, 2);
+  assert.deepEqual(tools.find((x) => x.company === "Kappa Sucatas").versions.map((v) => [v.priceType, v.amount, v.unit]), [["unit", 0.35, "kg"]]);
+  assert.equal(plan.opportunities.create.find((o) => o.company === "Kappa Sucatas").stage, "proposal");
+});
+
+// Plano de venda no topo da P3: preço pedido em euro (e a conta em dólar), formas de venda e a linha de totais.
+function sellingWorkbook() {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["", "", "", 1.15],
+    ["", "", "", "", "", "", "Selling Option"],
+    ["", "Package", "Asking Price EUR", "Asking Price USD", "Main Supplier", "Location", "Complete package", "Components and materials", "Closed gate", "Subpackages", "Comments", "Last update"],
+    ["", "Pumps", 363000, 417450, "Supplier A", "Site 1", "Likelly", "Medium", "Hard to sell", "Pumps, floating structures", "Sell as a package", "Meeting on 09/29"],
+    ["", "Wires", 0, 0, "", "", "", "Likelly", "", "", "", ""],
+    ["", "", 363000, 417450]
+  ]);
+  ws.C4.z = '"€" #,##0';
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "P3");
+  return XLSX.read(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), { type: "buffer" });
+}
+
+test("reads the selling plan at the top of P3 and fills only the empty fields of the sale plan", () => {
+  const sellingRows = readSellingPlan(sellingWorkbook());
+  assert.equal(sellingRows.length, 2);
+  const [pumps, wires] = sellingRows;
+  assert.deepEqual(pumps.asking, { amount: 363000, currency: "EUR" });
+  assert.deepEqual(pumps.options.complete, { chance: "likely", comment: null });
+  assert.deepEqual(pumps.options.components, { chance: "medium", comment: "Pumps, floating structures" });
+  assert.equal(pumps.options.closedGate.chance, "hard");
+  assert.equal(pumps.optionsNote, "Sell as a package · Meeting on 09/29");
+  assert.equal(wires.asking, null);
+
+  const packages = [
+    { id: "p-pump", number: 9, name: "Pumps", sourceValue: null, status: "active" },
+    { id: "p-wire", number: 8, name: "Wires", sourceValue: null, status: "active" }
+  ];
+  const base = { rows: [], sellingRows, packages, companies: [], opportunities: [] };
+  const plan = buildSalesMapPlan(base);
+  assert.equal(plan.plans.create.length, 2);
+  assert.deepEqual(plan.plans.create.find((p) => p.packageId === "p-pump").selling.asking, { amount: 363000, currency: "EUR" });
+  assert.ok(plan.packages.find((p) => p.name === "Pumps").inSellingPlan);
+
+  // Plano que já existe: só o que está vazio; tudo preenchido, nada a fazer.
+  const again = buildSalesMapPlan({ ...base, plans: [{ packageId: "p-pump", filled: ["asking", "complete"] }, { packageId: "p-wire", filled: ["components"] }] });
+  const fill = again.plans.fill.find((p) => p.packageId === "p-pump");
+  assert.deepEqual(fill.fields.sort(), ["closedGate", "components", "optionsNote"]);
+  assert.ok(!again.plans.fill.some((p) => p.packageId === "p-wire"));
+  assert.equal(again.plans.create.length, 0);
 });
 
 // Aba de resumo fictícia, como a Summary do cliente: valores em dólar ou em reais (pelo formato da célula), datas do

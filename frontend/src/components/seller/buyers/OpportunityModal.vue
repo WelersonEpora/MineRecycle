@@ -61,6 +61,8 @@
         </div>
       </div>
 
+      <ProposalsSection :o="o" class="mb-3" @updated="onProposals" />
+
       <h3 class="h6">{{ t('buyers.registerContact') }}</h3>
       <div class="d-flex flex-wrap gap-2 mb-3">
         <input v-model="contact.on" type="date" class="form-control form-control-sm" style="max-width: 160px" :aria-label="t('buyers.contactDate')" />
@@ -92,6 +94,7 @@ import { api } from '../../../services/api.js'
 import { dateInputValue } from '../../../utils/format.js'
 import ModalDialog from '../../ModalDialog.vue'
 import { OPEN_STAGES, CLOSED_STAGES, AUTO_STAGES } from './stages.js'
+import ProposalsSection from './ProposalsSection.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -153,6 +156,13 @@ async function run(call) {
   }
 }
 
+// Proposta registrada, corrigida ou excluída: a linha volta atualizada (etapa e último contato podem ter mudado). O
+// formulário da linha não é refeito, para não perder o que estiver sendo digitado nele.
+function onProposals(data) {
+  o.value = data
+  emit('changed')
+}
+
 const setStage = (stage) => stage !== o.value.stage && run(() => api.updateOpportunity(o.value.id, { stage }))
 const save = () =>
   run(() => api.updateOpportunity(o.value.id, { visited: form.visited, visitedOn: form.visited ? form.visitedOn || null : null, nextStep: form.nextStep, note: form.note }))
@@ -187,6 +197,7 @@ function eventText(e) {
   const stage = (s) => (s ? t(`enums.stage.${s}`) : '')
   if (e.kind === 'stage') return e.fromStage ? t('buyers.events.stageChange', { from: stage(e.fromStage), to: stage(e.toStage) }) : t('buyers.events.entered', { to: stage(e.toStage) })
   if (e.kind === 'import') return t('buyers.events.imported', { to: stage(e.toStage), rows: e.text || '' })
+  if (e.kind === 'proposal') return t('buyers.events.proposal', { version: e.text || '' })
   return t('buyers.events.contact', { text: e.text })
 }
 </script>

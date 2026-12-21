@@ -1,7 +1,8 @@
 <template>
   <!-- Importação da planilha de acompanhamento (Sales Map), 2026-12-20, só admin. Prévia sem gravar: correspondência
        dos pacotes da planilha (e das vendas do Summary) com os do sistema, empresas que talvez sejam a mesma e as outras
-       divergências. Só cria empresas, empresas nos pacotes e planos de venda (2026-12-21) que ainda não existem. -->
+       divergências. Só cria empresas, empresas nos pacotes e planos de venda (2026-12-21) que ainda não existem; na
+       etapa 2b, as propostas (só em linha sem proposta) e o preço pedido e as formas de venda da P3 (só campo vazio). -->
   <ModalDialog :show="show" :title="t('salesMap.title')" size="xl" persistent scrollable @update:show="close">
     <p class="small text-secondary">{{ t('salesMap.intro') }}</p>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -13,7 +14,7 @@
     <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
 
     <div v-if="done" class="alert alert-success small">
-      {{ t('salesMap.done', { companies: done.companiesNew, rows: done.opportunitiesNew, plans: done.plansNew || 0 }) }}
+      {{ t('salesMap.done', { companies: done.companiesNew, rows: done.opportunitiesNew, plans: (done.plansNew || 0) + (done.plansFilled || 0), proposals: done.proposalsNew || 0 }) }}
     </div>
 
     <template v-else-if="report">
@@ -25,7 +26,6 @@
           </div>
         </div>
       </div>
-      <p v-if="report.summary.offersLater" class="small text-secondary">{{ t('salesMap.offersLater', { n: report.summary.offersLater }) }}</p>
 
       <h3 class="h6">{{ t('salesMap.packagesTitle') }}</h3>
       <p class="small text-secondary mb-1">{{ t('salesMap.packagesHint') }}</p>
@@ -41,7 +41,8 @@
           <tbody>
             <tr v-for="p in report.packages" :key="p.key" :class="{ 'table-warning': !p.packageId }">
               <td>
-                {{ p.name }}<span v-if="p.inSummary" class="badge text-bg-light border ms-1">{{ t('salesMap.inSummary', { phase: p.phase ?? '?' }) }}</span>
+                {{ p.name }}<span v-if="p.inSummary" class="badge text-bg-light border ms-1">{{ t('salesMap.inSummary', { phase: p.phase ?? '?' }) }}</span
+                ><span v-if="p.inSellingPlan" class="badge text-bg-light border ms-1">{{ t('salesMap.inSellingPlan') }}</span>
                 <div class="text-secondary">{{ p.sheets.join(', ') }}</div>
               </td>
               <td class="mr-num">{{ p.rows || '' }}<span v-if="!p.rows" class="text-secondary">{{ t('salesMap.onlySummary') }}</span></td>
@@ -114,6 +115,34 @@
           </tbody>
         </table>
       </details>
+      <details v-if="report.plans.fill.total" class="mb-2">
+        <summary class="small fw-medium">{{ t('salesMap.plansFilled') }} ({{ report.plans.fill.total }})</summary>
+        <ul class="small mb-0">
+          <li v-for="(p, i) in report.plans.fill.items" :key="i">
+            {{ p.sale }} · {{ p.packageNumber }} {{ p.packageName }}:
+            <span class="text-secondary">{{ p.fields.map((k) => t(`salesMap.planFields.${k}`)).join(', ') }} ({{ refs(p.refs) }})</span>
+          </li>
+        </ul>
+      </details>
+      <details v-if="report.proposals.create.total" class="mb-2">
+        <summary class="small fw-medium">{{ t('salesMap.proposalsNew') }} ({{ report.proposals.create.total }})</summary>
+        <table class="table table-sm small mb-0">
+          <tbody>
+            <tr v-for="(x, i) in report.proposals.create.items" :key="i">
+              <td>{{ x.company }}<span v-if="x.existing" class="text-secondary"> · {{ t('salesMap.existingRow') }}</span></td>
+              <td><span class="mr-number fw-normal me-1">{{ x.packageNumber }}</span>{{ x.packageName }}</td>
+              <td class="text-nowrap">{{ x.versions.map((v, j) => `v${j + 1} ${priceText(v, fmt)}`).join(' → ') }}</td>
+              <td class="text-secondary">{{ refs(x.versions.map((v) => v.ref)) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </details>
+      <details v-if="report.proposals.skip.total" class="mb-2">
+        <summary class="small fw-medium">{{ t('salesMap.proposalsSkipped') }} ({{ report.proposals.skip.total }})</summary>
+        <ul class="small mb-0">
+          <li v-for="(x, i) in report.proposals.skip.items" :key="i">{{ x.company }} · {{ x.packageNumber }} {{ x.packageName }}</li>
+        </ul>
+      </details>
       <details v-if="report.plans.skip.total" class="mb-2">
         <summary class="small fw-medium">{{ t('salesMap.plansSkipped') }} ({{ report.plans.skip.total }})</summary>
         <ul class="small mb-0">
@@ -130,7 +159,7 @@
 
     <template #footer>
       <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="close">{{ done ? t('common.close') : t('common.cancel') }}</button>
-      <button v-if="!done" class="btn btn-accent btn-sm" :disabled="busy || !report || !(report.summary.opportunitiesNew || report.summary.plansNew)" @click="commit">{{ t('salesMap.confirm') }}</button>
+      <button v-if="!done" class="btn btn-accent btn-sm" :disabled="busy || !report || !(report.summary.opportunitiesNew || report.summary.plansNew || report.summary.plansFilled || report.summary.proposalsNew)" @click="commit">{{ t('salesMap.confirm') }}</button>
     </template>
   </ModalDialog>
 </template>
@@ -141,6 +170,7 @@ import { useFormat } from '../../../composables/useFormat.js'
 import { api } from '../../../services/api.js'
 import ModalDialog from '../../ModalDialog.vue'
 import StageBadge from './StageBadge.vue'
+import { priceText } from './proposal.js'
 
 const props = defineProps({ show: { type: Boolean, default: false } })
 const emit = defineEmits(['update:show', 'done'])
@@ -157,7 +187,8 @@ const done = ref(null)
 const mapping = ref({})
 const merges = ref([])
 
-const ORDER = ['PACKAGE_UNMAPPED', 'SUMMARY_SAME_PACKAGE', 'PACKAGE_LOOKS_LIKE_COMPANY', 'POSSIBLE_SAME_COMPANY', 'PLAN_PHASE_DIFFERS', 'PLAN_EXPECTED_BEFORE_PLANNED', 'PACKAGE_NOT_SHAREABLE', 'NDA_SENT', 'OFFER_WITHOUT_PROPOSAL', 'DECLINED_AFTER_PROPOSAL', 'DUPLICATE_ROW', 'REPEATED_IN_SHEETS']
+const ORDER = ['PACKAGE_UNMAPPED', 'SUMMARY_SAME_PACKAGE', 'PACKAGE_LOOKS_LIKE_COMPANY', 'POSSIBLE_SAME_COMPANY', 'PLAN_PHASE_DIFFERS', 'PLAN_EXPECTED_BEFORE_PLANNED', 'PACKAGE_NOT_SHAREABLE', 'NDA_SENT', 'OFFER_WITHOUT_PROPOSAL', 'DECLINED_AFTER_PROPOSAL', 'UNIT_PRICES_PER_KG', 'DUPLICATE_ROW', 'REPEATED_IN_SHEETS']
+const fmt = { money: f.money, price: f.price, unit: (u) => t(`enums.unit.${u}`) }
 const groups = computed(() => {
   const items = report.value?.divergences.items || []
   return ORDER.map((code) => ({ code, items: items.filter((d) => d.code === code), open: !['REPEATED_IN_SHEETS', 'DUPLICATE_ROW'].includes(code) })).filter((g) => g.items.length)
@@ -172,7 +203,9 @@ const counters = computed(() => {
     { key: 'rowsNew', value: s.opportunitiesNew },
     { key: 'rowsSkipped', value: s.opportunitiesSkipped },
     { key: 'plansNew', value: s.plansNew || 0 },
-    { key: 'plansSkipped', value: s.plansSkipped || 0 }
+    { key: 'plansFilled', value: s.plansFilled || 0 },
+    { key: 'proposalsNew', value: s.proposalsNew || 0 },
+    { key: 'proposalsSkipped', value: s.proposalsSkipped || 0 }
   ]
 })
 
@@ -248,6 +281,8 @@ function divergenceText(d) {
       return `${d.package} → ${d.packageNumber} ${d.packageName} (${f.statusLabel(d.status)})`
     case 'NDA_SENT':
       return `${d.company}${where}`
+    case 'UNIT_PRICES_PER_KG':
+      return t('salesMap.div.UNIT_PRICES_PER_KG.item', { sheets: d.sheets.join(', '), n: d.rows })
     default:
       return `${d.company}${d.packageNumber ? ` · ${d.packageNumber}` : ''}${where}`
   }

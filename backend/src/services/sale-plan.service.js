@@ -4,9 +4,11 @@ const { Package, PackageSalePlan, Setting, User } = require("../models");
 const { NotFoundError, ValidationError } = require("../shared/errors");
 const { optionalString, uuid } = require("../shared/validate");
 const { delayDays, toUsd, moneyInput, validRates } = require("../domain/sale-plan");
+const { UNITS, CHANCES, SALE_OPTIONS } = require("../domain/proposal");
 const { optionalDate } = require("./buyer.service");
 
-// Plano de venda do pacote e câmbio (processo de venda, etapa 2a, 2026-12-21). Só a equipe vê e altera; os valores
+// Plano de venda do pacote e câmbio (processo de venda, etapa 2a, 2026-12-21; preço pedido, quantidade de referência e
+// formas de venda na etapa 2b). Só a equipe vê e altera; os valores
 // nunca saem para o catálogo, o link do comprador ou a exportação de lotes.
 
 // ---------------------------------------------------------------- câmbio
@@ -38,13 +40,27 @@ async function setRates(body, userId) {
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 const money = (amount, currency, rates) => (amount === null || amount === undefined ? null : { amount: num(amount), currency, usd: toUsd(num(amount), currency, rates) });
 
+// Colunas de cada forma de venda (pacote completo, por componentes, porteira fechada).
+const OPTION_COLUMNS = { complete: ["completeChance", "completeComment"], components: ["componentsChance", "componentsComment"], closedGate: ["closedGateChance", "closedGateComment"] };
+
+function reference(plan) {
+  return plan && plan.referenceQuantity !== null && plan.referenceQuantity !== undefined ? { quantity: num(plan.referenceQuantity), unit: plan.referenceUnit } : null;
+}
+
 // Formato do plano para a tela e o painel. Sem plano, todos os campos vazios.
 function planDto(plan, rates) {
-  if (!plan) return { exists: false, estimate: null, replacement: null, plannedOn: null, expectedOn: null, approvedOn: null, delayDays: null, statusNote: null, nextStep: null, updatedAt: null, updatedBy: null };
+  const options = Object.fromEntries(SALE_OPTIONS.map((k) => [k, { chance: plan?.[OPTION_COLUMNS[k][0]] || null, comment: plan?.[OPTION_COLUMNS[k][1]] || null }]));
+  if (!plan) {
+    return { exists: false, estimate: null, replacement: null, asking: null, reference: null, options, optionsNote: null, plannedOn: null, expectedOn: null, approvedOn: null, delayDays: null, statusNote: null, nextStep: null, updatedAt: null, updatedBy: null };
+  }
   return {
     exists: true,
     estimate: money(plan.estimateAmount, plan.estimateCurrency, rates),
     replacement: money(plan.replacementAmount, plan.replacementCurrency, rates),
+    asking: money(plan.askingAmount, plan.askingCurrency, rates),
+    reference: reference(plan),
+    options,
+    optionsNote: plan.optionsNote || null,
     plannedOn: plan.plannedOn || null,
     expectedOn: plan.expectedOn || null,
     approvedOn: plan.approvedOn || null,
@@ -73,7 +89,8 @@ function planInput(body) {
   const out = {};
   for (const [field, a, c] of [
     ["estimate", "estimateAmount", "estimateCurrency"],
-    ["replacement", "replacementAmount", "replacementCurrency"]
+    ["replacement", "replacementAmount", "replacementCurrency"],
+    ["asking", "askingAmount", "askingCurrency"]
   ]) {
     if (body[field] === undefined) continue;
     const m = moneyInput(body[field]);
@@ -84,6 +101,29 @@ function planInput(body) {
   for (const field of ["plannedOn", "expectedOn", "approvedOn"]) if (body[field] !== undefined) out[field] = optionalDate(body[field], field);
   if (body.statusNote !== undefined) out.statusNote = optionalString(body.statusNote, "statusNote", { max: 500 });
   if (body.nextStep !== undefined) out.nextStep = optionalString(body.nextStep, "nextStep", { max: 300 });
+  if (body.reference !== undefined) {
+    const r = body.reference;
+    const empty = r === null || r === "" || (typeof r === "object" && (r.quantity === null || r.quantity === undefined || r.quantity === ""));
+    if (empty) Object.assign(out, { referenceQuantity: null, referenceUnit: null });
+    else {
+      const q = Number(r.quantity);
+      if (typeof r !== "object" || !Number.isFinite(q) || q <= 0 || q >= 1e13) throw new ValidationError("Invalid quantity.", { field: "reference", code: "invalid" });
+      if (!UNITS.includes(r.unit)) throw new ValidationError("Invalid unit.", { field: "reference", code: "unit" });
+      Object.assign(out, { referenceQuantity: Math.round(q * 1000) / 1000, referenceUnit: r.unit });
+    }
+  }
+  if (body.options !== undefined) {
+    const opts = body.options && typeof body.options === "object" ? body.options : {};
+    for (const k of SALE_OPTIONS) {
+      if (opts[k] === undefined) continue;
+      const [chanceCol, commentCol] = OPTION_COLUMNS[k];
+      const chance = opts[k]?.chance ?? null;
+      if (chance !== null && chance !== "" && !CHANCES.includes(chance)) throw new ValidationError("Invalid chance.", { field: `options.${k}`, code: "invalid" });
+      out[chanceCol] = chance || null;
+      out[commentCol] = optionalString(opts[k]?.comment ?? null, `options.${k}`, { max: 300 });
+    }
+  }
+  if (body.optionsNote !== undefined) out.optionsNote = optionalString(body.optionsNote, "optionsNote", { max: 500 });
   return out;
 }
 
@@ -96,4 +136,4 @@ async function update(packageId, body = {}, userId) {
   return get(p.id);
 }
 
-module.exports = { getRates, setRates, validRates, planDto, planInput, get, update };
+module.exports = { getRates, setRates, validRates, planDto, planInput, reference, OPTION_COLUMNS, get, update };

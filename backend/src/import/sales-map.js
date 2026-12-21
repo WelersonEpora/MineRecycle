@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const XLSX = require("xlsx");
 const { normalizeName, isClosed } = require("../domain/buyer-funnel");
 const { BUYER_HIDDEN_STATUSES } = require("../domain/constants");
+const { chanceOf } = require("../domain/proposal");
 
 // Importação da planilha de acompanhamento das vendas do cliente (Sales Map), processo de venda etapa 1 (2026-12-20).
 // Regra pura: lê os blocos de funil (empresa × pacote) e monta o plano da carga, com as divergências.
@@ -16,8 +17,19 @@ const { BUYER_HIDDEN_STATUSES } = require("../domain/constants");
 // Etapa 2a (2026-12-21): a aba de resumo (cabeçalho com Category e Package, a "Summary") vira o plano de venda de cada
 // pacote: estimativa (avaliação) e reposição, com a moeda (R$ no formato da célula; senão, dólar, como diz o cabeçalho),
 // aprovação da recomendação, conclusão prevista, plano original, Status e Next Steps. Lida até a primeira linha sem
-// pacote (a de totais). Ficam para a etapa 2b: nº de ofertas, melhor oferta, o plano no topo da P3 e a matriz de
-// Support Facilities. A coluna Responsible não é lida (o responsável é o do pacote).
+// pacote (a de totais). A coluna Responsible não é lida (o responsável é o do pacote); nº de ofertas e melhor oferta
+// também não: o sistema calcula pelas propostas.
+//
+// Etapa 2b (2026-12-21):
+//   - Ofertas: "1st Offer" e "Best Offer R$" (ou "OFFER R$") de cada linha viram propostas de valor fechado da linha
+//     empresa × pacote (a 1ª oferta é a versão 1 e a melhor, a 2, quando as duas existem e são diferentes). Moeda pelo
+//     formato da célula (R$, €, $), real sem símbolo. A observação da linha vai nas condições da proposta. Só para
+//     linha sem nenhuma proposta: rodar de novo não duplica.
+//   - Plano de venda no topo da P3 (cabeçalho com Package e Asking Price ou as formas de venda, sem Company): preço
+//     pedido, chance de cada forma de venda (Complete package, Components and materials, Closed gate), os subpacotes
+//     como comentário de "por componentes" e Comments/Last update como nota. Só preenche campo vazio do plano.
+//   - Matriz de preços por unidade (Support Facilities): cabeçalho com a 1ª célula vazia e as empresas nas outras;
+//     cada linha é um pacote (Cables Scrap, Tools...) e cada célula com valor é uma proposta por kg da empresa.
 
 const MAX_ROWS = 5000;
 
@@ -40,7 +52,8 @@ function columnsOf(cells) {
     else if (h.startsWith("proposalreceived")) cols.proposal = i;
     else if (h === "nda") cols.nda = i;
     else if (h === "ct") cols.ct = i;
-    else if (["bestofferr", "offerr", "offer", "1stoffer"].includes(h)) cols.offer.push(i);
+    else if (h === "1stoffer") cols.firstOffer = i;
+    else if (["bestofferr", "offerr", "offer", "bestoffer"].includes(h)) cols.offer.push(i);
     else if (h === "obs" || h === "observations") cols.obs = i;
     else if (h === "status") cols.status = i;
     else if (h === "lastcontact") cols.lastContact = i;
@@ -102,14 +115,29 @@ function dateOf(value) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// Oferta de uma célula: valor e moeda pelo formato mostrado (R$, €, $); sem símbolo, real (as colunas de oferta da
+// planilha do cliente são em R$). Zero ou vazio: null.
+function offerCell(raw, shown) {
+  const n = amount(raw);
+  if (n === null || n <= 0) return null;
+  const s = String(shown ?? "");
+  const currency = /R\$/.test(s) ? "BRL" : /€|EUR/i.test(s) ? "EUR" : /\$|USD/i.test(s) ? "USD" : "BRL";
+  return { amount: Math.round(n * 100) / 100, currency };
+}
+
+const grids = (ws) => ({
+  start: XLSX.utils.decode_range(ws["!ref"]).s.r,
+  grid: XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true }).slice(0, MAX_ROWS),
+  shown: XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true }).slice(0, MAX_ROWS)
+});
+
 // Linhas de funil de todas as abas, com aba e nº da linha (como no Excel).
 function readSalesMap(workbook) {
   const rows = [];
   for (const sheet of workbook.SheetNames) {
     const ws = workbook.Sheets[sheet];
     if (!ws || !ws["!ref"]) continue;
-    const start = XLSX.utils.decode_range(ws["!ref"]).s.r;
-    const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true }).slice(0, MAX_ROWS);
+    const { start, grid, shown } = grids(ws);
     let cols = null;
     let pkg = null;
     let seen = false;
@@ -128,10 +156,13 @@ function readSalesMap(workbook) {
       }
       seen = true;
       const at = (i2) => (i2 === undefined ? null : cells[i2]);
+      const view = (i2) => (i2 === undefined ? null : (shown[i] || [])[i2]);
       pkg = text(at(cols.package)) || pkg;
       const company = text(at(cols.company));
       if (!company || !pkg) return;
-      const offers = cols.offer.map((c) => amount(at(c))).filter((n) => n !== null && n > 0);
+      const best = cols.offer.map((c) => offerCell(at(c), view(c))).filter(Boolean).sort((a, b) => b.amount - a.amount)[0] || null;
+      const first = cols.firstOffer === undefined ? null : offerCell(at(cols.firstOffer), view(cols.firstOffer));
+      const offers = [best, first].filter(Boolean).map((o) => o.amount);
       rows.push({
         sheet,
         row: start + i + 1,
@@ -143,6 +174,9 @@ function readSalesMap(workbook) {
         nda: bool(at(cols.nda)),
         ct: bool(at(cols.ct)),
         offer: offers.length ? Math.max(...offers) : null,
+        firstOffer: first,
+        bestOffer: best,
+        unitPrice: null,
         obs: text(at(cols.obs)),
         status: text(at(cols.status)),
         lastContact: dateOf(at(cols.lastContact))
@@ -150,6 +184,118 @@ function readSalesMap(workbook) {
     });
   }
   return rows;
+}
+
+// Matriz de preços por unidade (aba Support Facilities): cabeçalho com a 1ª célula vazia e duas ou mais empresas; cada
+// linha seguinte, até a primeira em branco, tem o pacote na 1ª célula e o preço por kg de cada empresa (célula com
+// símbolo de moeda). Aba com bloco de compradores ou resumo não é matriz.
+function readUnitPrices(workbook) {
+  const rows = [];
+  for (const sheet of workbook.SheetNames) {
+    const ws = workbook.Sheets[sheet];
+    if (!ws || !ws["!ref"]) continue;
+    const { start, grid, shown } = grids(ws);
+    const hs = (cells) => (cells || []).map(header);
+    if (grid.some((cells) => hs(cells).includes("package"))) continue;
+    for (let i = 0; i < grid.length; i++) {
+      const cells = grid[i] || [];
+      const names = cells.slice(1).map(text);
+      if (text(cells[0]) || names.filter(Boolean).length < 2 || cells.slice(1).some((c) => typeof c === "number")) continue;
+      for (let j = i + 1; j < grid.length && !isBlank(grid[j]); j++) {
+        const line = grid[j] || [];
+        const pkg = text(line[0]);
+        if (!pkg) continue;
+        names.forEach((company, k) => {
+          const shownCell = String((shown[j] || [])[k + 1] ?? "");
+          if (!company || !/R\$|€|\$/.test(shownCell)) return;
+          const price = offerCell(line[k + 1], shownCell);
+          if (!price) return;
+          rows.push({
+            sheet,
+            row: start + j + 1,
+            packageName: pkg,
+            company,
+            contact: null,
+            visit: false,
+            proposal: true,
+            nda: false,
+            ct: false,
+            offer: null,
+            firstOffer: null,
+            bestOffer: null,
+            unitPrice: { ...price, unit: "kg" },
+            obs: null,
+            status: null,
+            lastContact: null
+          });
+        });
+      }
+      break;
+    }
+  }
+  return rows;
+}
+
+// Plano de venda no topo da P3: cabeçalho com Package e Asking Price (ou as formas de venda), sem Company. Lido até a
+// primeira linha sem pacote (a de totais).
+function sellingColumns(cells) {
+  const cols = { asking: [] };
+  cells.forEach((cell, i) => {
+    const h = header(cell);
+    if (!h) return;
+    const set = (k) => cols[k] === undefined && (cols[k] = i);
+    if (h === "package") set("package");
+    else if (h.startsWith("askingprice")) cols.asking.push({ i, currency: h.includes("eur") ? "EUR" : h.includes("usd") ? "USD" : h.includes("brl") || h.endsWith("r") ? "BRL" : null });
+    else if (h.startsWith("completepackage")) set("complete");
+    else if (h.startsWith("components")) set("components");
+    else if (h.startsWith("closedgate")) set("closedGate");
+    else if (h.startsWith("subpackage")) set("subpackages");
+    else if (h.startsWith("comment")) set("comments");
+    else if (h.startsWith("lastupdate")) set("lastUpdate");
+  });
+  return cols;
+}
+
+function readSellingPlan(workbook) {
+  const out = [];
+  for (const sheet of workbook.SheetNames) {
+    const ws = workbook.Sheets[sheet];
+    if (!ws || !ws["!ref"]) continue;
+    const { start, grid, shown } = grids(ws);
+    const at = grid.findIndex((cells) => {
+      const hs = (cells || []).map(header);
+      return hs.includes("package") && !hs.includes("company") && !hs.includes("category") && hs.some((h) => h.startsWith("askingprice") || h.startsWith("completepackage") || h.startsWith("closedgate"));
+    });
+    if (at < 0) continue;
+    const cols = sellingColumns(grid[at]);
+    // A moeda da coluna em euro vale primeiro (é o preço original; a de dólar é conta da planilha).
+    cols.asking.sort((a, b) => (a.currency === "EUR" ? -1 : 0) - (b.currency === "EUR" ? -1 : 0));
+    for (let i = at + 1; i < grid.length; i++) {
+      const cells = grid[i] || [];
+      const name = text(cells[cols.package]);
+      if (!name) break;
+      const cell = (k) => (cols[k] === undefined ? null : cells[cols[k]]);
+      let asking = null;
+      for (const a of cols.asking) {
+        const m = moneyCell(cells[a.i], (shown[i] || [])[a.i]);
+        if (m) {
+          asking = { amount: m.amount, currency: a.currency || m.currency };
+          break;
+        }
+      }
+      const option = (k, comment = null) => ({ chance: chanceOf(text(cell(k))), comment: comment?.slice(0, 300) || null });
+      const note = [text(cell("comments")), text(cell("lastUpdate"))].filter(Boolean).join(" · ");
+      out.push({
+        sheet,
+        row: start + i + 1,
+        name,
+        asking,
+        options: { complete: option("complete"), components: option("components", text(cell("subpackages"))), closedGate: option("closedGate") },
+        optionsNote: note.slice(0, 500) || null
+      });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- aba de resumo (Summary)
@@ -297,11 +443,24 @@ const addUnique = (list, value) => {
   if (value && !list.includes(value)) list.push(value);
 };
 
-// rows: readSalesMap. summaryRows: readSummary. packages: [{ id, number, name, sourceValue, status, priority }].
-// companies: [{ id, name }] já cadastradas. opportunities: [{ companyId, packageId }] já existentes. plans: ids dos
-// pacotes que já têm plano de venda. mapping: { chave do pacote da planilha: packageId ou null (não importar) }; chave
+
+// Versões de proposta de uma linha da planilha: 1ª oferta e melhor oferta (as duas, se diferentes), ou o preço por kg.
+function offersOf(r) {
+  const ref = { sheet: r.sheet, row: r.row };
+  const terms = r.obs ? r.obs.slice(0, 4000) : null;
+  const lump = (o) => ({ priceType: "lump_sum", amount: o.amount, currency: o.currency, unit: null, terms, ref });
+  if (r.unitPrice) return [{ priceType: "unit", amount: r.unitPrice.amount, currency: r.unitPrice.currency, unit: r.unitPrice.unit, terms, ref }];
+  if (r.firstOffer && r.bestOffer && r.firstOffer.amount !== r.bestOffer.amount) return [lump(r.firstOffer), lump(r.bestOffer)];
+  const one = r.bestOffer || r.firstOffer;
+  return one ? [lump(one)] : [];
+}
+
+// rows: readSalesMap e readUnitPrices. summaryRows: readSummary. sellingRows: readSellingPlan. packages: [{ id, number,
+// name, sourceValue, status, priority }]. companies: [{ id, name }] já cadastradas. opportunities: [{ companyId,
+// packageId, hasProposals }] já existentes. plans: planos que já existem, [{ packageId, filled: [campos da P3 já
+// preenchidos] }] (ou só o id). mapping: { chave do pacote da planilha: packageId ou null (não importar) }; chave
 // ausente = sugestão. sameCompanies: [[chaveA, chaveB]] que o vendedor disse serem a mesma.
-function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opportunities, plans = [], mapping = {}, sameCompanies = [], fileHash = "" }) {
+function buildSalesMapPlan({ rows, summaryRows = [], sellingRows = [], packages, companies, opportunities, plans = [], mapping = {}, sameCompanies = [], fileHash = "" }) {
   const divergences = [];
   const packageById = new Map(packages.map((p) => [p.id, p]));
 
@@ -330,7 +489,25 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     addUnique(sp.sheets, s.sheet);
     sp.summary = s;
   }
+  // Plano do topo da P3: mesma regra do resumo (nome igual = mesmo pacote).
+  const sellingKeys = new Set();
+  for (const s of sellingRows) {
+    let key = normalizeName(s.name);
+    let name = s.name;
+    if (sellingKeys.has(key)) {
+      name = `${s.name} (${s.sheet}:${s.row})`;
+      key = normalizeName(name);
+    }
+    sellingKeys.add(key);
+    if (!sheetPackages.has(key)) sheetPackages.set(key, { key, name, rows: 0, sheets: [] });
+    const sp = sheetPackages.get(key);
+    addUnique(sp.sheets, s.sheet);
+    sp.selling = s;
+  }
   const companyKeys = new Set(rows.map((r) => normalizeName(r.company)));
+  // A matriz de preços não diz a unidade: o sistema lê como preço por kg (o que as observações da planilha dizem).
+  const unitSheets = [...new Set(rows.filter((r) => r.unitPrice).map((r) => r.sheet))];
+  if (unitSheets.length) divergences.push({ code: "UNIT_PRICES_PER_KG", sheets: unitSheets, rows: rows.filter((r) => r.unitPrice).length });
   for (const sp of sheetPackages.values()) {
     sp.suggestion = suggestPackage(sp.name, packages);
     if (Object.prototype.hasOwnProperty.call(mapping, sp.key)) {
@@ -362,6 +539,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
   }
   const existingByKey = new Map(companies.map((c) => [normalizeName(c.name), c]));
   const existingOpp = new Set(opportunities.map((o) => `${o.companyId}|${o.packageId}`));
+  const withProposals = new Set(opportunities.filter((o) => o.hasProposals).map((o) => `${o.companyId}|${o.packageId}`));
 
   // Linhas dos pacotes com correspondência, juntadas por empresa e pacote.
   const entries = new Map();
@@ -382,7 +560,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
 
     const ek = `${ck}|${sp.packageId}`;
     if (!entries.has(ek)) {
-      entries.set(ek, { companyKey: ck, packageId: sp.packageId, refs: [], contact: null, visit: false, proposal: false, offer: null, ct: false, obs: [], status: [], lastContact: null });
+      entries.set(ek, { companyKey: ck, packageId: sp.packageId, refs: [], contact: null, visit: false, proposal: false, offer: null, offers: [], ct: false, obs: [], status: [], lastContact: null });
     }
     const e = entries.get(ek);
     e.refs.push({ sheet: r.sheet, row: r.row });
@@ -391,6 +569,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     e.proposal = e.proposal || r.proposal;
     e.ct = e.ct || r.ct;
     if (r.offer !== null) e.offer = Math.max(e.offer ?? 0, r.offer);
+    e.offers.push(...offersOf(r));
     addUnique(e.obs, r.obs);
     addUnique(e.status, r.status);
     if (r.lastContact && (!e.lastContact || r.lastContact > e.lastContact)) e.lastContact = r.lastContact;
@@ -418,8 +597,9 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     }
   }
 
-  // Linhas do funil.
+  // Linhas do funil e as propostas (só para linha sem nenhuma proposta).
   const oppPlan = { create: [], skip: [] };
+  const proposalPlan = { create: [], skip: [] };
   for (const e of entries.values()) {
     const c = companyAgg.get(e.companyKey);
     const p = packageById.get(e.packageId);
@@ -427,7 +607,13 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     if (e.refs.length > 1) {
       divergences.push({ code: sheets.length > 1 ? "REPEATED_IN_SHEETS" : "DUPLICATE_ROW", company: c.name, packageNumber: p.number, packageName: p.name, refs: e.refs });
     }
-    if (c.id && existingOpp.has(`${c.id}|${e.packageId}`)) {
+    const exists = Boolean(c.id && existingOpp.has(`${c.id}|${e.packageId}`));
+    if (e.offers.length) {
+      const brief = { companyKey: e.companyKey, company: c.name, packageId: e.packageId, packageNumber: p.number, packageName: p.name };
+      if (exists && withProposals.has(`${c.id}|${e.packageId}`)) proposalPlan.skip.push({ company: c.name, packageNumber: p.number, packageName: p.name });
+      else proposalPlan.create.push({ ...brief, existing: exists, versions: e.offers });
+    }
+    if (exists) {
       oppPlan.skip.push({ company: c.name, packageNumber: p.number, packageName: p.name });
       continue;
     }
@@ -450,9 +636,20 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     });
   }
 
-  // Planos de venda (resumo): só para pacote que ainda não tem plano; dois do resumo no mesmo pacote, vale o primeiro.
-  const existingPlans = new Set(plans);
-  const planPlan = { create: [], skip: [] };
+  // Planos de venda. Resumo: só para pacote que ainda não tem plano; dois do resumo no mesmo pacote, vale o primeiro.
+  // Topo da P3: preenche só os campos vazios (num plano novo ou num que já existe).
+  const planInfo = new Map(plans.map((x) => (typeof x === "string" ? [x, { packageId: x, filled: [] }] : [x.packageId, { packageId: x.packageId, filled: x.filled || [] }])));
+  const existingPlans = new Set(planInfo.keys());
+  const planPlan = { create: [], fill: [], skip: [] };
+  const createdPlans = new Map();
+  const sellingOf = (sel, filled) => {
+    if (!sel) return {};
+    const out = {};
+    if (sel.asking && !filled.includes("asking")) out.asking = sel.asking;
+    for (const k of ["complete", "components", "closedGate"]) if ((sel.options[k].chance || sel.options[k].comment) && !filled.includes(k)) out[k] = sel.options[k];
+    if (sel.optionsNote && !filled.includes("optionsNote")) out.optionsNote = sel.optionsNote;
+    return out;
+  };
   const planned = new Set();
   for (const sp of sheetPackages.values()) {
     const s = sp.summary;
@@ -474,7 +671,7 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     if (s.plannedOn && s.expectedOn && s.expectedOn < s.plannedOn) {
       divergences.push({ code: "PLAN_EXPECTED_BEFORE_PLANNED", package: sp.name, packageNumber: p.number, plannedOn: s.plannedOn, expectedOn: s.expectedOn, refs: [ref] });
     }
-    planPlan.create.push({
+    const created = {
       sale: sp.name,
       packageId: p.id,
       packageNumber: p.number,
@@ -486,8 +683,33 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
       approvedOn: s.approvedOn,
       statusNote: s.statusNote,
       nextStep: s.nextStep,
+      selling: {},
       refs: [ref]
-    });
+    };
+    planPlan.create.push(created);
+    createdPlans.set(p.id, created);
+  }
+  const sold = new Set();
+  for (const sp of sheetPackages.values()) {
+    const sel = sp.selling;
+    if (!sel || !sp.packageId || sold.has(sp.packageId)) continue;
+    sold.add(sp.packageId);
+    const p = packageById.get(sp.packageId);
+    const ref = { sheet: sel.sheet, row: sel.row };
+    if (createdPlans.has(p.id)) {
+      const c = createdPlans.get(p.id);
+      c.selling = sellingOf(sel, []);
+      c.refs.push(ref);
+      continue;
+    }
+    const fields = sellingOf(sel, planInfo.get(p.id)?.filled || []);
+    if (!Object.keys(fields).length) continue;
+    if (existingPlans.has(p.id)) planPlan.fill.push({ sale: sp.name, packageId: p.id, packageNumber: p.number, packageName: p.name, selling: fields, fields: Object.keys(fields), refs: [ref] });
+    else {
+      const c = { sale: sp.name, packageId: p.id, packageNumber: p.number, packageName: p.name, estimate: null, replacement: null, plannedOn: null, expectedOn: null, approvedOn: null, statusNote: null, nextStep: null, selling: fields, refs: [ref] };
+      planPlan.create.push(c);
+      createdPlans.set(p.id, c);
+    }
   }
 
   const byStage = {};
@@ -501,11 +723,16 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
     opportunitiesNew: oppPlan.create.length,
     opportunitiesSkipped: oppPlan.skip.length,
     closed: oppPlan.create.filter((o) => isClosed(o.stage)).length,
-    offersLater: oppPlan.create.filter((o) => o.hasOffer).length,
     byStage,
     summaryRows: summaryRows.length,
+    sellingRows: sellingRows.length,
     plansNew: planPlan.create.length,
-    plansSkipped: planPlan.skip.length
+    plansFilled: planPlan.fill.length,
+    plansSkipped: planPlan.skip.length,
+    proposalsNew: proposalPlan.create.reduce((n, x) => n + x.versions.length, 0),
+    proposalRows: proposalPlan.create.length,
+    proposalsSkipped: proposalPlan.skip.length,
+    unitPrices: rows.filter((r) => r.unitPrice).length
   };
 
   const fingerprint = createHash("sha256")
@@ -516,14 +743,15 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
         merge: [...parent.entries()].sort(),
         companies: companies.map((c) => [c.id, c.name]).sort(),
         opps: [...existingOpp].sort(),
+        withProposals: [...withProposals].sort(),
         packages: packages.map((p) => [p.id, p.status, p.priority ?? null]).sort(),
-        plans: [...existingPlans].sort()
+        plans: [...planInfo.values()].map((x) => [x.packageId, [...x.filled].sort()]).sort()
       })
     )
     .digest("hex");
 
   return {
-    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, packageId, chosen, summary: s }) => ({
+    packages: [...sheetPackages.values()].map(({ key, name, rows: n, sheets, suggestion, packageId, chosen, summary: s, selling }) => ({
       key,
       name,
       rows: n,
@@ -532,10 +760,12 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
       packageId,
       chosen,
       phase: s?.category ?? null,
-      inSummary: Boolean(s)
+      inSummary: Boolean(s),
+      inSellingPlan: Boolean(selling)
     })),
     companies: companyPlan,
     opportunities: oppPlan,
+    proposals: proposalPlan,
     plans: planPlan,
     divergences,
     summary,
@@ -543,4 +773,4 @@ function buildSalesMapPlan({ rows, summaryRows = [], packages, companies, opport
   };
 }
 
-module.exports = { readSalesMap, readSummary, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage };
+module.exports = { readSalesMap, readSummary, readUnitPrices, readSellingPlan, buildSalesMapPlan, suggestPackage, similarCompanies, deriveStage };

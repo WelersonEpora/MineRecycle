@@ -308,9 +308,48 @@ const PackageSalePlan = sequelize.define(
     approvedOn: { type: DataTypes.DATEONLY },
     statusNote: { type: DataTypes.STRING(500) },
     nextStep: { type: DataTypes.STRING(300) },
+    // Etapa 2b: preço pedido, quantidade de referência e formas de venda.
+    askingAmount: { type: DataTypes.DECIMAL(16, 2) },
+    askingCurrency: { type: DataTypes.STRING(3) },
+    referenceQuantity: { type: DataTypes.DECIMAL(16, 3) },
+    referenceUnit: { type: DataTypes.STRING(5) },
+    completeChance: { type: DataTypes.STRING(14) },
+    completeComment: { type: DataTypes.STRING(300) },
+    componentsChance: { type: DataTypes.STRING(14) },
+    componentsComment: { type: DataTypes.STRING(300) },
+    closedGateChance: { type: DataTypes.STRING(14) },
+    closedGateComment: { type: DataTypes.STRING(300) },
+    optionsNote: { type: DataTypes.STRING(500) },
     updatedBy: { type: DataTypes.UUID }
   },
   { tableName: "package_sale_plan" }
+);
+
+// Proposta de uma empresa num pacote (etapa 2b, 2026-12-21), em versões. Só a equipe vê.
+const BuyerProposal = sequelize.define(
+  "BuyerProposal",
+  {
+    id,
+    opportunityId: { type: DataTypes.UUID, allowNull: false },
+    version: { type: DataTypes.INTEGER, allowNull: false },
+    receivedOn: { type: DataTypes.DATEONLY },
+    priceType: { type: DataTypes.STRING(8), allowNull: false },
+    amount: { type: DataTypes.DECIMAL(18, 4), allowNull: false },
+    currency: { type: DataTypes.STRING(3), allowNull: false },
+    unit: { type: DataTypes.STRING(5) },
+    quantity: { type: DataTypes.DECIMAL(16, 3) },
+    scope: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "whole" },
+    scopeNote: { type: DataTypes.STRING(500) },
+    validUntil: { type: DataTypes.DATEONLY },
+    advanceAmount: { type: DataTypes.DECIMAL(16, 2) },
+    taxesBy: { type: DataTypes.STRING(6) },
+    freightBy: { type: DataTypes.STRING(6) },
+    pickupTerm: { type: DataTypes.STRING(120) },
+    terms: { type: DataTypes.TEXT },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_proposal" }
 );
 
 Package.belongsTo(Origin, { foreignKey: "originId", as: "origin" });
@@ -354,5 +393,8 @@ BuyerOpportunity.belongsTo(Package, { foreignKey: "packageId", as: "package" });
 BuyerOpportunity.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 BuyerOpportunity.hasMany(BuyerOpportunityEvent, { foreignKey: "opportunityId", as: "events" });
 BuyerOpportunityEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
+BuyerOpportunity.hasMany(BuyerProposal, { foreignKey: "opportunityId", as: "proposals" });
+BuyerProposal.belongsTo(BuyerOpportunity, { foreignKey: "opportunityId", as: "opportunity" });
+BuyerProposal.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 
-module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan };
+module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan, BuyerProposal };

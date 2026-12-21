@@ -30,6 +30,20 @@ function salesMap() {
   ]);
   summary.D2.z = '"R$" #,##0';
   XLSX.utils.book_append_sheet(wb, summary, "Summary");
+  // Etapa 2b: plano do topo da P3 (preço pedido e formas de venda) e a matriz de preços por kg.
+  const p3 = XLSX.utils.aoa_to_sheet([
+    ["Package", "Asking Price EUR", "Complete package", "Components and materials", "Closed gate", "Subpackages", "Comments"],
+    ["Pipes", 200000, "Likelly", "Medium", "Hard to sell", "Valves, fittings", "Sell by kg"],
+    ["", 200000]
+  ]);
+  p3.B2.z = '"€" #,##0';
+  XLSX.utils.book_append_sheet(wb, p3, "P3");
+  const matrix = XLSX.utils.aoa_to_sheet([
+    ["", "Nu Reciclagem", "Xi Ferro"],
+    ["Pumps", 2.5, ""]
+  ]);
+  matrix.B2.z = '"R$" #,##0.00';
+  XLSX.utils.book_append_sheet(wb, matrix, "Support Facilities");
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
 }
 
@@ -189,6 +203,74 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.ok(!/56000|estimate|replacement|exchange/i.test(pub));
   });
 
+  await t.test("proposals: versions, total by the reference quantity, best offer and offer over estimate; never public", async () => {
+    const plan = (
+      await seller.put(`${api}/packages/${pumps.id}/sale-plan`, {
+        json: { reference: { quantity: 2, unit: "t" }, asking: { amount: 1000, currency: "EUR" }, options: { complete: { chance: "likely", comment: "By kg" } } }
+      })
+    ).data;
+    assert.deepEqual(plan.reference, { quantity: 2, unit: "t" });
+    assert.deepEqual(plan.asking, { amount: 1000, currency: "EUR", usd: 1150 });
+    assert.deepEqual(plan.options.complete, { chance: "likely", comment: "By kg" });
+    assert.equal(plan.estimate.amount, 56000); // o resto do plano não muda
+    assert.equal((await seller.put(`${api}/packages/${pumps.id}/sale-plan`, { json: { options: { complete: { chance: "sure" } } } })).status, 400);
+
+    // Preço por unidade sem unidade, valor fechado com quantidade: recusados.
+    assert.equal((await seller.post(`${api}/opportunities/${oppId}/proposals`, { json: { priceType: "unit", amount: 10, currency: "BRL" } })).status, 400);
+    assert.equal((await seller.post(`${api}/opportunities/${oppId}/proposals`, { json: { priceType: "lump_sum", amount: "", currency: "BRL" } })).status, 400);
+
+    const v1 = await seller.post(`${api}/opportunities/${oppId}/proposals`, {
+      json: { priceType: "unit", amount: "26.5", currency: "BRL", unit: "kg", receivedOn: "2026-12-14", taxesBy: "buyer", terms: "Buyer loads" }
+    });
+    assert.equal(v1.status, 201);
+    assert.equal(v1.data.proposals[0].version, 1);
+    assert.deepEqual(v1.data.proposals[0].total, { amount: 53000, currency: "BRL", quantity: 2000, unit: "kg", fromReference: true, usd: 9464.29 });
+    assert.equal(v1.data.lastContactOn, "2026-12-14");
+    assert.deepEqual(v1.data.reference, { quantity: 2, unit: "t" });
+    const v2 = (await seller.post(`${api}/opportunities/${oppId}/proposals`, { json: { priceType: "lump_sum", amount: 84000, currency: "BRL", scope: "partial", scopeNote: "Without lot F-9" } })).data;
+    assert.deepEqual(v2.proposals.map((p) => p.version), [2, 1]);
+    assert.equal(v2.proposal.version, 2);
+    assert.ok(v2.events.some((e) => e.kind === "proposal" && e.text === "v2"));
+
+    // Outra empresa, por tonelada em dólar: entra em "Proposta recebida" e tem a melhor oferta.
+    const ferro = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows.find((r) => r.company.name === "Ferro Norte");
+    assert.equal(ferro.stage, "link_sent");
+    const fp = (await seller.post(`${api}/opportunities/${ferro.id}/proposals`, { json: { priceType: "unit", amount: 10000, currency: "USD", unit: "t" } })).data;
+    assert.equal(fp.stage, "proposal");
+    let row = (await seller.get(`${api}/sales-dashboard`)).data.packages.find((p) => p.id === pumps.id);
+    assert.equal(row.offers, 2);
+    assert.equal(row.bestOffer.company.name, "Ferro Norte");
+    assert.equal(row.bestOffer.usd, 20000);
+    assert.equal(row.offerRatio, 2);
+
+    // Quem recusou não conta para a melhor oferta.
+    await seller.patch(`${api}/opportunities/${ferro.id}`, { json: { stage: "declined" } });
+    const d = (await seller.get(`${api}/sales-dashboard`)).data;
+    row = d.packages.find((p) => p.id === pumps.id);
+    assert.equal(row.bestOffer.company.name, "Recicla Metais");
+    assert.equal(row.bestOffer.amount, 84000);
+    assert.equal(row.bestOffer.usd, 15000);
+    assert.equal(row.offerRatio, 1.5);
+    assert.ok(d.totals.bestOffersUsd >= 15000);
+    assert.equal(d.rows.find((r) => r.id === oppId).proposal.version, 2);
+    const funnelRow = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows.find((r) => r.id === oppId);
+    assert.equal(funnelRow.proposal.total.amount, 84000);
+    assert.equal((await seller.get(`${api}/buyers/${rm.id}`)).data.opportunities.find((o) => o.id === oppId).proposal.count, 2);
+
+    // Corrigir e excluir uma versão.
+    const p1 = v2.proposals.find((p) => p.version === 1);
+    const fixed = (await seller.put(`${api}/proposals/${p1.id}`, { json: { priceType: "unit", amount: 27, currency: "BRL", unit: "kg", quantity: 1000 } })).data;
+    assert.equal(fixed.proposals.find((p) => p.version === 1).total.amount, 27000);
+    const left = (await seller.del(`${api}/proposals/${fp.proposals[0].id}`)).data;
+    assert.equal(left.proposals.length, 0);
+    assert.equal((await seller.del(`${api}/proposals/${fp.proposals[0].id}`)).status, 404);
+
+    // Nada disso sai para o público.
+    assert.equal((await anon.post(`${api}/opportunities/${oppId}/proposals`, { json: {} })).status, 401);
+    const pub = JSON.stringify((await anon.get("/api/v1/catalog/packages/21")).data);
+    assert.ok(!/84000|53000|proposal|asking|reference/i.test(pub));
+  });
+
   await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
     const res = await seller.del(`${api}/packages/${pumps.id}`);
     assert.equal(res.status, 409);
@@ -220,16 +302,22 @@ test("buyer companies, package funnel, company links and the sales map import", 
     // Juntar as duas Lambda e mandar o bloco desconhecido para "Pipes".
     const body = { packages: { "unknown block": pipes.id }, sameCompanies: [[same.a.key, same.b.key]] };
     const preview = (await admin.post(`${api}/sales-map-imports/${p.importId}/preview`, { json: body })).data;
-    assert.equal(preview.summary.companiesNew, 3);
+    assert.equal(preview.summary.companiesNew, 4);
+    assert.ok(preview.divergences.items.some((d) => d.code === "UNIT_PRICES_PER_KG"));
     assert.equal((await admin.post(`${api}/sales-map-imports/${p.importId}/commit`, { json: { ...body, fingerprint: "stale" } })).data.error.code, "IMPORT_STALE");
     const done = await admin.post(`${api}/sales-map-imports/${p.importId}/commit`, { json: { ...body, fingerprint: preview.fingerprint } });
     assert.equal(done.status, 200);
-    assert.equal(done.data.summary.opportunitiesNew, 3);
+    assert.equal(done.data.summary.opportunitiesNew, 4);
     assert.equal(done.data.summary.plansNew, 1);
+    assert.equal(done.data.summary.proposalsNew, 2);
     const pipesPlan = (await seller.get(`${api}/packages/${pipes.id}/sale-plan`)).data;
     assert.deepEqual(pipesPlan.estimate, { amount: 112000, currency: "BRL", usd: 20000 });
     assert.equal(pipesPlan.expectedOn, "2026-12-06");
     assert.equal(pipesPlan.nextStep, "Call buyers");
+    // O topo da P3 entra no plano criado pelo resumo.
+    assert.deepEqual(pipesPlan.asking, { amount: 200000, currency: "EUR", usd: 230000 });
+    assert.deepEqual(pipesPlan.options.components, { chance: "medium", comment: "Valves, fittings" });
+    assert.equal(pipesPlan.optionsNote, "Sell by kg");
 
     const funnel = (await seller.get(`${api}/packages/${pumps.id}/buyers`)).data.rows;
     const kappa = funnel.find((r) => r.company.name === "Kappa Metais");
@@ -237,16 +325,24 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal(kappa.visited, true);
     assert.equal(kappa.company.ndaStatus, "signed");
     assert.equal(funnel.find((r) => r.company.name.startsWith("Lambda")).stage, "declined");
-    const events = (await seller.get(`${api}/opportunities/${kappa.id}`)).data.events;
-    assert.equal(events[0].kind, "import");
-    assert.equal(events[0].text, "P1:2");
+    assert.equal(kappa.proposal.total.amount, 1000);
+    const kappaRow = (await seller.get(`${api}/opportunities/${kappa.id}`)).data;
+    assert.equal(kappaRow.events.find((e) => e.kind === "import").text, "P1:2");
+    assert.equal(kappaRow.proposals[0].terms, "Offer by kg\nP1:2");
+    // Matriz de preços por kg: empresa e linha novas, proposta por kg pela quantidade de referência do pacote (2 t).
+    const nu = funnel.find((r) => r.company.name === "Nu Reciclagem");
+    assert.equal(nu.stage, "proposal");
+    assert.equal(nu.proposal.total.amount, 5000);
 
     const again = (await admin.post(`${api}/sales-map-imports`, { form: h.fileForm({}, [file]) })).data;
     const again2 = (await admin.post(`${api}/sales-map-imports/${again.importId}/preview`, { json: body })).data;
     assert.equal(again2.summary.opportunitiesNew, 0);
-    assert.equal(again2.summary.opportunitiesSkipped, 3);
+    assert.equal(again2.summary.opportunitiesSkipped, 4);
     assert.equal(again2.summary.plansNew, 0);
     assert.equal(again2.summary.plansSkipped, 1);
+    assert.equal(again2.summary.plansFilled, 0);
+    assert.equal(again2.summary.proposalsNew, 0);
+    assert.equal(again2.summary.proposalsSkipped, 2);
     await admin.del(`${api}/sales-map-imports/${again.importId}`);
   });
 });

@@ -116,6 +116,10 @@ export const api = {
   updateOpportunity: (id, body) => data(http.patch(`/seller/opportunities/${id}`, body)),
   addOpportunityContact: (id, body) => data(http.post(`/seller/opportunities/${id}/contacts`, body)),
   deleteOpportunity: (id) => http.delete(`/seller/opportunities/${id}`),
+  // Propostas (etapa 2b): devolvem a linha empresa × pacote atualizada.
+  createProposal: (opportunityId, body) => data(http.post(`/seller/opportunities/${opportunityId}/proposals`, body)),
+  updateProposal: (id, body) => data(http.put(`/seller/proposals/${id}`, body)),
+  deleteProposal: (id) => data(http.delete(`/seller/proposals/${id}`)),
   // Importação da planilha de acompanhamento (só admin)
   startSalesMapImport: (file) => {
     const form = new FormData()
