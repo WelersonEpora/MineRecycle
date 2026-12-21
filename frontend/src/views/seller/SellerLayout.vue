@@ -3,6 +3,7 @@
     <ul class="nav mr-subnav border-bottom mb-4">
       <li class="nav-item"><RouterLink class="nav-link" :to="{ name: 'seller-lots' }" active-class="" :class="{ 'router-link-active': inLots }">{{ t('lots.menu') }}</RouterLink></li>
       <li class="nav-item"><RouterLink class="nav-link" :to="{ name: 'seller-packages' }" active-class="" :class="{ 'router-link-active': inPackages }">{{ t('seller.packages') }}</RouterLink></li>
+      <li class="nav-item"><RouterLink class="nav-link" :to="{ name: 'seller-sales' }">{{ t('sales.menu') }}</RouterLink></li>
       <li class="nav-item"><RouterLink class="nav-link" :to="{ name: 'seller-buyers' }" active-class="" :class="{ 'router-link-active': inBuyers }">{{ t('buyers.menu') }}</RouterLink></li>
       <li v-if="SHOW_INQUIRIES" class="nav-item">
         <RouterLink class="nav-link" :to="{ name: 'seller-inquiries' }">

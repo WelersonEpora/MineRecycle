@@ -4,11 +4,12 @@ const { QueryTypes } = require("sequelize");
 const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package } = require("../models");
 const { NotFoundError, ConflictError } = require("../shared/errors");
 const { requiredString, optionalString, oneOf, uuid, fail } = require("../shared/validate");
-const { STAGES, NDA_STATUSES, autoAdvance, stageAfterContact, normalizeName, stageCounts, mostAdvanced } = require("../domain/buyer-funnel");
+const { STAGES, NDA_STATUSES, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
 const { linkState } = require("../domain/access-policy");
 const logger = require("../shared/logger");
 
-// Processo de venda, etapa 1 (protótipo aprovado em 2026-12-20): cadastro de empresas compradoras e funil por pacote.
+// Processo de venda, etapa 1 (protótipo aprovado em 2026-12-20): cadastro de empresas compradoras, a etapa de cada uma
+// em cada pacote (aba Compradores do pacote) e o Painel de vendas.
 // Só a equipe vê. "Link enviado" e "Viu o material" o sistema marca (linkSent e markViewed); o resto, o vendedor.
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,7 +80,7 @@ async function listCompanies() {
   return companies.map((c) => {
     const rows = byCompany.get(c.id) || [];
     const last = rows.map((r) => r.lastContactOn).filter(Boolean).sort().pop() || null;
-    return companyDto(c, { packageCount: rows.length, bestStage: mostAdvanced(rows.map((r) => r.stage)), lastContactOn: last, linkCount: linkCount.get(c.id) || 0 });
+    return companyDto(c, { packageCount: rows.length, lastContactOn: last, linkCount: linkCount.get(c.id) || 0 });
   });
 }
 
@@ -312,6 +313,89 @@ async function removeOpportunity(id) {
   await o.destroy();
 }
 
+// ---------------------------------------------------------------- painel de vendas
+
+// Pacotes do painel: os que têm empresa e os que estão à venda (ativo, em negociação, aguardando liberação), mesmo
+// sem empresa ainda. Valores, estimativas e datas do plano entram na etapa 2.
+const DASHBOARD_STATUSES = ["active", "under_negotiation", "awaiting_release"];
+
+async function salesDashboard() {
+  const packages = await sequelize.query(
+    `SELECT p.id, p.number, p.name, p.status, u.id AS "responsibleId", u.name AS "responsibleName",
+            (SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = p.id AND l.withdrawn_at IS NULL)::int AS priority
+       FROM package p LEFT JOIN app_user u ON u.id = p.responsible_id
+      WHERE p.status IN (:statuses) OR EXISTS (SELECT 1 FROM buyer_opportunity o WHERE o.package_id = p.id)`,
+    { replacements: { statuses: DASHBOARD_STATUSES }, type: QueryTypes.SELECT }
+  );
+  const opps = await sequelize.query(
+    `SELECT o.id, o.company_id AS "companyId", c.name AS "companyName", o.package_id AS "packageId", o.stage, o.visited,
+            o.visited_on AS "visitedOn", o.last_contact_on AS "lastContactOn", o.next_step AS "nextStep", o.updated_at AS "updatedAt"
+       FROM buyer_opportunity o JOIN buyer_company c ON c.id = o.company_id`,
+    { type: QueryTypes.SELECT }
+  );
+  const linked = await sequelize.query(
+    `SELECT DISTINCT al.company_id AS "companyId", alp.package_id AS "packageId"
+       FROM access_link al JOIN access_link_package alp ON alp.access_link_id = al.id WHERE al.company_id IS NOT NULL`,
+    { type: QueryTypes.SELECT }
+  );
+  const views = await sequelize.query(
+    `SELECT al.company_id AS "companyId", lg.package_id AS "packageId", count(*)::int AS count, max(lg.created_at) AS last
+       FROM access_log lg JOIN access_link al ON al.id = lg.access_link_id
+      WHERE al.company_id IS NOT NULL AND lg.package_id IS NOT NULL AND lg.action IN ('view_package','download')
+      GROUP BY 1, 2`,
+    { type: QueryTypes.SELECT }
+  );
+  const [recent] = await sequelize.query(
+    `SELECT count(DISTINCT lg.access_link_id)::int AS n FROM access_log lg JOIN access_link al ON al.id = lg.access_link_id
+      WHERE al.company_id IS NOT NULL AND lg.created_at > now() - interval '7 days'`,
+    { type: QueryTypes.SELECT }
+  );
+
+  const key = (companyId, packageId) => `${companyId}:${packageId}`;
+  const linkSet = new Set(linked.map((l) => key(l.companyId, l.packageId)));
+  const viewMap = new Map(views.map((v) => [key(v.companyId, v.packageId), { count: v.count, last: v.last }]));
+  const pkgBrief = new Map(
+    packages.map((p) => [
+      p.id,
+      { id: p.id, number: p.number, name: p.name, status: p.status, priority: p.priority, responsible: p.responsibleId ? { id: p.responsibleId, name: p.responsibleName } : null }
+    ])
+  );
+
+  const rows = opps.map((o) => ({
+    id: o.id,
+    stage: o.stage,
+    visited: o.visited,
+    visitedOn: o.visitedOn,
+    lastContactOn: o.lastContactOn,
+    nextStep: o.nextStep,
+    updatedAt: o.updatedAt,
+    hasLink: linkSet.has(key(o.companyId, o.packageId)),
+    views: viewMap.get(key(o.companyId, o.packageId)) || null,
+    company: { id: o.companyId, name: o.companyName },
+    package: pkgBrief.get(o.packageId)
+  }));
+
+  const byPackage = new Map(packages.map((p) => [p.id, []]));
+  for (const r of rows) byPackage.get(r.package.id).push(r);
+  const packageRows = packages.map((p) => {
+    const list = byPackage.get(p.id);
+    const progress = packageProgress(list.map((r) => ({ stage: r.stage, hasLink: r.hasLink, hasViewed: Boolean(r.views), visited: r.visited })));
+    const lastContactOn = list.map((r) => r.lastContactOn).filter(Boolean).sort().pop() || null;
+    return { ...pkgBrief.get(p.id), ...progress, stages: stageCounts(list.map((r) => r.stage)), lastContactOn };
+  });
+
+  return {
+    totals: {
+      packages: packageRows.length,
+      companies: new Set(rows.map((r) => r.company.id)).size,
+      recentLinks: recent.n,
+      proposals: packageRows.reduce((n, p) => n + p.proposals, 0)
+    },
+    packages: packageRows,
+    rows
+  };
+}
+
 // ---------------------------------------------------------------- marcas do sistema
 
 // Avanço automático de uma linha (cria a linha se a empresa ainda não estava no funil do pacote).
@@ -366,6 +450,7 @@ module.exports = {
   removeCompany,
   packageFunnel,
   addCompanies,
+  salesDashboard,
   getOpportunity,
   updateOpportunity,
   addContact,

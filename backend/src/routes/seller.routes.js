@@ -111,6 +111,7 @@ router.post("/access-links/:linkId/revoke", async (req, res) => res.json(await a
 router.get("/access-links/:linkId/logs", async (req, res) => res.json(await accessLinkService.logs(req.params.linkId)));
 
 // ---------- Processo de venda: empresas compradoras e funil por pacote (2026-12-20) ----------
+router.get("/sales-dashboard", async (_req, res) => res.json(await buyerService.salesDashboard()));
 router.get("/buyers", async (_req, res) => res.json(await buyerService.listCompanies()));
 router.post("/buyers", async (req, res) => res.status(201).json(await buyerService.createCompany(req.body || {}, userId(req))));
 router.get("/buyers/:companyId", async (req, res) => res.json(await buyerService.getCompany(req.params.companyId)));

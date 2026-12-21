@@ -1,5 +1,5 @@
 <template>
-  <!-- Aba Compradores do pacote (2026-12-20): o funil (empresa × pacote) com a etapa de cada empresa. "Link enviado" e
+  <!-- Aba Compradores do pacote (2026-12-20): as empresas deste pacote, cada uma na sua etapa. "Link enviado" e
        "Viu o material" o sistema marca; o resto, o vendedor, no modal da linha. -->
   <div>
     <p class="small text-secondary">{{ t('buyers.panelIntro') }}</p>
@@ -51,7 +51,7 @@
 
     <OpportunityModal v-model:show="opp.show" :opportunity-id="opp.id" @changed="changed" />
 
-    <!-- Adicionar empresas ao funil: escolhe no cadastro ou cria uma nova. Entram como "Mapeado". -->
+    <!-- Adicionar empresas ao pacote: escolhe no cadastro ou cria uma nova. Entram como "Mapeado". -->
     <ModalDialog v-model:show="add.show" :title="t('buyers.addCompanies')" size="lg" scrollable>
       <div class="d-flex gap-2 mb-2">
         <input v-model="add.q" class="form-control form-control-sm" :placeholder="t('buyers.searchCompany')" />

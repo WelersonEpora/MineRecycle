@@ -19,6 +19,7 @@ const routes = [
       { path: 'lots/:id', name: 'seller-lot', component: () => import('../views/seller/LotView.vue') },
       { path: 'packages', name: 'seller-packages', component: () => import('../views/seller/SellerPackagesView.vue') },
       { path: 'packages/:id', name: 'seller-package', component: () => import('../views/seller/PackageEditView.vue') },
+      { path: 'sales', name: 'seller-sales', component: () => import('../views/seller/SalesDashboardView.vue') },
       { path: 'buyers', name: 'seller-buyers', component: () => import('../views/seller/BuyersView.vue') },
       { path: 'buyers/:id', name: 'seller-buyer', component: () => import('../views/seller/BuyerView.vue') },
       { path: 'inquiries', name: 'seller-inquiries', component: () => import('../views/seller/InquiriesView.vue') },

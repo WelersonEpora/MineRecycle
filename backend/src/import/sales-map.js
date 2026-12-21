@@ -75,6 +75,10 @@ function amount(value) {
 // Data da célula: data do Excel ou texto m/d/aa (a planilha é em inglês).
 function dateOf(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  // Data de verdade no Excel vem como número de série (dias desde 30/12/1899); aceita de 2000 a 2099.
+  if (typeof value === "number" && Number.isFinite(value) && value >= 36526 && value < 73051) {
+    return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000).toISOString().slice(0, 10);
+  }
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(value ?? "").trim());
   if (!m) return null;
   const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);

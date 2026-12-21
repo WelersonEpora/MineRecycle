@@ -1,0 +1,199 @@
+<template>
+  <!-- Painel de vendas (2026-12-21): o espelho do Summary da planilha do cliente. Por pacote, até onde as empresas
+       chegaram; por empresa, a etapa de cada uma em cada pacote. Valores e datas do plano entram com as propostas. -->
+  <div>
+    <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+      <div class="flex-grow-1">
+        <h1 class="h4 mb-1">{{ t('sales.title') }}</h1>
+        <p class="small text-secondary mb-0">{{ t('sales.intro') }}</p>
+      </div>
+    </div>
+    <p v-if="data" class="small mb-3">
+      <span class="fw-medium">{{ t('sales.totals.packages', { n: data.totals.packages }, data.totals.packages) }}</span> ·
+      {{ t('sales.totals.companies', { n: data.totals.companies }, data.totals.companies) }} ·
+      {{ t('sales.totals.recentLinks', { n: data.totals.recentLinks }, data.totals.recentLinks) }} ·
+      {{ t('sales.totals.proposals', { n: data.totals.proposals }, data.totals.proposals) }}
+    </p>
+
+    <ul class="nav nav-pills mb-3" role="tablist">
+      <li class="nav-item"><button class="nav-link py-1" :class="{ active: view === 'packages' }" type="button" @click="view = 'packages'">{{ t('sales.byPackage') }}</button></li>
+      <li class="nav-item"><button class="nav-link py-1" :class="{ active: view === 'companies' }" type="button" @click="view = 'companies'">{{ t('sales.byCompany') }}</button></li>
+    </ul>
+    <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
+
+    <DataTableCard v-model:page="page" v-model:page-size="pageSize" :total="list.length" :loading="loading" :empty="!list.length" :empty-text="t('sales.empty')" refreshable clickable @refresh="load">
+      <template #filters>
+        <input v-model="filters.q" class="form-control form-control-sm" style="max-width: 300px" :placeholder="view === 'packages' ? t('sales.searchPackage') : t('sales.searchCompany')" />
+        <ChipGroup id="sales-phase" v-model="filters.phase" :label="t('sales.phase')" :all-label="t('filters.all')" :options="phaseOptions" />
+        <ChipGroup v-if="view === 'companies'" id="sales-stage" v-model="filters.stage" :label="t('buyers.stage')" :all-label="t('filters.all')" :all-count="stageBase.length" :options="stageOptions" />
+        <select v-model="filters.responsible" class="form-select form-select-sm w-auto" :aria-label="t('seller.fields.responsible')">
+          <option value="">{{ t('seller.fields.responsible') }}: {{ t('filters.all') }}</option>
+          <option value="me">{{ t('seller.responsibleMine') }}</option>
+          <option value="none">{{ t('seller.fields.responsibleNone') }}</option>
+          <option v-for="u in people" :key="u.id" :value="u.id">{{ u.name }}</option>
+        </select>
+      </template>
+
+      <template v-if="view === 'packages'" #head>
+        <tr>
+          <SortHeader v-model="sort" field="priority" :label="t('sales.phase')" />
+          <SortHeader v-model="sort" field="number" :label="t('buyers.package')" />
+          <th>{{ t('catalog.status') }}</th>
+          <SortHeader v-model="sort" field="responsibleName" :label="t('seller.fields.responsible')" />
+          <SortHeader v-model="sort" field="companies" :label="t('sales.cols.companies')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="linked" :label="t('sales.cols.linked')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="viewed" :label="t('sales.cols.viewed')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="visited" :label="t('sales.cols.visited')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="proposals" :label="t('sales.cols.proposals')" first-order="desc" class="text-end" />
+          <SortHeader v-model="sort" field="lastContactOn" :label="t('buyers.lastContact')" first-order="desc" />
+        </tr>
+      </template>
+      <template v-else #head>
+        <tr>
+          <SortHeader v-model="sort" field="companyName" :label="t('buyers.company')" />
+          <SortHeader v-model="sort" field="packageNumber" :label="t('buyers.package')" />
+          <SortHeader v-model="sort" field="priority" :label="t('sales.phase')" />
+          <SortHeader v-model="sort" field="stageRank" :label="t('buyers.stage')" first-order="desc" />
+          <th>{{ t('buyers.linkAccess') }}</th>
+          <th>{{ t('buyers.visit') }}</th>
+          <SortHeader v-model="sort" field="lastContactOn" :label="t('buyers.lastContact')" first-order="desc" />
+          <th>{{ t('buyers.nextStep') }}</th>
+        </tr>
+      </template>
+
+      <template v-if="view === 'packages'">
+        <tr v-for="p in pageItems" :key="p.id" @click="openPackage(p)">
+          <td class="text-nowrap">{{ p.priority ?? '' }}</td>
+          <td>
+            <span class="text-secondary mr-mono">#{{ p.number }}</span> <span class="fw-medium">{{ p.name }}</span>
+          </td>
+          <td><StatusBadge :status="p.status" /></td>
+          <td class="small">{{ p.responsible?.name || '' }}</td>
+          <td class="text-end">{{ p.companies || '' }}</td>
+          <td class="text-end">{{ p.linked || '' }}</td>
+          <td class="text-end">{{ p.viewed || '' }}</td>
+          <td class="text-end">{{ p.visited || '' }}</td>
+          <td class="text-end">
+            {{ p.proposals || '' }}<i v-if="p.winner" class="bi bi-trophy text-success ms-1" :title="t('enums.stage.winner')"></i>
+          </td>
+          <td class="small text-nowrap">{{ p.lastContactOn ? f.day(p.lastContactOn) : '' }}</td>
+        </tr>
+      </template>
+      <template v-else>
+        <tr v-for="r in pageItems" :key="r.id" @click="openRow(r)">
+          <td class="fw-medium">{{ r.company.name }}</td>
+          <td>
+            <span class="text-secondary mr-mono">#{{ r.package.number }}</span> {{ r.package.name }}
+          </td>
+          <td class="text-nowrap">{{ r.package.priority ?? '' }}</td>
+          <td><StageBadge :stage="r.stage" /></td>
+          <td class="small">
+            <template v-if="r.hasLink">{{ r.views ? t('buyers.viewed', { n: r.views.count, date: f.date(r.views.last) }, r.views.count) : t('buyers.notViewed') }}</template>
+            <span v-else class="text-secondary">{{ t('buyers.noLink') }}</span>
+          </td>
+          <td class="small text-nowrap">
+            <template v-if="r.visited"><i class="bi bi-check2"></i> {{ r.visitedOn ? f.day(r.visitedOn) : '' }}</template>
+          </td>
+          <td class="small text-nowrap">{{ r.lastContactOn ? f.day(r.lastContactOn) : '' }}</td>
+          <td class="small">{{ r.nextStep }}</td>
+        </tr>
+      </template>
+    </DataTableCard>
+    <p class="small text-secondary mt-2">{{ view === 'packages' ? t('sales.packagesNote') : t('sales.companiesNote') }}</p>
+
+    <OpportunityModal v-model:show="opp.show" :opportunity-id="opp.id" @changed="load" />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { useFormat } from '../../composables/useFormat.js'
+import { useSession } from '../../stores/session.js'
+import { api } from '../../services/api.js'
+import DataTableCard from '../../components/table/DataTableCard.vue'
+import SortHeader from '../../components/table/SortHeader.vue'
+import ChipGroup from '../../components/ChipGroup.vue'
+import StatusBadge from '../../components/StatusBadge.vue'
+import StageBadge from '../../components/seller/buyers/StageBadge.vue'
+import OpportunityModal from '../../components/seller/buyers/OpportunityModal.vue'
+import { OPEN_STAGES, CLOSED_STAGES, STAGE_ORDER } from '../../components/seller/buyers/stages.js'
+import { filterPackages, filterRows, phases, responsibles } from '../../components/seller/buyers/dashboard.js'
+import { slicePage, sortItems } from '../../utils/pagination.js'
+
+const f = useFormat()
+const t = f.t
+const { locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const session = useSession()
+const myId = computed(() => session.state.user?.id || null)
+
+const data = ref(null)
+const loading = ref(true)
+const error = ref('')
+// A visão fica no endereço (?view=companies), para voltar a ela do pacote.
+const view = ref(route.query.view === 'companies' ? 'companies' : 'packages')
+const filters = reactive({ q: '', phase: '', stage: '', responsible: '' })
+const DEFAULT_SORT = { packages: { field: 'priority', order: 'asc' }, companies: { field: 'companyName', order: 'asc' } }
+const sort = ref({ ...DEFAULT_SORT[view.value] })
+const page = ref(1)
+const pageSize = ref(50)
+const opp = reactive({ show: false, id: null })
+
+const packages = computed(() => (data.value?.packages || []).map((p) => ({ ...p, responsibleName: p.responsible?.name || '' })))
+const rows = computed(() =>
+  (data.value?.rows || []).map((r) => ({
+    ...r,
+    companyName: r.company.name,
+    packageNumber: r.package.number,
+    priority: r.package.priority,
+    stageRank: STAGE_ORDER.indexOf(r.stage)
+  }))
+)
+const people = computed(() => responsibles(packages.value))
+const phaseOptions = computed(() => phases(packages.value).map((p) => ({ value: p, label: p === '-' ? t('sales.noPhase') : p })))
+// Contagem das etapas: considera os outros filtros, não a própria etapa.
+const stageBase = computed(() => filterRows(rows.value, { ...filters, stage: '', myId: myId.value }))
+const stageOptions = computed(() => {
+  const count = (s) => stageBase.value.filter((r) => r.stage === s).length
+  return [
+    ...OPEN_STAGES.map((s) => ({ value: s, label: t(`enums.stage.${s}`), count: count(s) })),
+    { value: 'closed', label: t('buyers.closed'), count: CLOSED_STAGES.reduce((n, s) => n + count(s), 0) }
+  ]
+})
+const list = computed(() => {
+  const opts = { ...filters, myId: myId.value }
+  const items = view.value === 'packages' ? filterPackages(packages.value, opts) : filterRows(rows.value, opts)
+  return sortItems(items, sort.value, locale.value)
+})
+const pageItems = computed(() => slicePage(list.value, page.value, pageSize.value))
+
+watch(view, (v) => {
+  sort.value = { ...DEFAULT_SORT[v] }
+  page.value = 1
+  router.replace({ query: v === 'companies' ? { view: v } : {} })
+})
+watch(filters, () => (page.value = 1))
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    data.value = await api.salesDashboard()
+  } catch (err) {
+    error.value = f.errorMessage(err)
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+function openPackage(p) {
+  router.push({ name: 'seller-package', params: { id: p.id }, query: { tab: 'buyers' } })
+}
+function openRow(r) {
+  Object.assign(opp, { show: true, id: r.id })
+}
+</script>

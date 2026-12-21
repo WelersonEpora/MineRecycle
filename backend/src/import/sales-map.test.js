@@ -58,6 +58,15 @@ test("reads the funnel blocks by header and stops at the first blank row", () =>
   assert.equal(eta.lastContact, "2026-09-03");
 });
 
+test("reads a Last Contact that Excel keeps as a date serial number", () => {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([["Package", "Company", "Last Contact"], ["Wires", "Kappa Sucatas", 46336], ["Wires", "Lambda Ferro", "not a date"]]);
+  XLSX.utils.book_append_sheet(wb, ws, "P9");
+  const rows = readSalesMap(wb);
+  assert.equal(rows[0].lastContact, "2026-11-10");
+  assert.equal(rows[1].lastContact, null);
+});
+
 test("the stage comes from what the sheet says", () => {
   const e = (x) => ({ contact: null, visit: false, proposal: false, offer: null, obs: [], status: [], lastContact: null, ...x });
   assert.equal(deriveStage(e({})), "mapped");

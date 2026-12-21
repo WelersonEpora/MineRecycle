@@ -37,7 +37,7 @@ test("buyer companies, package funnel, company links and the sales map import", 
   const anon = h.client(server.base);
   const api = "/api/v1/seller";
 
-  const lots = await h.createLots(["F-1", "F-2"]);
+  const lots = await h.createLots(["F-1", "F-2", "F-3"]);
   const pumps = await h.packageWithLots(seller, { number: 21, name: "Pumps", lots: [lots[0]], status: "active" });
   const pipes = await h.packageWithLots(seller, { number: 22, name: "Pipes", lots: [lots[1]], status: "active" });
 
@@ -133,6 +133,25 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal(pipesRow.views.count, 1);
   });
 
+  await t.test("sales dashboard: one row per package (on sale or with companies) and one per company in a package", async () => {
+    assert.equal((await anon.get(`${api}/sales-dashboard`)).status, 401);
+    const draft = await h.packageWithLots(seller, { number: 23, name: "Draft, no buyers", lots: [lots[2]], status: "draft" });
+    const d = (await seller.get(`${api}/sales-dashboard`)).data;
+    assert.ok(!d.packages.some((p) => p.id === draft.id));
+    const pipesRow = d.packages.find((p) => p.id === pipes.id);
+    assert.equal(pipesRow.number, 22);
+    assert.ok(pipesRow.companies >= 2);
+    assert.ok(pipesRow.linked >= 1 && pipesRow.viewed >= 1);
+    assert.equal(pipesRow.stages.total, pipesRow.companies);
+    const ferro = d.rows.find((r) => r.company.name === "Ferro Norte" && r.package.id === pipes.id);
+    assert.equal(ferro.stage, "viewed");
+    assert.equal(ferro.hasLink, true);
+    assert.equal(ferro.views.count, 1);
+    assert.equal(d.totals.packages, d.packages.length);
+    assert.equal(d.totals.companies, new Set(d.rows.map((r) => r.company.id)).size);
+    assert.ok(d.totals.recentLinks >= 1);
+  });
+
   await t.test("a package with a funnel and a company in use cannot be deleted", async () => {
     const res = await seller.del(`${api}/packages/${pumps.id}`);
     assert.equal(res.status, 409);
@@ -146,7 +165,7 @@ test("buyer companies, package funnel, company links and the sales map import", 
     assert.equal(company.links.length, 2);
     const list = (await seller.get(`${api}/buyers`)).data.find((c) => c.id === rm.id);
     assert.equal(list.packageCount, 2);
-    assert.equal(list.bestStage, "proposal");
+    assert.equal(list.bestStage, undefined); // a etapa é da empresa em cada pacote, não da empresa
   });
 
   await t.test("sales map import: admin only, preview with divergences, commit once, re-run adds nothing", async () => {

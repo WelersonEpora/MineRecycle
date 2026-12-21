@@ -1,6 +1,8 @@
-// Etapas do funil de compradores (2026-12-20), na ordem. Espelho de backend/src/domain/buyer-funnel.js.
+// Etapas de cada empresa em cada pacote (2026-12-20), na ordem. Espelho de backend/src/domain/buyer-funnel.js.
 export const OPEN_STAGES = ['mapped', 'contacted', 'link_sent', 'viewed', 'visited', 'proposal']
 export const CLOSED_STAGES = ['declined', 'withdrew', 'not_considered', 'winner']
+// Ordem para ordenar a coluna Etapa: as abertas em ordem, depois as encerradas.
+export const STAGE_ORDER = [...OPEN_STAGES, ...CLOSED_STAGES]
 // Marcadas pelo sistema (ao gerar o link e quando a empresa abre o pacote).
 export const AUTO_STAGES = ['link_sent', 'viewed']
 export const NDA_STATUSES = ['none', 'sent', 'signed']

@@ -1,6 +1,6 @@
 "use strict";
 
-// Funil de venda por pacote (processo de venda, etapa 1, 2026-12-20). Regras puras.
+// Acompanhamento da venda: a etapa de cada empresa em cada pacote (processo de venda, etapa 1, 2026-12-20). Regras puras.
 //
 // A etapa diz até onde a empresa chegou naquele pacote: sempre a mais avançada. "link_sent" (ao gerar um link da
 // empresa com o pacote) e "viewed" (quando ela abre o pacote pelo link) o sistema marca; as outras o vendedor marca.
@@ -49,13 +49,24 @@ function stageCounts(stages) {
   return counts;
 }
 
-// Etapa mais avançada entre várias linhas de uma empresa (lista de empresas). Encerradas valem menos que qualquer
-// aberta, menos "winner", que vale mais que todas.
-function mostAdvanced(stages) {
-  let best = null;
-  const score = (s) => (s === "winner" ? 100 : isClosed(s) ? -1 : rank(s));
-  for (const s of stages) if (best === null || score(s) > score(best)) best = s;
-  return best;
+// Painel de vendas, por pacote: até onde as empresas chegaram. Cada contagem é de empresas que chegaram àquele ponto,
+// mesmo que já tenham passado dele ou encerrado: "com link" conta também quem viu o material ou mandou proposta. Para as
+// encerradas, só os fatos contam (link dela com o pacote, acesso pelo link, visita marcada), mais a vencedora, que
+// mandou proposta. Cada linha: { stage, hasLink, hasViewed, visited }.
+function packageProgress(rows) {
+  const reached = (r, stage) => !isClosed(r.stage) && rank(r.stage) >= rank(stage);
+  const out = { companies: rows.length, open: 0, closed: 0, linked: 0, viewed: 0, visited: 0, proposals: 0, winner: false };
+  for (const r of rows) {
+    const winner = r.stage === "winner";
+    if (isClosed(r.stage)) out.closed += 1;
+    else out.open += 1;
+    if (winner) out.winner = true;
+    if (winner || r.hasLink || r.hasViewed || r.visited || reached(r, "link_sent")) out.linked += 1;
+    if (winner || r.hasViewed || reached(r, "viewed")) out.viewed += 1;
+    if (r.visited || reached(r, "visited")) out.visited += 1;
+    if (winner || r.stage === "proposal") out.proposals += 1;
+  }
+  return out;
 }
 
-module.exports = { OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, mostAdvanced };
+module.exports = { OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress };

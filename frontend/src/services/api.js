@@ -100,6 +100,7 @@ export const api = {
   deleteAttachment: (attId) => http.delete(`/seller/attachments/${attId}`),
 
   // Processo de venda (2026-12-20): empresas compradoras e funil por pacote
+  salesDashboard: () => data(http.get('/seller/sales-dashboard')),
   buyers: () => data(http.get('/seller/buyers')),
   buyer: (id) => data(http.get(`/seller/buyers/${id}`)),
   createBuyer: (body) => data(http.post('/seller/buyers', body)),

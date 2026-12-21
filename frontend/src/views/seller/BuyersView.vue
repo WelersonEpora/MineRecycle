@@ -1,5 +1,6 @@
 <template>
-  <!-- Compradores (2026-12-20): cadastro único das empresas; a mesma empresa pode estar no funil de vários pacotes. -->
+  <!-- Compradores (2026-12-20): cadastro único das empresas. A etapa não aparece aqui: é de cada empresa em cada pacote
+       (página da empresa, aba Compradores do pacote e Painel de vendas). -->
   <div>
     <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
       <div class="flex-grow-1">
@@ -21,7 +22,6 @@
           <th>{{ t('buyers.fields.kind') }}</th>
           <th>{{ t('buyers.fields.nda') }}</th>
           <SortHeader v-model="sort" field="packageCount" :label="t('buyers.packagesInFunnel')" first-order="desc" />
-          <th>{{ t('buyers.bestStage') }}</th>
           <SortHeader v-model="sort" field="lastContactOn" :label="t('buyers.lastContact')" first-order="desc" />
           <th>{{ t('buyers.links') }}</th>
         </tr>
@@ -34,7 +34,6 @@
         <td class="small">{{ c.kind }}</td>
         <td class="small text-nowrap">{{ t(`enums.nda.${c.ndaStatus}`) }}</td>
         <td>{{ c.packageCount || '' }}</td>
-        <td><StageBadge v-if="c.bestStage" :stage="c.bestStage" /></td>
         <td class="small text-nowrap">{{ c.lastContactOn ? f.day(c.lastContactOn) : '' }}</td>
         <td>{{ c.linkCount || '' }}</td>
       </tr>
@@ -54,7 +53,6 @@ import { api } from '../../services/api.js'
 import DataTableCard from '../../components/table/DataTableCard.vue'
 import SortHeader from '../../components/table/SortHeader.vue'
 import ChipGroup from '../../components/ChipGroup.vue'
-import StageBadge from '../../components/seller/buyers/StageBadge.vue'
 import CompanyFormModal from '../../components/seller/buyers/CompanyFormModal.vue'
 import SalesMapImportModal from '../../components/seller/buyers/SalesMapImportModal.vue'
 import { NDA_STATUSES } from '../../components/seller/buyers/stages.js'

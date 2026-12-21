@@ -1,5 +1,5 @@
 <template>
-  <!-- Linha do funil (empresa × pacote, 2026-12-20): etapa, encerramento, visita, próximo passo, nota, contatos e
+  <!-- Uma empresa num pacote (2026-12-20): etapa, encerramento, visita, próximo passo, nota, contatos e
        histórico. As etapas automáticas aparecem marcadas; o vendedor também pode escolhê-las para corrigir. -->
   <ModalDialog :show="show" :title="o ? o.company.name : t('common.loading')" size="lg" scrollable @update:show="emit('update:show', $event)">
     <p v-if="!o && !error" class="text-secondary small">{{ t('common.loading') }}</p>
