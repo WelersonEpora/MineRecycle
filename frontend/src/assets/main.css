@@ -1307,16 +1307,23 @@ body.mr-drawer-open {
   padding: 0.15em 0.45em;
 }
 
-/* Painel lateral do Mapa de Vendas: cada empresa é um tbody (linha principal e a das observações, OBs e Status da
-   planilha); o destaque do mouse vale para as duas. */
+/* Painel lateral do Mapa de Vendas: cada empresa é um tbody (linha principal e, quando há, a das observações, OBs e
+   Status da planilha); o destaque do mouse vale para as duas. A observação é texto cinza com um traço à esquerda, sem
+   fundo: com fundo, a tabela branca parecia ter duas linhas por empresa (2026-12-22). */
 .mr-drawer-companies > tbody:hover > tr > * { --bs-table-bg-state: var(--bs-table-hover-bg); }
-.mr-drawer-companies > tbody > tr.mr-has-note > * { border-bottom-width: 0; }
-.mr-drawer-companies > tbody > tr.mr-note-row > td { padding-top: 0; }
+.mr-drawer-companies > tbody > tr.mr-has-note > * { border-bottom-width: 0; padding-bottom: .15rem; }
+.mr-drawer-companies > tbody > tr.mr-note-row > td { padding-top: 0; padding-bottom: .5rem; }
+/* Moldura em volta da tabela, para ver onde ela termina e começa o Plano de venda. */
+.mr-drawer-companies-frame {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+.mr-drawer-companies > :is(thead, tbody) > tr > :first-child { padding-left: .6rem; }
+.mr-drawer-companies > :is(thead, tbody) > tr > :last-child { padding-right: .6rem; }
+.mr-drawer-companies > tbody:last-child > tr:last-child > * { border-bottom-width: 0; }
 .mr-note-box {
-  min-height: calc(1.5em + .5rem);
-  padding: .25rem .5rem;
-  border-radius: .25rem;
-  background: #f8f6f2;
+  padding-left: .5rem;
+  border-left: 2px solid var(--bs-border-color);
   color: var(--bs-secondary-color);
 }
 .mr-note-clamp {

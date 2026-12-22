@@ -68,7 +68,7 @@
           :all-count="companies.length"
           :options="stageOptions"
         />
-        <div v-if="companies.length" class="table-responsive mb-3">
+        <div v-if="companies.length" class="table-responsive mb-3 mr-drawer-companies-frame">
           <table class="table table-sm small align-middle mb-0 mr-drawer-companies">
             <thead>
               <tr>
@@ -80,7 +80,7 @@
               </tr>
             </thead>
             <tbody v-for="r in shownCompanies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
-              <tr class="mr-has-note">
+              <tr :class="{ 'mr-has-note': r.note }">
                 <td class="fw-medium">
                   {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
                   <div v-if="r.nextStep" class="text-secondary fw-normal">{{ r.nextStep }}</div>
@@ -101,10 +101,10 @@
                 </td>
                 <td class="text-nowrap">{{ r.lastContactOn ? f.day(r.lastContactOn) : '' }}</td>
               </tr>
-              <tr class="mr-note-row">
+              <tr v-if="r.note" class="mr-note-row">
                 <td colspan="5">
                   <div class="mr-note-box">
-                    <div class="mr-note-clamp" :title="r.note || undefined">{{ r.note }}</div>
+                    <div class="mr-note-clamp" :title="r.note">{{ r.note }}</div>
                   </div>
                 </td>
               </tr>
