@@ -24,8 +24,15 @@
         </button>
         <span class="mr-gallery-counter">{{ index + 1 }} / {{ photos.length }}</span>
       </template>
-      <button type="button" class="mr-gallery-full" :aria-label="t('gallery.fullscreen')" @click="openViewer(false)">
-        <i class="bi bi-arrows-fullscreen"></i> <span>{{ t('gallery.fullscreen') }}</span>
+      <!-- Só o ícone, no canto superior direito; o nome vai no balão (data-tip). -->
+      <button
+        type="button"
+        class="mr-gallery-full"
+        :aria-label="t('gallery.fullscreen')"
+        :data-tip="t('gallery.fullscreen')"
+        @click="openViewer(false)"
+      >
+        <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i>
       </button>
       <!-- Com filtro: quantas fotos combinam e o atalho para limpar. -->
       <span v-if="filtered" class="mr-gallery-filter">
@@ -111,18 +118,22 @@
           </div>
         </template>
 
+        <!-- Quem rola é o contêiner; a grade dentro dele tem altura livre (com a grade
+             no próprio contêiner de altura fixa, centenas de fotos viravam faixas finas). -->
         <div v-else ref="gridEl" class="mr-viewer-grid">
-          <button
-            v-for="(p, i) in photos"
-            :key="p.id"
-            type="button"
-            class="mr-viewer-cell"
-            :class="{ active: i === index }"
-            :aria-label="t('gallery.photoN', { n: i + 1 })"
-            @click="pickFromGrid(i)"
-          >
-            <img :src="p.thumbUrl" :alt="p.title || ''" loading="lazy" />
-          </button>
+          <div class="mr-viewer-grid-cells">
+            <button
+              v-for="(p, i) in photos"
+              :key="p.id"
+              type="button"
+              class="mr-viewer-cell"
+              :class="{ active: i === index }"
+              :aria-label="t('gallery.photoN', { n: i + 1 })"
+              @click="pickFromGrid(i)"
+            >
+              <img :src="p.thumbUrl" :alt="p.title || ''" loading="lazy" />
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>
