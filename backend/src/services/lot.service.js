@@ -8,6 +8,7 @@ const { planStorageEdit, STORAGE_MAX } = require("../domain/lot-warehousing");
 const { parsePriority, planPriorityEdit, PRIORITY_MIN, PRIORITY_MAX } = require("../domain/lot-priority");
 const { planLotEdit, planLotCreate, cleanField, LOT_EDIT_FIELDS, LOT_LIST_FIELDS } = require("../domain/lot-edit");
 const { normalizeTag } = require("../domain/attachment-tags");
+const { attachmentVisibleTo } = require("../domain/access-policy");
 const { LOCK_KEY } = require("./lot-import.service");
 const { optionalString, uuid, isUuid, pagination } = require("../shared/validate");
 const { LOT_STATUSES } = require("../domain/constants");
@@ -79,6 +80,19 @@ const LIST_EXTRA = [
   [sequelize.literal(`(SELECT count(*) FROM attachment a WHERE a.lot_id = "Lot"."id")::int`), "attachmentCount"]
 ];
 
+// Primeira foto de cada lote que este acesso pode ver (miniatura nas tabelas de lotes: página do pacote, para todos, e,
+// desde 2026-12-28, lista de lotes e "Adicionar lotes" do vendedor).
+async function lotCovers(lotIds, access) {
+  if (!lotIds.length) return new Map();
+  const photos = await Attachment.findAll({
+    where: { lotId: lotIds, kind: "photo", thumbKey: { [Op.ne]: null } },
+    order: [["sortOrder", "ASC"], ["createdAt", "ASC"]]
+  });
+  const map = new Map();
+  for (const p of photos) if (!map.has(p.lotId) && attachmentVisibleTo(p, access)) map.set(p.lotId, `/api/v1/files/${p.id}/thumb`);
+  return map;
+}
+
 async function list(query = {}) {
   const { page, pageSize, offset } = pagination(query, { defaultSize: 50, maxSize: 500 });
   const { rows, count } = await Lot.findAndCountAll({
@@ -88,8 +102,11 @@ async function list(query = {}) {
     limit: pageSize,
     offset
   });
+  const covers = await lotCovers(rows.map((l) => l.id), "seller");
   return {
-    items: rows.map((l) => lotDto(l, { seller: true, extra: { packageCount: l.get("packageCount"), attachmentCount: l.get("attachmentCount") } })),
+    items: rows.map((l) =>
+      lotDto(l, { seller: true, extra: { packageCount: l.get("packageCount"), attachmentCount: l.get("attachmentCount"), coverUrl: covers.get(l.id) || null } })
+    ),
     total: count,
     page,
     pageSize
@@ -420,4 +437,4 @@ async function exportWorkbook(lang) {
   return { buffer: buildLotWorkbook(rows, { lang: language }), fileName: lotExportFileName(new Date(), language) };
 }
 
-module.exports = { list, listIds, facets, fieldValues, get, create, update, setStatus, setStorage, setPriority, lotOrder, exportWorkbook };
+module.exports = { list, listIds, facets, fieldValues, get, create, update, setStatus, setStorage, setPriority, lotOrder, lotCovers, exportWorkbook };

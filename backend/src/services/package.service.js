@@ -17,7 +17,7 @@ const originService = require("./origin.service");
 const contactService = require("./contact.service");
 const accessLog = require("./access-log.service");
 const packageLots = require("./package-lots");
-const { lotOrder } = require("./lot.service");
+const { lotOrder, lotCovers } = require("./lot.service");
 const { packageDto, lotDto, attachmentDto } = require("./dto");
 const { parsePriority } = require("../domain/lot-priority");
 
@@ -256,18 +256,6 @@ async function lotsPage(pkg, access, query = {}, { withPhotos = false } = {}) {
     lotPhotos: photos,
     lotPhotoTotal
   };
-}
-
-// Primeira foto de cada lote que este acesso pode ver.
-async function lotCovers(lotIds, access) {
-  if (!lotIds.length) return new Map();
-  const photos = await Attachment.findAll({
-    where: { lotId: lotIds, kind: "photo", thumbKey: { [Op.ne]: null } },
-    order: [["sortOrder", "ASC"], ["createdAt", "ASC"]]
-  });
-  const map = new Map();
-  for (const p of photos) if (!map.has(p.lotId) && attachmentVisibleTo(p, access)) map.set(p.lotId, `/api/v1/files/${p.id}/thumb`);
-  return map;
 }
 
 async function listLotsForViewer(number, viewer, query) {

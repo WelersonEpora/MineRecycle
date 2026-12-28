@@ -172,6 +172,43 @@ body {
   width: 100%;
   display: block;
 }
+/* Zoom leve da capa ao passar o mouse no cartão (2026-12-28): a foto (ou a etiqueta sem foto) cresce 5% dentro da
+   moldura, sem passar por cima do texto; o selo da situação não cresce. Sem zoom para quem pede menos movimento. */
+.mr-cover-frame {
+  overflow: hidden;
+}
+.mr-cover-frame > .mr-cover,
+.mr-cover-frame > .mr-cover-tag {
+  transition: transform 0.4s ease;
+}
+.mr-package-card:hover .mr-cover-frame > .mr-cover,
+.mr-package-card:hover .mr-cover-frame > .mr-cover-tag {
+  transform: scale(1.05);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-package-card {
+    transition: none;
+  }
+  .mr-package-card:hover {
+    transform: none;
+  }
+  .mr-cover-frame > .mr-cover,
+  .mr-cover-frame > .mr-cover-tag {
+    transition: none;
+  }
+  .mr-package-card:hover .mr-cover-frame > .mr-cover,
+  .mr-package-card:hover .mr-cover-frame > .mr-cover-tag {
+    transform: none;
+  }
+}
+/* Selo da situação sobre a capa (2026-12-28), no canto de cima à direita (o rótulo da categoria do cartão sem foto
+   fica à esquerda). */
+.mr-cover-status {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
 /* Cartão sem foto: "etiqueta de inventário" (decisão de 2026-11-17). Cor e ícone por categoria; texto branco com
    contraste de 5,9:1 ou mais em todas as cores. */
 .mr-cover-tag {

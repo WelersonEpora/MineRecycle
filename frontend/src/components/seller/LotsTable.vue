@@ -18,6 +18,7 @@
           <input class="form-check-input" type="checkbox" :checked="allOnPage" :aria-label="t('lots.selectFiltered', { n: items.length })" @change="togglePage" />
         </th>
         <SortHeader v-model="sort" field="lotNumber" :label="t('lots.lotNumber')" />
+        <th style="width: 64px"></th>
         <SortHeader v-model="sort" field="title" :label="t('lots.title')" />
         <SortHeader v-model="sort" field="linkedSystem" :label="t('lots.linkedSystem')" />
         <SortHeader v-model="sort" field="commercialFamily" :label="t('lots.family')" />
@@ -34,6 +35,9 @@
         <input class="form-check-input" type="checkbox" :checked="selected.includes(l.id)" :aria-label="l.lotNumber" @change="toggle(l.id)" />
       </td>
       <td class="mr-mono small text-nowrap">{{ l.lotNumber }}</td>
+      <td style="width: 64px">
+        <img v-if="l.coverUrl" :src="l.coverUrl" alt="" style="width: 56px; height: 42px; object-fit: cover" class="rounded" loading="lazy" />
+      </td>
       <td>
         <div class="small">{{ l.title }}</div>
         <div v-if="l.masterSupplier" class="small text-secondary">{{ l.masterSupplier }}</div>
