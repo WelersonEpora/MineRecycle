@@ -2,7 +2,7 @@
   <RouterLink :to="{ name: 'package', params: { number: pkg.number } }" class="text-decoration-none text-reset">
     <article class="mr-card mr-package-card h-100 d-flex flex-column">
       <!-- Selo da situação sobre a foto, só quando o pacote não está ativo (2026-12-28): o cartão não ganha linha. -->
-      <div class="position-relative mr-cover-frame">
+      <div class="position-relative">
         <img v-if="pkg.coverUrl" :src="pkg.coverUrl" class="mr-cover" :alt="pkg.name" loading="lazy" />
         <!-- Sem foto pública: etiqueta de inventário (cor e ícone da categoria, número de lotes em destaque). -->
         <div v-else class="mr-cover-tag" :class="`mr-cat-${category}`" role="img" :aria-label="coverLabel">
