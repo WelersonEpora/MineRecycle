@@ -1,9 +1,10 @@
 "use strict";
 
-// Fase dos pacotes pelos lotes (2026-12-22): uma vez só, depois da importação da planilha de acompanhamento. A fase é
-// do pacote (decisão "Fase do pacote"), e a importação só a preenche nos pacotes do resumo. Este script completa os
-// outros: pacote SEM fase recebe a menor prioridade dos lotes não retirados dele; pacote sem lote com prioridade fica
-// sem fase; quem já tem fase não muda (rodar de novo não faz nada).
+// Fase dos pacotes pelos lotes (2026-12-22): uma vez só, ANTES da importação da planilha de acompanhamento (ordem
+// revista em 2026-12-29). A fase é do pacote (decisão "Fase do pacote"): pacote SEM fase recebe a menor prioridade dos
+// lotes não retirados dele; pacote sem lote com prioridade fica sem fase; quem já tem fase não muda (rodar de novo não
+// faz nada). Depois, a importação só preenche os pacotes que ficaram sem fase, e a fase do Summary que difere da dos
+// lotes aparece na prévia como PLAN_PHASE_DIFFERS.
 //   npm run fill:phases                # grava (uma instrução, uma transação)
 //   npm run fill:phases -- --dry-run   # só conta
 // No servidor: docker compose exec backend node scripts/fill-package-phases.js [--dry-run]
