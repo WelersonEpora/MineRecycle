@@ -119,7 +119,8 @@ test("lots created in the system", { skip }, async (t) => {
   });
 
   await t.test("the general reset starts the numbering again", async () => {
-    await sequelize.query(`TRUNCATE inquiry, access_log, access_link_package, access_link, lot_sale, package_lot_event, package_lot, attachment, package, lot RESTART IDENTITY`);
+    const { RESET_TABLES } = require("../../src/domain/data-reset");
+    await sequelize.query(`TRUNCATE ${RESET_TABLES.join(", ")} RESTART IDENTITY`);
     const res = await create({ title: "Fictitious crane", linkedSystem: "Lifting" });
     assert.equal(res.data.lotNumber, "10000");
   });

@@ -51,6 +51,8 @@ const Package = sequelize.define(
     status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "draft" },
     // Responsável pelo pacote (2026-11-26, opcional): o contato dele aparece na página do pacote.
     responsibleId: { type: DataTypes.UUID },
+    // Fase da venda (2026-12-22): 1 a 99 (CHECK no banco), opcional; só a equipe vê.
+    phase: { type: DataTypes.SMALLINT },
     createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },
@@ -142,9 +144,10 @@ const Attachment = sequelize.define(
   "Attachment",
   {
     id,
-    // Do pacote ou do lote, nunca dos dois (CHECK no banco).
+    // Do pacote, do lote ou de uma proposta (documento da proposta, 2026-12-22): sempre um só (CHECK no banco).
     packageId: { type: DataTypes.UUID },
     lotId: { type: DataTypes.UUID },
+    proposalId: { type: DataTypes.UUID },
     kind: { type: DataTypes.STRING(16), allowNull: false },
     visibility: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "restricted" },
     title: { type: DataTypes.STRING(200) },
@@ -174,6 +177,8 @@ const AccessLink = sequelize.define(
     note: { type: DataTypes.TEXT },
     expiresAt: { type: DataTypes.DATE, allowNull: false },
     revokedAt: { type: DataTypes.DATE },
+    // Empresa compradora do link (processo de venda, 2026-12-20). Links antigos ficam sem empresa.
+    companyId: { type: DataTypes.UUID },
     createdBy: { type: DataTypes.UUID }
   },
   { tableName: "access_link" }
@@ -238,8 +243,125 @@ const Inquiry = sequelize.define(
   { tableName: "inquiry" }
 );
 
+// Processo de venda, etapa 1 (2026-12-20): empresa compradora, linha do funil (empresa × pacote) e histórico da linha.
+// Só a equipe vê. Ver domain/buyer-funnel.js e services/buyer.service.js.
+const BuyerCompany = sequelize.define(
+  "BuyerCompany",
+  {
+    id,
+    name: { type: DataTypes.STRING(200), allowNull: false },
+    kind: { type: DataTypes.STRING(60) },
+    origin: { type: DataTypes.STRING(60) },
+    contactName: { type: DataTypes.STRING(200) },
+    email: { type: DataTypes.STRING(255) },
+    phone: { type: DataTypes.STRING(60) },
+    ndaStatus: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "none" },
+    ndaDate: { type: DataTypes.DATEONLY },
+    notes: { type: DataTypes.TEXT },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_company" }
+);
+
+const BuyerOpportunity = sequelize.define(
+  "BuyerOpportunity",
+  {
+    id,
+    companyId: { type: DataTypes.UUID, allowNull: false },
+    packageId: { type: DataTypes.UUID, allowNull: false },
+    stage: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "mapped" },
+    visited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    visitedOn: { type: DataTypes.DATEONLY },
+    lastContactOn: { type: DataTypes.DATEONLY },
+    nextStep: { type: DataTypes.STRING(300) },
+    note: { type: DataTypes.TEXT },
+    // Minuta de contrato (o "CT" da planilha, 2026-12-22): none, sent, agreed (CHECK no banco).
+    contractStatus: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "none" },
+    contractSentOn: { type: DataTypes.DATEONLY },
+    contractAgreedOn: { type: DataTypes.DATEONLY },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_opportunity" }
+);
+
+const BuyerOpportunityEvent = sequelize.define(
+  "BuyerOpportunityEvent",
+  {
+    id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
+    opportunityId: { type: DataTypes.UUID, allowNull: false },
+    kind: { type: DataTypes.STRING(8), allowNull: false },
+    fromStage: { type: DataTypes.STRING(16) },
+    toStage: { type: DataTypes.STRING(16) },
+    text: { type: DataTypes.TEXT },
+    bySystem: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    userId: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_opportunity_event", updatedAt: false }
+);
+
+// Plano de venda do pacote (etapa 2a, 2026-12-21): o que a aba Summary da planilha do cliente tem por venda. Só a equipe vê.
+const PackageSalePlan = sequelize.define(
+  "PackageSalePlan",
+  {
+    packageId: { type: DataTypes.UUID, primaryKey: true },
+    estimateAmount: { type: DataTypes.DECIMAL(16, 2) },
+    estimateCurrency: { type: DataTypes.STRING(3) },
+    replacementAmount: { type: DataTypes.DECIMAL(16, 2) },
+    replacementCurrency: { type: DataTypes.STRING(3) },
+    plannedOn: { type: DataTypes.DATEONLY },
+    expectedOn: { type: DataTypes.DATEONLY },
+    approvedOn: { type: DataTypes.DATEONLY },
+    statusNote: { type: DataTypes.STRING(500) },
+    nextStep: { type: DataTypes.STRING(300) },
+    // Etapa 2b: preço pedido, quantidade de referência e formas de venda.
+    askingAmount: { type: DataTypes.DECIMAL(16, 2) },
+    askingCurrency: { type: DataTypes.STRING(3) },
+    referenceQuantity: { type: DataTypes.DECIMAL(16, 3) },
+    referenceUnit: { type: DataTypes.STRING(5) },
+    completeChance: { type: DataTypes.STRING(14) },
+    completeComment: { type: DataTypes.STRING(300) },
+    componentsChance: { type: DataTypes.STRING(14) },
+    componentsComment: { type: DataTypes.STRING(300) },
+    closedGateChance: { type: DataTypes.STRING(14) },
+    closedGateComment: { type: DataTypes.STRING(300) },
+    optionsNote: { type: DataTypes.STRING(500) },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "package_sale_plan" }
+);
+
+// Proposta de uma empresa num pacote (etapa 2b, 2026-12-21), em versões. Só a equipe vê.
+const BuyerProposal = sequelize.define(
+  "BuyerProposal",
+  {
+    id,
+    opportunityId: { type: DataTypes.UUID, allowNull: false },
+    version: { type: DataTypes.INTEGER, allowNull: false },
+    receivedOn: { type: DataTypes.DATEONLY },
+    priceType: { type: DataTypes.STRING(8), allowNull: false },
+    amount: { type: DataTypes.DECIMAL(18, 4), allowNull: false },
+    currency: { type: DataTypes.STRING(3), allowNull: false },
+    unit: { type: DataTypes.STRING(5) },
+    quantity: { type: DataTypes.DECIMAL(16, 3) },
+    scope: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "whole" },
+    scopeNote: { type: DataTypes.STRING(500) },
+    validUntil: { type: DataTypes.DATEONLY },
+    advanceAmount: { type: DataTypes.DECIMAL(16, 2) },
+    taxesBy: { type: DataTypes.STRING(6) },
+    freightBy: { type: DataTypes.STRING(6) },
+    pickupTerm: { type: DataTypes.STRING(120) },
+    terms: { type: DataTypes.TEXT },
+    createdBy: { type: DataTypes.UUID },
+    updatedBy: { type: DataTypes.UUID }
+  },
+  { tableName: "buyer_proposal" }
+);
+
 Package.belongsTo(Origin, { foreignKey: "originId", as: "origin" });
 Package.belongsTo(User, { foreignKey: "responsibleId", as: "responsible" });
+PackageSalePlan.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 Origin.hasMany(Package, { foreignKey: "originId", as: "packages" });
 Package.belongsToMany(Lot, { through: PackageLot, foreignKey: "packageId", otherKey: "lotId", as: "lots" });
 Lot.belongsToMany(Package, { through: PackageLot, foreignKey: "lotId", otherKey: "packageId", as: "packages" });
@@ -270,5 +392,17 @@ Inquiry.belongsTo(AccessLink, { foreignKey: "accessLinkId", as: "link" });
 Inquiry.belongsTo(User, { foreignKey: "assignedTo", as: "assignee" });
 Inquiry.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
 Inquiry.belongsTo(User, { foreignKey: "createdBy", as: "creator" });
+AccessLink.belongsTo(BuyerCompany, { foreignKey: "companyId", as: "company" });
+BuyerCompany.hasMany(AccessLink, { foreignKey: "companyId", as: "links" });
+BuyerCompany.hasMany(BuyerOpportunity, { foreignKey: "companyId", as: "opportunities" });
+BuyerOpportunity.belongsTo(BuyerCompany, { foreignKey: "companyId", as: "company" });
+BuyerOpportunity.belongsTo(Package, { foreignKey: "packageId", as: "package" });
+BuyerOpportunity.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
+BuyerOpportunity.hasMany(BuyerOpportunityEvent, { foreignKey: "opportunityId", as: "events" });
+BuyerOpportunityEvent.belongsTo(User, { foreignKey: "userId", as: "user" });
+BuyerOpportunity.hasMany(BuyerProposal, { foreignKey: "opportunityId", as: "proposals" });
+BuyerProposal.belongsTo(BuyerOpportunity, { foreignKey: "opportunityId", as: "opportunity" });
+BuyerProposal.belongsTo(User, { foreignKey: "updatedBy", as: "updater" });
+BuyerProposal.hasMany(Attachment, { foreignKey: "proposalId", as: "documents" });
 
-module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry };
+module.exports = { sequelize, User, Origin, Package, Lot, PackageLot, PackageLotEvent, LotSale, Attachment, AccessLink, AccessLinkPackage, AccessLog, Setting, Inquiry, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, PackageSalePlan, BuyerProposal };

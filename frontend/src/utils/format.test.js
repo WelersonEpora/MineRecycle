@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatQuantity, formatBytes, dateInputValue, endOfDayIso, apiErrorMessage, usedColumns } from './format.js'
+import { formatQuantity, formatBytes, dateInputValue, endOfDayIso, apiErrorMessage, usedColumns, formatDay } from './format.js'
 import { readStoredLocale, storeLocale, intlLocale } from '../i18n/locale.js'
 
 test('quantity follows the language', () => {
@@ -63,4 +63,28 @@ test('typed numbers follow the screen language', async () => {
   assert.ok(Number.isNaN(parseLocaleNumber('abc', 'en-US')))
   assert.equal(numberInputValue('1234.5', 'pt-BR'), '1234,5')
   assert.equal(numberInputValue('1234.5', 'en-US'), '1234.5')
+})
+
+test('formatDay reads a date without time as a local day', () => {
+  assert.equal(formatDay('2026-12-10', 'pt-BR'), '10 de dez. de 2026')
+  assert.equal(formatDay('', 'pt-BR'), '')
+  assert.equal(formatDay('10/12/2026', 'pt-BR'), '')
+})
+
+test('a value shows with its currency symbol and no cents', async () => {
+  const { formatMoney } = await import('./format.js')
+  const clean = (s) => s.replace(/\s/g, ' ')
+  assert.equal(clean(formatMoney(8500000, 'BRL', 'pt-BR')), 'R$ 8.500.000')
+  assert.equal(formatMoney(1517857.14, 'USD', 'en-US'), '$1,517,857')
+  assert.match(formatMoney(1000, 'EUR', 'pt-BR'), /€/)
+  assert.equal(formatMoney(null, 'USD', 'en-US'), '')
+  assert.equal(formatMoney(10, '', 'en-US'), '')
+})
+
+test('a unit price shows with cents (up to four decimals)', async () => {
+  const { formatPrice } = await import('./format.js')
+  const clean = (s) => s.replace(/\s/g, ' ')
+  assert.equal(clean(formatPrice(26.3, 'BRL', 'pt-BR')), 'R$ 26,30')
+  assert.equal(formatPrice(0.055, 'USD', 'en-US'), '$0.055')
+  assert.equal(formatPrice('', 'USD', 'en-US'), '')
 })

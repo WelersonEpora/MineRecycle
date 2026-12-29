@@ -77,9 +77,10 @@ function attachmentDto(a, { full }) {
     mimeType: full || !isPhoto ? a.mimeType : "image/webp",
     sizeBytes: full || !isPhoto ? Number(a.sizeBytes) : null,
     // Origem do arquivo (ESP-11): do pacote ou de um lote (com o id do lote). Não aparece na tela.
-    origin: a.lotId ? "lot" : "package",
+    origin: a.proposalId ? "proposal" : a.lotId ? "lot" : "package",
     packageId: a.packageId,
     lotId: a.lotId,
+    proposalId: a.proposalId || null,
     sortOrder: a.sortOrder,
     width: a.width,
     height: a.height,

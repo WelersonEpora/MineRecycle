@@ -26,6 +26,9 @@ const ATTACHMENT_KINDS = ["photo", "datasheet", "drawing", "list", "proposal"];
 // public: todos; restricted: vendedor e comprador com link; internal: só vendedor logado.
 const VISIBILITIES = ["public", "restricted", "internal"];
 const ALWAYS_RESTRICTED_KINDS = ["proposal"];
+// Documento da proposta de uma empresa (2026-12-22): tipo próprio, fora de ATTACHMENT_KINDS (não se escolhe no envio
+// de arquivos do pacote ou do lote), sempre interno.
+const PROPOSAL_DOCUMENT_KIND = "buyer_proposal";
 
 const USER_ROLES = ["seller", "admin"];
 
@@ -50,6 +53,7 @@ module.exports = {
   ATTACHMENT_KINDS,
   VISIBILITIES,
   ALWAYS_RESTRICTED_KINDS,
+  PROPOSAL_DOCUMENT_KIND,
   USER_ROLES,
   ACCESS_ACTIONS,
   INQUIRY_STATUSES,

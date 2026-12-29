@@ -1,7 +1,7 @@
 "use strict";
 
 const { Op } = require("sequelize");
-const { sequelize, Package, Origin, Lot, PackageLot, PackageLotEvent, Attachment, AccessLinkPackage, LotSale, User } = require("../models");
+const { sequelize, Package, Origin, Lot, PackageLot, PackageLotEvent, Attachment, AccessLinkPackage, LotSale, User, BuyerOpportunity } = require("../models");
 const { compareLotNumbers } = require("../domain/auto-packages");
 const { NotFoundError, ConflictError, ValidationError } = require("../shared/errors");
 const { oneOf, positiveInt, uuid, isUuid, pagination } = require("../shared/validate");
@@ -17,8 +17,9 @@ const originService = require("./origin.service");
 const contactService = require("./contact.service");
 const accessLog = require("./access-log.service");
 const packageLots = require("./package-lots");
-const { lotOrder } = require("./lot.service");
+const { lotOrder, lotCovers } = require("./lot.service");
 const { packageDto, lotDto, attachmentDto } = require("./dto");
+const { parsePriority } = require("../domain/lot-priority");
 
 // Pacote = agrupamento de lotes (decisão de 2026-11-19). Automático (um por valor das colunas de agrupamento da
 // planilha; os lotes vêm da importação) ou montado pelo vendedor (manual; ele escolhe os lotes).
@@ -34,9 +35,6 @@ const RESPONSIBLE_INCLUDE = { model: User, as: "responsible", attributes: ["id",
 const ATTACHMENT_COUNT = [sequelize.literal(`(SELECT count(*) FROM attachment a WHERE a.package_id = "Package"."id")::int`), "attachmentCount"];
 // Todos os lotes ligados (o vendedor vê também os retirados e os fora da venda).
 const ALL_LOT_COUNT = [sequelize.literal(`(SELECT count(*) FROM package_lot pl WHERE pl.package_id = "Package"."id")::int`), "allLotCount"];
-// Prioridade do pacote (2026-12-17, só a equipe): a menor (a mais urgente) entre os lotes não retirados dele.
-const PRIORITY_SQL = `(SELECT min(l.priority) FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = "Package"."id" AND l.withdrawn_at IS NULL)`;
-const PACKAGE_PRIORITY = [sequelize.literal(`${PRIORITY_SQL}::int`), "priority"];
 
 function escapeLike(s) {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -260,18 +258,6 @@ async function lotsPage(pkg, access, query = {}, { withPhotos = false } = {}) {
   };
 }
 
-// Primeira foto de cada lote que este acesso pode ver.
-async function lotCovers(lotIds, access) {
-  if (!lotIds.length) return new Map();
-  const photos = await Attachment.findAll({
-    where: { lotId: lotIds, kind: "photo", thumbKey: { [Op.ne]: null } },
-    order: [["sortOrder", "ASC"], ["createdAt", "ASC"]]
-  });
-  const map = new Map();
-  for (const p of photos) if (!map.has(p.lotId) && attachmentVisibleTo(p, access)) map.set(p.lotId, `/api/v1/files/${p.id}/thumb`);
-  return map;
-}
-
 async function listLotsForViewer(number, viewer, query) {
   const { pkg, access } = await findAccessible(number, viewer);
   return lotsPage(pkg, access, query, { withPhotos: true });
@@ -338,9 +324,9 @@ function sellerWhere(query) {
       sequelize.literal(`EXISTS (SELECT 1 FROM package_lot pl JOIN lot l ON l.id = pl.lot_id WHERE pl.package_id = "Package"."id" AND l.site_name = ${sequelize.escape(site)})`)
     );
   }
-  // Prioridade do pacote (a menor entre os lotes): número, ou "-" para os pacotes sem lote com prioridade.
-  if (query.priority === "-") conditions.push(sequelize.literal(`${PRIORITY_SQL} IS NULL`));
-  else if (/^\d{1,2}$/.test(String(query.priority ?? ""))) conditions.push(sequelize.literal(`${PRIORITY_SQL} = ${Number(query.priority)}`));
+  // Fase do pacote (2026-12-22): número, ou "-" para os pacotes sem fase.
+  if (query.phase === "-") conditions.push({ phase: null });
+  else if (/^\d{1,2}$/.test(String(query.phase ?? ""))) conditions.push({ phase: Number(query.phase) });
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   if (q) conditions.push({ [Op.or]: textConditions(q, { sellerOnly: true }) });
   return { [Op.and]: conditions };
@@ -349,7 +335,7 @@ function sellerWhere(query) {
 async function listForSeller(query = {}) {
   const packages = await Package.findAll({
     where: sellerWhere(query),
-    attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT, PACKAGE_PRIORITY] },
+    attributes: { include: [...packageLots.CARD_STATS, ALL_LOT_COUNT, ATTACHMENT_COUNT] },
     include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE],
     order: PACKAGE_ORDER
   });
@@ -360,7 +346,7 @@ async function listForSeller(query = {}) {
       ...responsibleExtra(p),
       allLotCount: p.get("allLotCount"),
       attachmentCount: p.get("attachmentCount"),
-      priority: p.get("priority") ?? null,
+      phase: p.phase ?? null,
       coverUrl: covers.get(p.id) || null
     })
   );
@@ -372,12 +358,15 @@ async function getForSeller(id) {
     include: [ORIGIN_INCLUDE, RESPONSIBLE_INCLUDE]
   });
   const linkCount = await AccessLinkPackage.count({ where: { packageId: pkg.id } });
+  const buyerCount = await BuyerOpportunity.count({ where: { packageId: pkg.id } });
   return packageDto(pkg, {
     ...packageLots.cardExtra(pkg),
     ...responsibleExtra(pkg),
     allLotCount: pkg.get("allLotCount"),
     attachmentCount: pkg.get("attachmentCount"),
-    linkCount
+    phase: pkg.phase ?? null,
+    linkCount,
+    buyerCount
   });
 }
 
@@ -396,6 +385,7 @@ async function create(body, userId) {
   const data = parsePackageInput(body, { partial: false });
   data.originId = await resolveOrigin(body.originId);
   data.responsibleId = await resolveResponsible(body.responsibleId);
+  if (body.phase !== undefined) data.phase = phaseOf(body.phase);
   const lotIds = body.lotIds === undefined ? [] : await parseLotIds(body.lotIds);
   const id = await sequelize.transaction(async (transaction) => {
     if (data.number === undefined) data.number = await nextNumber(transaction);
@@ -419,6 +409,7 @@ async function update(id, body, userId) {
   const data = parsePackageInput(body, { partial: true });
   if (body.originId !== undefined) data.originId = await resolveOrigin(body.originId, pkg.originId);
   if (body.responsibleId !== undefined) data.responsibleId = await resolveResponsible(body.responsibleId, pkg.responsibleId);
+  if (body.phase !== undefined) data.phase = phaseOf(body.phase);
   // O ID (nº do catálogo) é fixo depois de criado: é o endereço da página pública. Reenviar o mesmo número é aceito.
   if (data.number !== undefined && data.number !== pkg.number) {
     throw new ValidationError("The package ID cannot be changed.", { field: "number" }, "NUMBER_LOCKED");
@@ -455,6 +446,28 @@ async function setStatus(id, body, userId) {
 
 // Responsável de vários pacotes de uma vez (lista do vendedor). Vale para qualquer situação, inclusive vendido.
 // `responsibleId` vazio tira o responsável. Devolve quantos pacotes mudaram.
+// Fase do pacote (2026-12-22): inteiro de 1 a 99 ou vazio (mesma regra da prioridade do lote).
+function phaseOf(raw) {
+  const r = parsePriority(raw);
+  if (r.error) throw new ValidationError("The phase must be a whole number from 1 to 99.", { field: "phase", code: "invalid" }, "PACKAGE_PHASE_INVALID");
+  return r.value;
+}
+
+// Fase de vários pacotes de uma vez: { packageIds, phase } (vazio tira a fase).
+async function setPhase(body, userId) {
+  const value = body?.packageIds;
+  if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one package.", { field: "packageIds", code: "required" });
+  if (value.length > 5000) throw new ValidationError("Too many packages.", { field: "packageIds", code: "too_long" });
+  const ids = [...new Set(value.map((v) => uuid(v, "packageIds")))];
+  if ((await Package.count({ where: { id: ids } })) !== ids.length) {
+    throw new ValidationError("Package not found.", { field: "packageIds", code: "invalid" });
+  }
+  const phase = phaseOf(body.phase);
+  const changes = phase === null ? { phase: { [Op.ne]: null } } : { [Op.or]: [{ phase: { [Op.ne]: phase } }, { phase: null }] };
+  const [updated] = await Package.update({ phase, updatedBy: userId }, { where: { id: ids, ...changes } });
+  return { updated };
+}
+
 async function setResponsible(body, userId) {
   const value = body?.packageIds;
   if (!Array.isArray(value) || value.length === 0) throw new ValidationError("Choose at least one package.", { field: "packageIds", code: "required" });
@@ -589,6 +602,9 @@ async function remove(id) {
   if (pkg.status === "sold" || (await LotSale.count({ where: { packageId: pkg.id } }))) {
     throw new ConflictError("A sold package cannot be deleted.", null, "PACKAGE_SOLD_LOCKED");
   }
+  // Funil de compradores (2026-12-20): o pacote com empresas no funil fica, para não perder o histórico.
+  const buyers = await BuyerOpportunity.count({ where: { packageId: pkg.id } });
+  if (buyers) throw new ConflictError("This package has companies in its buyer funnel.", { buyers }, "PACKAGE_HAS_BUYERS");
   await pkg.destroy();
   await storage.removePrefix(keys.packagePrefix(pkg.id));
 }
@@ -610,6 +626,7 @@ module.exports = {
   createFromLot,
   update,
   setResponsible,
+  setPhase,
   setStatus,
   addLots,
   removeLots,

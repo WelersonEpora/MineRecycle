@@ -146,6 +146,17 @@ body {
   border: 1px solid var(--mr-border);
   border-radius: 0.6rem;
 }
+/* Cards de números do Painel de vendas; o de "atrasados" é um botão que liga o filtro. */
+.mr-kpi--button {
+  cursor: pointer;
+}
+.mr-kpi--button:hover {
+  border-color: var(--mr-muted);
+}
+.mr-kpi--on {
+  border-color: var(--bs-danger);
+  box-shadow: inset 0 0 0 1px var(--bs-danger);
+}
 .mr-package-card {
   transition: box-shadow 0.15s, transform 0.15s;
   overflow: hidden;
@@ -160,6 +171,24 @@ body {
   object-fit: cover;
   width: 100%;
   display: block;
+}
+/* Sem a subida do cartão para quem pede menos movimento. O zoom da capa foi testado em 2026-12-28 e saiu: junto com a
+   subida, parecia defeito. */
+@media (prefers-reduced-motion: reduce) {
+  .mr-package-card {
+    transition: none;
+  }
+  .mr-package-card:hover {
+    transform: none;
+  }
+}
+/* Selo da situação sobre a capa (2026-12-28), no canto de cima à direita (o rótulo da categoria do cartão sem foto
+   fica à esquerda). */
+.mr-cover-status {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 /* Cartão sem foto: "etiqueta de inventário" (decisão de 2026-11-17). Cor e ícone por categoria; texto branco com
    contraste de 5,9:1 ou mais em todas as cores. */
@@ -304,16 +333,37 @@ body {
   border-radius: 99px;
   pointer-events: none;
 }
+/* Tela cheia: só o ícone, no canto superior direito, com o nome num balão embaixo (hover e foco do teclado). */
 .mr-gallery-full {
   right: 1rem;
-  bottom: 1rem;
-  height: 36px;
-  border-radius: 99px;
-  padding: 0 0.9rem;
-  font-size: 0.85rem;
+  top: 1rem;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 1rem;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+}
+.mr-gallery-full::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: rgba(17, 22, 26, 0.9);
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.35rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mr-gallery-full:hover::after,
+.mr-gallery-full:focus-visible::after {
+  opacity: 1;
 }
 /* Filtro (ESP-10): selo com a contagem sobre a foto, moldura vazia e espaços guardados (legenda e miniaturas). */
 .mr-gallery-filter {
@@ -580,10 +630,11 @@ body {
   min-height: 0;
   overflow-y: auto;
   padding: 1.25rem 1.5rem 2rem;
+}
+.mr-viewer-grid-cells {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 0.6rem;
-  align-content: start;
 }
 .mr-viewer-cell {
   aspect-ratio: 4 / 3;
@@ -597,7 +648,6 @@ body {
   .mr-gallery-stage {
     height: 300px;
   }
-  .mr-gallery-full span,
   .mr-viewer-btn span {
     display: none;
   }
@@ -619,8 +669,10 @@ body {
     height: 48px;
   }
   .mr-viewer-grid {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
     padding: 0.75rem;
+  }
+  .mr-viewer-grid-cells {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
 }
 
@@ -830,10 +882,44 @@ body {
   gap: 0.25rem 0.75rem;
   align-items: start;
 }
+/* Situações do Painel de vendas: chips que se marcam e desmarcam (vários ao mesmo tempo), com a bolinha da cor. */
+.mr-chip-toggle {
+  border: 1px solid var(--mr-border);
+  background: var(--mr-card);
+  color: var(--mr-muted);
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.mr-chip-toggle[aria-pressed='true'] {
+  color: var(--mr-ink);
+  border-color: var(--mr-muted);
+}
+.mr-chip-toggle[aria-pressed='false'] .mr-status-dot {
+  opacity: 0.35;
+}
+.mr-status-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  flex: none;
+  vertical-align: middle;
+}
 .mr-chip-label {
   font-size: 0.8rem;
   color: var(--mr-muted);
   padding-top: 0.3rem;
+}
+/* Chips menores (Painel de vendas). */
+.mr-chip-group--small .mr-chip,
+.mr-chip-toggle {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.6rem;
+}
+.mr-chip-group--small .mr-chip-label {
+  padding-top: 0.15rem;
 }
 .mr-chips {
   display: flex;
@@ -1095,8 +1181,21 @@ body {
   color: var(--mr-accent-text);
   font-weight: 600;
 }
+/* Tabelas (2026-12-22): o Bootstrap pinta as células com a cor da página (--bs-body-bg, bege), e a lista ficava
+   "apagada" sobre o cartão branco. Linhas no branco do cartão, cabeçalho no bege claro da faixa de filtros e destaque
+   do mouse um pouco mais forte. */
+.table {
+  --bs-table-bg: var(--mr-card);
+  --bs-table-hover-bg: #f3efe7;
+}
+.table > thead {
+  --bs-table-bg: #f8f6f2;
+}
+.table > tbody > tr.mr-row-click:hover > * {
+  --bs-table-bg-state: var(--bs-table-hover-bg);
+}
 .mr-table > thead > tr > th {
-  background: var(--mr-card);
+  background: #f8f6f2;
   color: var(--mr-ink);
   font-weight: 600;
   font-size: 0.85rem;
@@ -1106,6 +1205,20 @@ body {
 }
 .mr-table > tbody > tr > td {
   padding: 0.65rem 1rem;
+}
+/* Mapa de Vendas (2026-12-22): muitas colunas. Linhas em 0,875 rem (as linhas de baixo das células em 0,8 rem) e
+   0,6 rem entre colunas; o cabeçalho fica como nas outras tabelas. */
+.mr-sales-table .mr-table > tbody > tr > td {
+  font-size: 0.875rem;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+.mr-sales-table .mr-table > thead > tr > th {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+.mr-sales-table .mr-table > tbody > tr > td .small {
+  font-size: 0.8rem;
 }
 .mr-table.table-sm > thead > tr > th,
 .mr-table.table-sm > tbody > tr > td {
@@ -1140,7 +1253,7 @@ body {
   cursor: pointer;
 }
 .mr-table--clickable > tbody > tr:not(.mr-table__empty):hover > td {
-  background: #faf8f4;
+  background: #f3efe7;
 }
 .mr-table--clickable > tbody > tr:not(.mr-table__empty) > td:last-child {
   position: relative;
@@ -1155,4 +1268,110 @@ body {
   transform: translateY(-50%);
   font-size: 0.75rem;
   color: var(--mr-muted);
+}
+
+/* Painel lateral do Painel de vendas (detalhes da venda, 2026-12-21): fundo escuro leve (a tabela continua legível) e
+   clicar fora fecha; fica abaixo das janelas (1050), que fecham primeiro. */
+.mr-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1039;
+  background: rgba(15, 20, 25, 0.3);
+  animation: mr-fade-in 0.15s ease-out;
+}
+body.mr-drawer-open {
+  overflow: hidden;
+}
+@keyframes mr-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mr-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-drawer,
+  .mr-drawer-backdrop {
+    animation: none !important;
+  }
+}
+.mr-drawer {
+  animation: mr-slide-in 0.2s ease-out;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: clamp(420px, 42vw, 760px);
+  max-width: 100vw;
+  z-index: 1040;
+  background: var(--mr-card, #fff);
+  box-shadow: -8px 0 24px rgba(15, 20, 25, 0.18);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.mr-drawer-body {
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+.mr-row-click {
+  cursor: pointer;
+}
+/* Linha do pacote aberto no painel lateral. */
+.mr-table > tbody > tr.mr-row-open > td {
+  background: var(--bs-primary-bg-subtle);
+}
+.mr-pkg-link {
+  color: inherit;
+  text-decoration: none;
+}
+.mr-pkg-link:hover,
+.mr-pkg-link:focus-visible {
+  text-decoration: underline;
+  color: var(--bs-link-color);
+}
+.mr-pkg-link .bi {
+  font-size: 0.75em;
+  opacity: 0.45;
+}
+.mr-pkg-link:hover .bi {
+  opacity: 1;
+}
+
+/* Selos de NDA e minuta de contrato (2026-12-22). */
+.mr-deal-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.15em 0.45em;
+}
+
+/* Painel lateral do Mapa de Vendas: cada empresa é um tbody (linha principal e, quando há, a das observações, OBs e
+   Status da planilha); o destaque do mouse vale para as duas. A observação é texto cinza com um traço à esquerda, sem
+   fundo: com fundo, a tabela branca parecia ter duas linhas por empresa (2026-12-22). */
+.mr-drawer-companies > tbody:hover > tr > * { --bs-table-bg-state: var(--bs-table-hover-bg); }
+.mr-drawer-companies > tbody > tr.mr-has-note > * { border-bottom-width: 0; padding-bottom: .15rem; }
+.mr-drawer-companies > tbody > tr.mr-note-row > td { padding-top: 0; padding-bottom: .5rem; }
+/* Moldura em volta da tabela, para ver onde ela termina e começa o Plano de venda. */
+.mr-drawer-companies-frame {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+.mr-drawer-companies > :is(thead, tbody) > tr > :first-child { padding-left: .6rem; }
+.mr-drawer-companies > :is(thead, tbody) > tr > :last-child { padding-right: .6rem; }
+.mr-drawer-companies > tbody:last-child > tr:last-child > * { border-bottom-width: 0; }
+.mr-note-box {
+  padding-left: .5rem;
+  border-left: 2px solid var(--bs-border-color);
+  color: var(--bs-secondary-color);
+}
+.mr-note-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
 }

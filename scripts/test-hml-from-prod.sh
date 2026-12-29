@@ -9,7 +9,7 @@
 # arquivos aleatórios no volume. O destino recebe uma tabela e um arquivo "velhos", que precisam sumir.
 #
 # Confere: as travas param o script sem tocar em nada; a simulação não grava; a execução real deixa a origem
-# idêntica (impressão digital do banco e dos arquivos) e o destino igual à origem, sem pedidos, links e log;
+# idêntica (impressão digital do banco e dos arquivos) e o destino igual à origem, sem pedidos (links e log ficam);
 # as migrations rodam no destino com o usuário dele. No fim, apaga bancos, usuários e volumes de teste
 # (KEEP=1 para mantê-los).
 #
@@ -152,12 +152,10 @@ echo "== Execução real"
 if run_script --yes; then ok "script terminou"; else ko "script falhou"; fi
 assert_source_untouched "depois da execução"
 
-for t in lot package package_lot attachment app_user setting; do
+for t in lot package package_lot attachment app_user setting access_link access_link_package access_log; do
   check "destino com o mesmo nº de linhas em $t" "$(as_sql $DST "select count(*) from public.$t")" "$(as_sql $SRC "select count(*) from public.$t")"
 done
-for t in inquiry access_log access_link_package access_link; do
-  check "destino sem $t" "$(as_sql $DST "select count(*) from public.$t")" "0"
-done
+check "destino sem pedidos" "$(as_sql $DST "select count(*) from public.inquiry")" "0"
 check "origem continua com seus pedidos" "$(as_sql $SRC "select count(*) from inquiry")" "2"
 check "tabela velha do destino sumiu" "$(as_sql $DST "select count(*) from pg_tables where tablename = 'hml_old_marker'")" "0"
 check "arquivos do destino iguais aos da origem" "$(vol_fingerprint $DST_VOL)" "$SRC_VOL_FP"

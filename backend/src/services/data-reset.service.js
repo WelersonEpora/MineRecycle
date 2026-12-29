@@ -1,7 +1,7 @@
 "use strict";
 
 const bcrypt = require("bcryptjs");
-const { sequelize, Lot, Package, Attachment, Inquiry, AccessLink, Setting, User } = require("../models");
+const { sequelize, Lot, Package, Attachment, Inquiry, AccessLink, Setting, User, BuyerCompany } = require("../models");
 const { storage } = require("../storage");
 const { ValidationError } = require("../shared/errors");
 const logger = require("../shared/logger");
@@ -9,19 +9,21 @@ const { isResetPhrase, RESET_TABLES, RESET_STORAGE_PREFIXES } = require("../doma
 const { LOCK_KEY } = require("./lot-import.service");
 
 // Limpeza geral (decisão de 2026-11-19): só admin, em Configuração. Apaga lotes, pacotes, anexos (registros e
-// arquivos), pedidos e links de comprador; ficam usuários, contato comercial e origens. A numeração recomeça.
+// arquivos), pedidos, links de comprador e, desde 2026-12-20, empresas compradoras e o funil; ficam usuários, contato
+// comercial e origens. A numeração recomeça.
 const KEY = "data_reset";
 
 async function counts(transaction) {
-  const [lots, packages, attachments, attachmentBytes, inquiries, accessLinks] = await Promise.all([
+  const [lots, packages, attachments, attachmentBytes, inquiries, accessLinks, buyerCompanies] = await Promise.all([
     Lot.count({ transaction }),
     Package.count({ transaction }),
     Attachment.count({ transaction }),
     Attachment.sum("sizeBytes", { transaction }),
     Inquiry.count({ transaction }),
-    AccessLink.count({ transaction })
+    AccessLink.count({ transaction }),
+    BuyerCompany.count({ transaction })
   ]);
-  return { lots, packages, attachments, attachmentBytes: Number(attachmentBytes) || 0, inquiries, accessLinks };
+  return { lots, packages, attachments, attachmentBytes: Number(attachmentBytes) || 0, inquiries, accessLinks, buyerCompanies };
 }
 
 // O que a limpeza apagaria agora e a última limpeza feita (quem e quando).

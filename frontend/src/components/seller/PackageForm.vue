@@ -24,6 +24,10 @@
         <option v-for="u in responsibleChoices" :key="u.id" :value="u.id">{{ u.name }}{{ u.inactive ? ` · ${t('seller.fields.responsibleInactive')}` : '' }}</option>
       </select>
     </div>
+    <div class="col-6">
+      <label class="form-label small" for="mr-pkg-phase">{{ t('seller.fields.phase') }}<HelpTip :text="t('seller.fields.phaseHint')" :label="t('seller.fields.help', { field: t('seller.fields.phase') })" /></label>
+      <input id="mr-pkg-phase" v-model="model.phase" type="number" min="1" max="99" step="1" class="form-control" style="max-width: 8rem" />
+    </div>
     <div class="col-12">
       <label class="form-label small" for="mr-pkg-desc">{{ t('seller.fields.description') }}</label>
       <textarea id="mr-pkg-desc" v-model="model.description" rows="5" class="form-control"></textarea>

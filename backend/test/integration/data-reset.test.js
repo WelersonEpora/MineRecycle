@@ -29,6 +29,9 @@ test("data reset: admin only, phrase and password, wipes business data and files
   assert.equal((await admin.post("/api/v1/seller/inquiries", { json: { packageId: pkg.id, channel: "email", email: "buyer@example.test" } })).status, 201);
   const link = { label: "Buyer", expiresAt: new Date(Date.now() + DAY).toISOString(), packageIds: [pkg.id] };
   assert.equal((await admin.post("/api/v1/seller/access-links", { json: link })).status, 201);
+  // Empresa no funil do pacote (2026-12-20): sai junto.
+  const company = (await admin.post("/api/v1/seller/buyers", { json: { name: "Fictitious Buyer" } })).data;
+  assert.equal((await admin.post(`/api/v1/seller/packages/${pkg.id}/buyers`, { json: { companyIds: [company.id] } })).status, 200);
   assert.equal((await admin.put("/api/v1/seller/contact", { json: { email: "sales@example.test" } })).status, 200);
   const storedFiles = () => h.listFiles(storageDir).filter((k) => k.startsWith("packages/") || k.startsWith("lots/"));
   assert.ok(storedFiles().length >= 2);
@@ -43,7 +46,7 @@ test("data reset: admin only, phrase and password, wipes business data and files
     assert.equal(res.status, 200);
     assert.deepEqual(
       { ...res.data.counts, attachmentBytes: res.data.counts.attachmentBytes > 0 },
-      { lots: 2, packages: 1, attachments: 2, attachmentBytes: true, inquiries: 1, accessLinks: 1 }
+      { lots: 2, packages: 1, attachments: 2, attachmentBytes: true, inquiries: 1, accessLinks: 1, buyerCompanies: 1 }
     );
     assert.equal(res.data.lastReset, null);
   });
@@ -64,7 +67,7 @@ test("data reset: admin only, phrase and password, wipes business data and files
     assert.equal(res.data.deleted.lots, 2);
     assert.equal(res.data.filesRemoved, true);
     const after = (await admin.get(url)).data;
-    assert.deepEqual(after.counts, { lots: 0, packages: 0, attachments: 0, attachmentBytes: 0, inquiries: 0, accessLinks: 0 });
+    assert.deepEqual(after.counts, { lots: 0, packages: 0, attachments: 0, attachmentBytes: 0, inquiries: 0, accessLinks: 0, buyerCompanies: 0 });
     assert.equal(after.lastReset.userName, "Test Seller");
     assert.equal(after.lastReset.counts.packages, 1);
     assert.deepEqual(storedFiles(), []);

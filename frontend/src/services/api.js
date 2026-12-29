@@ -42,6 +42,7 @@ export const api = {
   createPackage: (body) => data(http.post('/seller/packages', body)),
   updatePackage: (id, body) => data(http.patch(`/seller/packages/${id}`, body)),
   // Responsável de vários pacotes de uma vez (responsibleId null tira). Devolve { updated }.
+  setPackagesPhase: (packageIds, phase) => data(http.post('/seller/packages/phase', { packageIds, phase })),
   setPackagesResponsible: (packageIds, responsibleId) => data(http.post('/seller/packages/responsible', { packageIds, responsibleId })),
   // Equipe (usuários ativos, id e nome) para os campos Responsável.
   team: () => data(http.get('/seller/team')),
@@ -98,6 +99,43 @@ export const api = {
   attachmentTagSuggestions: (owner) => data(http.get(ownerPath(owner).replace(/attachments$/, 'attachment-tags'))),
   updateAttachment: (attId, body) => data(http.patch(`/seller/attachments/${attId}`, body)),
   deleteAttachment: (attId) => http.delete(`/seller/attachments/${attId}`),
+
+  // Processo de venda (2026-12-20): empresas compradoras e funil por pacote
+  salesDashboard: () => data(http.get('/seller/sales-dashboard')),
+  salePlan: (packageId) => data(http.get(`/seller/packages/${packageId}/sale-plan`)),
+  updateSalePlan: (packageId, body) => data(http.put(`/seller/packages/${packageId}/sale-plan`, body)),
+  exchangeRates: () => data(http.get('/seller/exchange-rates')),
+  setExchangeRates: (body) => data(http.put('/seller/exchange-rates', body)),
+  buyers: () => data(http.get('/seller/buyers')),
+  buyer: (id) => data(http.get(`/seller/buyers/${id}`)),
+  createBuyer: (body) => data(http.post('/seller/buyers', body)),
+  updateBuyer: (id, body) => data(http.patch(`/seller/buyers/${id}`, body)),
+  deleteBuyer: (id) => http.delete(`/seller/buyers/${id}`),
+  packageBuyers: (packageId) => data(http.get(`/seller/packages/${packageId}/buyers`)),
+  addPackageBuyers: (packageId, companyIds) => data(http.post(`/seller/packages/${packageId}/buyers`, { companyIds })),
+  opportunity: (id) => data(http.get(`/seller/opportunities/${id}`)),
+  updateOpportunity: (id, body) => data(http.patch(`/seller/opportunities/${id}`, body)),
+  addOpportunityContact: (id, body) => data(http.post(`/seller/opportunities/${id}/contacts`, body)),
+  deleteOpportunity: (id) => http.delete(`/seller/opportunities/${id}`),
+  // Propostas (etapa 2b): devolvem a linha empresa × pacote atualizada.
+  createProposal: (opportunityId, body) => data(http.post(`/seller/opportunities/${opportunityId}/proposals`, body)),
+  updateProposal: (id, body) => data(http.put(`/seller/proposals/${id}`, body)),
+  deleteProposal: (id) => data(http.delete(`/seller/proposals/${id}`)),
+  // Documentos da proposta (2026-12-22): sempre internos; devolve a linha da empresa no pacote atualizada.
+  uploadProposalDocuments: (proposalId, files) => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f)
+    return data(http.post(`/seller/proposals/${proposalId}/documents`, form, { timeout: 600000 }))
+  },
+  // Importação da planilha de acompanhamento (só admin)
+  startSalesMapImport: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return data(http.post('/seller/sales-map-imports', form, { timeout: 180000 }))
+  },
+  salesMapPreview: (importId, body) => data(http.post(`/seller/sales-map-imports/${importId}/preview`, body, { timeout: 180000 })),
+  salesMapCommit: (importId, body) => data(http.post(`/seller/sales-map-imports/${importId}/commit`, body, { timeout: 180000 })),
+  cancelSalesMapImport: (importId) => http.delete(`/seller/sales-map-imports/${importId}`),
 
   // Links de acesso
   accessLinks: (params) => data(http.get('/seller/access-links', { params })),

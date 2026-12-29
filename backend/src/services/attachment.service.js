@@ -3,10 +3,10 @@
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { QueryTypes } = require("sequelize");
-const { sequelize, Package, Lot, PackageLot, Attachment } = require("../models");
+const { sequelize, Package, Lot, PackageLot, Attachment, BuyerProposal } = require("../models");
 const { NotFoundError, ValidationError } = require("../shared/errors");
 const { oneOf, optionalString, uuid } = require("../shared/validate");
-const { ATTACHMENT_KINDS, VISIBILITIES } = require("../domain/constants");
+const { ATTACHMENT_KINDS, VISIBILITIES, PROPOSAL_DOCUMENT_KIND } = require("../domain/constants");
 const { effectiveVisibility } = require("../domain/access-policy");
 const { parseTags, tagSuggestions } = require("../domain/attachment-tags");
 const { storage, keys } = require("../storage");
@@ -65,12 +65,18 @@ function safeOriginalName(name) {
 }
 
 // Dono do anexo: pacote ou lote (o anexo do lote acompanha o lote em todos os pacotes; decisão de 2026-11-19).
-// owner = { packageId } | { lotId }
+// owner = { packageId } | { lotId } | { proposalId } (documento da proposta, 2026-12-22)
 function ownerWhere(owner) {
+  if (owner.proposalId) return { proposalId: owner.proposalId };
   return owner.lotId ? { lotId: owner.lotId } : { packageId: owner.packageId };
 }
 
 async function findOwner(owner) {
+  if (owner.proposalId) {
+    const p = await BuyerProposal.findByPk(uuid(owner.proposalId, "proposalId"));
+    if (!p) throw new NotFoundError("Proposal not found.", null, "PROPOSAL_NOT_FOUND");
+    return { proposalId: p.id };
+  }
   if (owner.lotId) {
     const lot = await Lot.findByPk(uuid(owner.lotId, "lotId"));
     if (!lot) throw new NotFoundError("Lot not found.");
@@ -108,8 +114,10 @@ async function storeOne({ owner, kind, visibility, title, tags = [], file, userI
     id,
     packageId: owner.packageId || null,
     lotId: owner.lotId || null,
+    proposalId: owner.proposalId || null,
     kind,
-    visibility: effectiveVisibility(kind, visibility),
+    // Documento da proposta: sempre interno (também CHECK no banco).
+    visibility: owner.proposalId ? "internal" : effectiveVisibility(kind, visibility),
     title,
     tags,
     originalName,
@@ -159,11 +167,30 @@ async function upload(owner, files, body, userId) {
   return created.map((a) => attachmentDto(a, { full: true }));
 }
 
+// Documentos da proposta de uma empresa (2026-12-22): tipo próprio, sempre internos, sem foto (imagem entra como
+// documento, sem versões). Vários por versão da proposta.
+async function uploadProposalDocuments(proposalId, files, userId) {
+  const found = await findOwner({ proposalId });
+  if (!files || files.length === 0) throw new ValidationError("No file received.", { field: "files", code: "required" });
+  let sortOrder = await nextSortOrder(found);
+  const created = [];
+  for (const file of files) {
+    created.push(await storeOne({ owner: found, kind: PROPOSAL_DOCUMENT_KIND, visibility: "internal", title: null, file, userId, sortOrder }));
+    sortOrder += 1;
+  }
+  return created.map((a) => attachmentDto(a, { full: true }));
+}
+
 async function update(id, body) {
   const att = await Attachment.findByPk(uuid(id, "id"));
   if (!att) throw new NotFoundError("Attachment not found.");
   const patch = {};
   if (body.title !== undefined) patch.title = optionalString(body.title, "title", { max: 200 });
+  // Documento da proposta: só o título muda (tipo e visibilidade são fixos).
+  if (att.proposalId) {
+    await att.update(patch);
+    return attachmentDto(att, { full: true });
+  }
   if (body.kind !== undefined) {
     patch.kind = oneOf(body.kind, "kind", ATTACHMENT_KINDS);
     if (patch.kind === "photo" && !att.webKey) {
@@ -218,4 +245,4 @@ async function createFromBuffer({ owner, kind, visibility, title, originalName, 
   return attachmentDto(att, { full: true });
 }
 
-module.exports = { list, upload, update, remove, suggestTags, createFromBuffer, ALLOWED_EXTENSIONS, MIME_BY_EXT };
+module.exports = { list, upload, uploadProposalDocuments, update, remove, suggestTags, createFromBuffer, ALLOWED_EXTENSIONS, MIME_BY_EXT };

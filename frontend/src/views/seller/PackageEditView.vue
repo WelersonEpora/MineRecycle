@@ -3,7 +3,8 @@
   <p v-else-if="!pkg" class="text-secondary">{{ t('common.loading') }}</p>
   <template v-else>
     <nav class="small mb-2">
-      <RouterLink :to="{ name: 'seller-packages' }"><i class="bi bi-arrow-left"></i> {{ t('seller.packages') }}</RouterLink>
+      <a v-if="fromSales" :href="router.resolve(fromSales).href" @click.prevent="router.back()"><i class="bi bi-arrow-left"></i> {{ t('sales.title') }}</a>
+      <RouterLink v-else :to="{ name: 'seller-packages' }"><i class="bi bi-arrow-left"></i> {{ t('seller.packages') }}</RouterLink>
     </nav>
     <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
       <div class="flex-grow-1">
@@ -61,6 +62,8 @@
           <span v-else class="text-secondary">{{ t('seller.fields.responsibleNone') }}</span>
           <div class="small text-secondary">{{ t(pkg.responsible?.shown ? 'seller.fields.responsibleShown' : pkg.responsible?.active ? 'seller.fields.responsibleNoContact' : 'seller.fields.responsibleTeamShown') }}</div>
         </dd>
+        <dt>{{ t('seller.fields.phase') }}</dt>
+        <dd>{{ pkg.phase ?? '—' }}</dd>
         <dt>{{ t('seller.site') }}</dt>
         <dd>{{ pkg.sites?.length ? pkg.sites.join(' · ') : '—' }}</dd>
         <dt>{{ t('seller.fields.description') }}</dt>
@@ -77,6 +80,14 @@
 
     <section v-else-if="tab === 'attachments'">
       <AttachmentsPanel :owner="{ packageId: pkg.id }" @changed="reload" />
+    </section>
+
+    <section v-else-if="tab === 'buyers'">
+      <BuyersPanel :pkg="pkg" @changed="reload" />
+    </section>
+
+    <section v-else-if="tab === 'salePlan'">
+      <SalePlanPanel :package-id="pkg.id" />
     </section>
 
     <section v-else-if="tab === 'links'">
@@ -108,6 +119,8 @@ import { SHOW_ORIGIN } from '../../utils/features.js'
 import PackageLotsPanel from '../../components/seller/PackageLotsPanel.vue'
 import AttachmentsPanel from '../../components/seller/AttachmentsPanel.vue'
 import AccessLinksPanel from '../../components/seller/AccessLinksPanel.vue'
+import BuyersPanel from '../../components/seller/buyers/BuyersPanel.vue'
+import SalePlanPanel from '../../components/seller/SalePlanPanel.vue'
 
 const f = useFormat()
 const t = f.t
@@ -121,12 +134,21 @@ const busy = ref(false)
 const editing = ref(false)
 const editError = ref('')
 const menuOpen = ref(false)
-const tab = ref(['details', 'lots', 'attachments', 'links'].includes(route.query.tab) ? route.query.tab : 'details')
+// Aberto a partir do Painel de vendas (2026-12-21): a volta leva ao Painel como estava (filtros e o pacote aberto no
+// painel lateral), pelo histórico. A troca de aba usa replace, que mantém essa origem.
+const fromSales = (() => {
+  const back = window.history.state?.back
+  return typeof back === 'string' && back.startsWith('/seller/sales') ? back : null
+})()
+const tab = ref(['details', 'lots', 'attachments', 'buyers', 'salePlan', 'links'].includes(route.query.tab) ? route.query.tab : 'details')
 
 const tabs = computed(() => [
   { key: 'details' },
   { key: 'lots', count: pkg.value?.allLotCount },
   { key: 'attachments', count: pkg.value?.attachmentCount },
+  // Empresas compradoras do pacote (2026-12-20) e plano de venda (2026-12-21).
+  { key: 'buyers', count: pkg.value?.buyerCount },
+  { key: 'salePlan' },
   { key: 'links', count: pkg.value?.linkCount }
 ])
 const statusTargets = computed(() => STATUSES.filter((s) => s !== pkg.value?.status))
@@ -152,7 +174,7 @@ async function reload() {
 // Cada abertura parte do que está gravado: Cancelar descarta de fato.
 function openEdit() {
   const p = pkg.value
-  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', responsibleId: p.responsibleId || '', description: p.description || '' }
+  form.value = { number: p.number, name: p.name, category: p.category || 'other', originId: p.originId || '', responsibleId: p.responsibleId || '', phase: p.phase ?? '', description: p.description || '' }
   editError.value = ''
   editing.value = true
 }

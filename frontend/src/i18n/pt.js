@@ -50,7 +50,27 @@ export default {
     visibility: { public: 'Público', restricted: 'Restrito', internal: 'Interno' },
     role: { seller: 'Vendedor', admin: 'Administrador' },
     linkState: { valid: 'Válido', expired: 'Expirado', revoked: 'Revogado' },
-    action: { open: 'Abriu o link', view_package: 'Viu o pacote', download: 'Baixou arquivo' }
+    action: { open: 'Abriu o link', view_package: 'Viu o pacote', download: 'Baixou arquivo' },
+    stage: {
+      mapped: 'Mapeado',
+      contacted: 'Contatado',
+      link_sent: 'Link enviado',
+      viewed: 'Viu o material',
+      visited: 'Visitou o local',
+      proposal: 'Proposta recebida',
+      declined: 'Recusou',
+      withdrew: 'Desistiu',
+      not_considered: 'Não considerada',
+      winner: 'Vencedora'
+    },
+    nda: { none: 'Não', sent: 'Enviado', signed: 'Assinado' },
+    contract: { none: 'Não enviada', sent: 'Enviada', agreed: 'De acordo' },
+    priceType: { lump_sum: 'Valor fechado', unit: 'Por unidade' },
+    unit: { kg: 'kg', t: 't', piece: 'peça' },
+    scope: { whole: 'Pacote todo', partial: 'Parte do pacote' },
+    party: { buyer: 'comprador', seller: 'vendedora' },
+    saleOption: { complete: 'Pacote completo', components: 'Por componentes', closedGate: 'Porteira fechada' },
+    chance: { likely: 'Provável', medium: 'Média', hard: 'Difícil', not_applicable: 'Não se aplica' }
   },
   common: {
     all: 'Todos',
@@ -195,7 +215,7 @@ export default {
     updated: 'Atualizado',
     noPackages: 'Nenhum pacote ainda.',
     viewPublic: 'Ver página',
-    tabs: { details: 'Dados', lots: 'Lotes', packages: 'Pacotes', attachments: 'Fotos e arquivos', links: 'Links de acesso' },
+    tabs: { details: 'Dados', lots: 'Lotes', packages: 'Pacotes', attachments: 'Fotos e arquivos', buyers: 'Compradores', salePlan: 'Plano de venda', links: 'Links de acesso' },
     fields: {
       number: 'ID',
       numberHint: 'Identificação do pacote, usada no endereço da página pública e mostrada no catálogo (#12). Preenchido sozinho. Não muda depois de criado.',
@@ -215,7 +235,9 @@ export default {
       originChoose: 'Escolha a origem',
       originNone: 'Sem origem',
       responsible: 'Responsável',
-      responsibleHint: 'Pessoa da equipe que cuida do pacote. A página do pacote mostra o contato dela (e-mail e WhatsApp, em Minha conta) e os pedidos do formulário chegam já com ela. Sem responsável, ou com um sem contato, a página mostra o contato da equipe.',
+      phase: 'Fase',
+    phaseHint: 'Fase da venda do pacote (1 a 99), como a Category da aba Summary da planilha de acompanhamento, que a preenche na importação quando o pacote ainda não tem. Só a equipe vê.',
+    responsibleHint: 'Pessoa da equipe que cuida do pacote. A página do pacote mostra o contato dela (e-mail e WhatsApp, em Minha conta) e os pedidos do formulário chegam já com ela. Sem responsável, ou com um sem contato, a página mostra o contato da equipe.',
       responsibleNone: 'Sem responsável',
       responsibleInactive: 'inativo',
       responsibleShown: 'A página do pacote mostra o contato dele.',
@@ -248,6 +270,8 @@ export default {
     bulkResponsible: 'Definir responsável',
     bulkRemoveResponsible: 'Remover responsável',
     bulkApply: 'Aplicar',
+    bulkPhase: 'Definir fase',
+    bulkRemovePhase: 'Tirar a fase',
     clearSelection: 'Limpar seleção',
     bulkDone: 'Nenhum pacote mudou. | {n} pacote alterado. | {n} pacotes alterados.',
     deletePackage: 'Excluir pacote',
@@ -307,7 +331,6 @@ export default {
     priorityBulkIntro: 'Define a prioridade de venda do {n} lote selecionado. | Define a prioridade de venda dos {n} lotes selecionados.',
     priorityEditIntro: 'Prioridade de venda (fase): número inteiro de 1 a 99, 1 primeiro. Só a equipe vê. Deixe vazio para tirar o valor. A edição vale até uma reimportação trazer outro valor para o lote.',
     priorityBulkDone: 'Nenhum lote mudou. | {n} lote alterado. | {n} lotes alterados.',
-    priorityPackageHint: 'A prioridade do pacote é a menor entre os lotes dele.',
     selectedCount: '{n} lote selecionado | {n} lotes selecionados',
     status: 'Situação',
     sheetStatus: 'Situação na planilha',
@@ -447,6 +470,8 @@ export default {
     uploaded: '{n} arquivo enviado. | {n} arquivos enviados.'
   },
   links: {
+    noCompany: 'Sem empresa',
+    companyHint: 'O link de uma empresa marca "Link enviado" para ela em cada pacote do link, e cada acesso conta para a etapa dela.',
     new: 'Novo link de acesso',
     newForPackage: 'Novo link para este pacote',
     edit: 'Editar link de acesso',
@@ -473,7 +498,283 @@ export default {
     what: 'O quê',
     from: 'IP / navegador'
   },
+  salePlan: {
+    estimate: 'Estimativa',
+    replacement: 'Reposição',
+    currency: 'Moeda',
+    plannedOn: 'Plano original',
+    expectedOn: 'Conclusão prevista',
+    approvedOn: 'Aprovação da recomendação',
+    plannedShort: 'Plano original',
+    expectedShort: 'Previsto',
+    approvedShort: 'Aprovação',
+    delay: 'Atraso',
+    days: '{n} dia | {n} dias',
+    statusNote: 'Andamento',
+    nextStep: 'Próximo passo',
+    empty: 'Este pacote ainda não tem plano de venda. Use "Editar" ou importe a planilha de acompanhamento (aba Summary).',
+    updated: 'Alterado em {date} por {name}.',
+    teamOnly: 'Só a equipe vê. Os valores nunca aparecem no catálogo nem no link do comprador.',
+    editTitle: 'Editar plano de venda',
+    invalidAmount: 'Digite um valor (só números).',
+    asking: 'Preço pedido',
+    reference: 'Quantidade de referência',
+    referenceHint: '(para comparar propostas por kg ou por tonelada)',
+    options: 'Formas de venda',
+    option: 'Forma',
+    chance: 'Chance',
+    comment: 'Comentário',
+    optionsNote: 'Notas sobre as formas de venda'
+  },
+  proposals: {
+    title: 'Propostas desta empresa para este pacote',
+    column: 'Proposta',
+    add: 'Registrar proposta',
+    newVersion: 'Nova proposta (versão {n})',
+    editVersion: 'Corrigir a versão {n}',
+    none: 'Nenhuma proposta ainda.',
+    priceType: 'Tipo de preço',
+    amount: 'Valor total',
+    unitPrice: 'Preço',
+    unit: 'Unidade',
+    per: 'por {unit}',
+    receivedOn: 'Recebida em',
+    quantity: 'Quantidade',
+    quantityHint: 'Vazia = a quantidade de referência do pacote (aba Plano de venda).',
+    scope: 'Escopo',
+    scopeNote: 'O que entra ou sai (lotes, itens)',
+    validUntil: 'Válida até',
+    advance: 'Adiantamento',
+    pickupTerm: 'Prazo de retirada',
+    pickupPlaceholder: 'ex.: 20 dias úteis',
+    taxesBy: 'Impostos pagos por',
+    freightBy: 'Carregamento e frete pagos por',
+    terms: 'Outras condições e notas',
+    version: 'Versão',
+    price: 'Preço',
+    total: 'Total estimado',
+    current: 'vale',
+    reference: 'referência',
+    noTotal: 'Preço por unidade sem quantidade: defina a quantidade de referência do pacote para ver o total.',
+    conditions: 'Condições',
+    advanceText: 'adiantamento de {value}',
+    taxesText: 'impostos: {who}',
+    freightText: 'carregamento e frete: {who}',
+    pickupText: 'retirada em {term}',
+    referenceNote: 'Quantidade de referência do pacote: {qty}.',
+    noReference: 'O pacote não tem quantidade de referência: propostas por unidade sem quantidade ficam sem total.',
+    versionsNote: 'Uma nova proposta da mesma empresa vira a versão seguinte e é a que vale. O valor final pode sair da pesagem.',
+    deleteTitle: 'Excluir proposta',
+    deleteConfirm: 'Excluir a versão {n} desta proposta? Para registrar um preço novo, use "Registrar proposta".',
+    deleteWithDocuments: 'O documento dela também será excluído. | Os {n} documentos dela também serão excluídos.',
+    documents: 'Documentos da proposta',
+    documentsCount: 'Nenhum documento | 1 documento | {n} documentos',
+    documentsNone: 'Nenhum documento nesta versão.',
+    documentsAdd: 'Documento da proposta (opcional)',
+    documentsAddTo: 'Anexar à versão {n}',
+    documentsHint: 'PDF, Word, e-mail salvo... Só a equipe vê: nunca vai para o comprador nem para o catálogo.',
+    documentDelete: 'Excluir {name}',
+    documentDeleteTitle: 'Excluir documento',
+    documentDeleteConfirm: 'Excluir {name}? O arquivo sai do sistema.'
+  },
+  rates: {
+    title: 'Câmbio',
+    help: 'Usado no Mapa de Vendas para converter para dólar os valores em reais e euros. Qualquer vendedor pode atualizar.',
+    usdBrl: '1 dólar (USD) em reais (R$)',
+    eurUsd: '1 euro (EUR) em dólares (USD)',
+    updated: 'Atualizado em {date} por {name}.',
+    none: 'Ainda sem câmbio.',
+    saved: 'Câmbio atualizado.'
+  },
+  sales: {
+    menu: 'Mapa de Vendas',
+    title: 'Mapa de Vendas',
+    intro: 'Resumo',
+    totals: {
+      packages: '{n} pacote | {n} pacotes',
+      companies: '{n} empresa | {n} empresas',
+      recentLinks: '{n} link acessado nos últimos 7 dias | {n} links acessados nos últimos 7 dias',
+      proposals: '{n} proposta recebida | {n} propostas recebidas',
+      estimate: 'estimativa somada: {value}',
+      bestOffers: 'melhores ofertas somadas: {value}'
+    },
+    rates: 'Câmbio: 1 USD = {brl} · 1 EUR = {usd} (atualizado em {date} por {name}).',
+    noRates: 'Sem câmbio cadastrado: valores em reais e euros não são convertidos para dólar.',
+    changeRates: 'Alterar em Configuração',
+    lateOnly: 'Só atrasados',
+    cards: {
+      packages: 'Pacotes',
+      companies: 'Empresas envolvidas',
+      proposals: 'Propostas recebidas',
+      bestOffers: 'Melhores ofertas somadas',
+      estimates: 'estimativa {value}',
+      ratio: '{ratio} da estimativa',
+      late: 'Atrasados',
+      lateHint: 'clique para listar',
+      lateOn: 'mostrando só estes',
+      recentLinks: 'Links acessados (7 dias)'
+    },
+    phase: 'Fase',
+    noPhase: 'Sem fase',
+    searchPackage: 'Buscar pacote (nome ou nº)',
+    searchCompany: 'Buscar empresa ou pacote',
+    empty: 'Nada para mostrar com estes filtros.',
+    offerTip: { label: 'Detalhes da melhor oferta', original: 'Valor proposto: {value}', company: 'Empresa: {name}' },
+    cols: { companies: 'Empresas', linked: 'Com link', viewed: 'Viram', visited: 'Visitaram', proposals: 'Propostas', bestOffer: 'Melhor oferta', offerRatio: 'Oferta ÷ estimativa', progress: 'Andamento e próximo passo', ratioShort: '{ratio} da estimativa' },
+    drawer: {
+      title: 'Detalhes da venda',
+      position: '{n} de {total}',
+      prev: 'Pacote anterior (←)',
+      next: 'Próximo pacote (→)',
+      openPackage: 'Abrir pacote',
+      companies: 'Empresas ({n})',
+      noCompanies: 'Nenhuma empresa neste pacote ainda. Adicione na aba Compradores do pacote.'
+    },
+    offersNoTotal: '{n} sem total | {n} sem total',
+    noTotalHint: 'Propostas por unidade sem quantidade: defina a quantidade de referência do pacote (aba Plano de venda).',
+    packagesNote: 'As colunas seguem o Summary da planilha de acompanhamento. A fase é a do pacote (Category do Summary ou definida no pacote). Valores em dólar pelo câmbio (o original embaixo, quando é outra moeda); datas, andamento e próximo passo vêm do plano de venda do pacote. A melhor oferta é o maior total estimado (em dólar) entre as versões que valem das empresas ainda na venda (recusou, desistiu e não considerada não contam), com a empresa e a razão sobre a estimativa embaixo. Clique na linha para ver os detalhes da venda (empresas, plano, oferta) sem sair do Mapa de Vendas; no nome, para abrir o pacote.',
+    companiesNote: 'Uma linha por empresa em cada pacote: a mesma empresa aparece uma vez para cada pacote de que participa. Clique na linha para mudar a etapa, registrar contato e ver o histórico.'
+  },
+  buyers: {
+    ndaShort: 'NDA',
+    ndaAllPackagesShort: 'vale para todos os pacotes',
+    contract: 'Minuta de contrato',
+    contractShort: 'Minuta',
+    contractHelp: 'O "CT" da planilha de acompanhamento. Antes de fechar, apresente a minuta de contrato ao comprador e marque se ele está de acordo (já houve comprador que desistiu depois de ver a minuta). É desta empresa neste pacote.',
+    contractSentOn: 'Enviada em',
+    contractAgreedOn: 'De acordo em',
+    winnerNoContractTitle: 'Minuta de contrato',
+    winnerNoContract: 'A minuta de contrato desta empresa neste pacote está como "{status}". Antes de fechar, apresente a minuta e marque se o comprador está de acordo. Marcar como Vencedora assim mesmo?',
+    winnerAnyway: 'Marcar como Vencedora',
+    menu: 'Compradores',
+    title: 'Compradores',
+    intro: 'Cadastro único das empresas compradoras: a mesma empresa pode participar de vários pacotes, cada um na sua etapa. Só a equipe vê.',
+    empty: 'Nenhuma empresa ainda.',
+    newCompany: 'Nova empresa',
+    editCompany: 'Editar empresa',
+    deleteCompany: 'Excluir empresa',
+    deleteCompanyConfirm: 'Excluir {name}? Só dá para excluir empresa que não participa de nenhum pacote e não tem links.',
+    company: 'Empresa',
+    package: 'Pacote',
+    openPackage: 'abrir pacote',
+    companyPage: 'Página da empresa',
+    kindPlaceholder: 'Sucateiro, trader...',
+    fields: {
+      name: 'Nome',
+      kind: 'Tipo',
+      contactName: 'Pessoa de contato',
+      email: 'E-mail',
+      phone: 'Telefone',
+      origin: 'Origem',
+      nda: 'NDA',
+      ndaDate: 'Data do NDA',
+      notes: 'Observações'
+    },
+    origins: { referral: 'Indicação', direct: 'Contato direto', previousConsultancy: 'Consultoria anterior' },
+    ndaHelp: 'Acordo de confidencialidade (Non-Disclosure Agreement). É da empresa e vale para todos os pacotes.',
+    ndaAllPackages: 'vale para todos os pacotes',
+    noContact: 'Sem contato cadastrado',
+    searchCompany: 'Buscar empresa',
+    packagesInFunnel: 'Pacotes',
+    notInFunnel: 'Ainda não participa de nenhum pacote. Abra um pacote e use "Adicionar empresas".',
+    links: 'Links',
+    stage: 'Etapa',
+    closed: 'Encerradas',
+    close: 'Encerrar como',
+    autoStage: 'Marcada pelo sistema',
+    stageHint: 'Link enviado e Viu o material mudam sozinhos (ao gerar o link e quando ele é aberto); o sistema nunca faz a etapa voltar. As outras etapas você marca.',
+    linkAccess: 'Link e acesso',
+    linkSentOn: 'Link em {date}',
+    noLink: 'Sem link ainda',
+    notViewed: 'ainda não abriu',
+    viewed: 'viu {n} vez, a última em {date} | viu {n} vezes, a última em {date}',
+    visit: 'Visita',
+    visited: 'Visitou',
+    lastContact: 'Último contato',
+    nextStep: 'Próximo passo',
+    note: 'Observações',
+    registerContact: 'Registrar contato',
+    contactDate: 'Data do contato',
+    contactPlaceholder: 'Telefone, e-mail, reunião: o que foi conversado',
+    tabs: { companies: 'Empresas', rows: 'Empresas nos pacotes' },
+    addContact: 'Registrar',
+    history: 'Histórico',
+    bySystem: 'sistema',
+    events: {
+      entered: 'Entrou no pacote como {to}',
+      stageChange: 'Etapa: {from} → {to}',
+      imported: 'Importado da planilha de acompanhamento como {to} ({rows})',
+      contact: 'Contato: {text}',
+      proposal: 'Proposta {version} registrada',
+      contract: 'Minuta de contrato: {status}'
+    },
+    removeFromFunnel: 'Tirar do pacote',
+    removeConfirm: 'Tirar {company} de {pkg}? O histórico desta empresa no pacote se perde.',
+    panelIntro: 'Os possíveis compradores deste pacote e onde cada um está. Clique na empresa para mudar a etapa, registrar contatos e ver o histórico.',
+    emptyFunnel: 'Nenhuma empresa neste pacote.',
+    addCompanies: 'Adicionar empresas',
+    noCompaniesToAdd: 'Nenhuma outra empresa. Crie uma em "Nova empresa".',
+    inPackages: 'em {n} pacote | em {n} pacotes',
+    addN: 'Adicionar ({n})',
+    selectAll: 'Selecionar todas',
+    linkSelected: 'Gerar link para as selecionadas ({n})',
+    linksCreated: 'Links gerados',
+    linksCreatedInfo: 'Um link por empresa, só com este pacote, válido por 30 dias. Copie cada um e mande como já faz: o endereço só aparece agora.'
+  },
+  salesMap: {
+    open: 'Importar planilha de acompanhamento',
+    title: 'Importar a planilha de acompanhamento',
+    intro: 'Lê os blocos de compradores da planilha (cabeçalho com Package e Company) e cria as empresas e as inclui nos pacotes, quando ainda não estão lá. A aba de resumo (Summary, cabeçalho com Category e Package) vira o plano de venda dos pacotes que ainda não têm. As ofertas de cada linha viram propostas (só para empresa num pacote ainda sem proposta), a matriz de preços por kg (Support Facilities) também, e o topo da P3 preenche o preço pedido e as formas de venda do plano (só campo vazio). Nada é gravado antes de você confirmar.',
+    counters: { rows: 'linhas lidas', packages: 'pacotes com correspondência', companiesNew: 'empresas novas', companiesExisting: 'empresas que já existem', rowsNew: 'empresas novas nos pacotes', rowsSkipped: 'já estavam no pacote', plansNew: 'planos de venda novos', plansFilled: 'planos completados (P3)', proposalsNew: 'propostas novas', proposalsSkipped: 'já tinham propostas', contractsAgreed: 'minutas de contrato de acordo (CT)', phasesFilled: 'fases de pacote preenchidas' },
+    phasesFilled: 'Fase do pacote preenchida pela Category do Summary (só pacote sem fase)',
+    contractsFilled: 'Minuta de contrato marcada "de acordo" (CT) em linhas que já existiam e ainda não tinham minuta',
+    packagesTitle: 'Pacotes',
+    packagesHint: 'Cada pacote da planilha (e cada venda do Summary) vai para um pacote do sistema. "Não importar" deixa as linhas dele de fora.',
+    inSummary: 'Summary, fase {phase}',
+    onlySummary: 'só no Summary ou na P3',
+    inSellingPlan: 'plano da P3',
+    plansFilled: 'Planos de venda completados pelo topo da P3 (só campo vazio)',
+    planFields: { asking: 'preço pedido', complete: 'pacote completo', components: 'por componentes', closedGate: 'porteira fechada', optionsNote: 'notas' },
+    proposalsNew: 'Propostas novas (ofertas da planilha)',
+    proposalsSkipped: 'Empresas em pacotes que já têm propostas (ficam como estão)',
+    existingRow: 'já estava no pacote',
+    plansNew: 'Planos de venda novos',
+    plansSkipped: 'Pacotes que já têm plano de venda (ficam como estão)',
+    sheetPackage: 'Na planilha',
+    rows: 'Linhas',
+    systemPackage: 'No sistema',
+    skip: '— Não importar —',
+    suggested: { name: 'sugerido: mesmo nome', partial: 'sugerido: nome parecido' },
+    recommended: 'Recomendação: | Recomendações:',
+    useRecommendation: 'Usar este pacote',
+    divergencesTitle: 'Divergências',
+    noDivergences: 'Nenhuma divergência.',
+    merge: 'é a mesma empresa',
+    merged: 'Tratadas como a mesma empresa:',
+    unmerge: 'desfazer',
+    companiesNew: 'Empresas novas',
+    rowsNew: 'Empresas novas nos pacotes',
+    rowsSkipped: 'Já estavam no pacote (ficam como estão)',
+    confirm: 'Importar',
+    done: 'Pronto: {companies} empresas criadas, {rows} inclusões de empresas em pacotes, {plans} planos de venda e {proposals} propostas.',
+    div: {
+      PACKAGE_UNMAPPED: { title: 'Pacotes sem correspondência', hint: 'As linhas deles não são importadas. Escolha um pacote acima, se for o caso.', item: '{name}: {n} linhas', itemSummary: '{name}: venda do Summary' },
+      SUMMARY_SAME_PACKAGE: { title: 'Duas vendas do Summary no mesmo pacote', hint: 'Vale a primeira; a outra não vira plano. Escolha outro pacote para ela, se for o caso.' },
+      PLAN_PHASE_DIFFERS: { title: 'Fase do Summary diferente da fase do pacote', hint: 'Fica a fase do pacote (a importação só preenche fase vazia). Se a do Summary estiver certa, mude a fase no pacote.', item: '{name} → {pkg}: fase {phase} no Summary, fase {packagePhase} no pacote' },
+      PLAN_EXPECTED_BEFORE_PLANNED: { title: 'Conclusão prevista antes do plano original', hint: 'Talvez o ano esteja errado na planilha. Importado como está; corrija depois no plano de venda do pacote.', item: '{name} → {pkg}: previsto {expected}, plano {planned}' },
+      PACKAGE_LOOKS_LIKE_COMPANY: { title: 'Nome de pacote que é nome de empresa', hint: 'Provavelmente uma linha com as colunas deslocadas. Confira na planilha.' },
+      POSSIBLE_SAME_COMPANY: { title: 'Empresas que talvez sejam a mesma', hint: 'Grafias diferentes na planilha. Clique em "é a mesma empresa" para importar como uma só (fica o primeiro nome).' },
+      PACKAGE_NOT_SHAREABLE: { title: 'Pacote em rascunho ou inativo', hint: 'As empresas entram no pacote, mas só dá para mandar link depois que o pacote for liberado.' },
+      NDA_SENT: { title: 'NDA marcado, mas a observação diz "enviado"', hint: 'Importado como NDA enviado, não assinado.' },
+      OFFER_WITHOUT_PROPOSAL: { title: 'Valor de oferta sem "Proposal received"', hint: 'Importado como Proposta recebida.' },
+      DECLINED_AFTER_PROPOSAL: { title: 'Recusa depois de proposta', hint: 'Importado como Desistiu.' },
+      UNIT_PRICES_PER_KG: { title: 'Matriz de preços lida como preço por kg', hint: 'A matriz não diz a unidade; as observações da planilha dizem kg. Corrija a proposta depois, se não for.', item: '{sheets}: {n} preços' },
+      DUPLICATE_ROW: { title: 'Linhas repetidas na mesma aba', hint: 'Juntadas numa só.' },
+      REPEATED_IN_SHEETS: { title: 'Mesma empresa e pacote em mais de uma aba', hint: 'Juntadas numa só.' }
+    }
+  },
   inquiry: {
+    sellerHintNoForm: 'O comprador vê aqui o contato do responsável pelo pacote (ou o da equipe, quando não há responsável).',
     title: 'Interessado neste pacote?',
     intro: 'Peça mais informações à nossa equipe comercial. Respondemos por e-mail ou telefone.',
     sellerHint: 'O comprador vê aqui o formulário de pedido e o contato do responsável pelo pacote (ou o da equipe, quando não há responsável). Os pedidos chegam em Pedidos.',
@@ -544,7 +845,7 @@ export default {
   // Limpeza geral (decisão de 2026-11-19): só admin, em Configuração.
   reset: {
     title: 'Limpeza geral',
-    help: 'Apaga todos os lotes, pacotes, fotos e arquivos, pedidos dos compradores e links de acesso, para recomeçar a carga do zero. Usuários e contato comercial ficam.',
+    help: 'Apaga todos os lotes, pacotes, fotos e arquivos, pedidos dos compradores, links de acesso e as empresas compradoras com as etapas nos pacotes, para recomeçar a carga do zero. Usuários e contato comercial ficam.',
     open: 'Limpeza geral',
     last: 'Última limpeza: {date}, por {name}.',
     modalTitle: 'Limpeza geral: apagar TODOS os dados',
@@ -556,6 +857,7 @@ export default {
     attachments: 'Fotos e arquivos',
     inquiries: 'Pedidos dos compradores',
     accessLinks: 'Links de acesso',
+    buyerCompanies: 'Empresas compradoras (com as etapas nos pacotes)',
     kept: 'Usuários e contato comercial são mantidos.',
     exportFirst: 'Antes de continuar, exporte os lotes: a planilha pode ser importada de volta depois.',
     exportLots: 'Exportar lotes',
@@ -575,12 +877,12 @@ export default {
     collapseAll: 'Fechar todos',
     where: 'Onde:',
     who: { outside: 'Fora do sistema', seller: 'Vendedor', buyer: 'Comprador' },
-    lanes: { prepare: 'Preparação', publish: 'Publicação', serve: 'Atendimento', close: 'Desfecho' },
+    lanes: { prepare: 'Preparação', publish: 'Publicação', sell: 'Venda', close: 'Desfecho' },
     steps: {
       sheet: {
         title: 'Planilha de lotes',
         items: {
-          a: 'A aba "Matriz de lotes" da planilha de inventário lista os lotes, um por linha, com nº do lote, site, descrição, fornecedor, agrupamentos e STATUS.',
+          a: 'A aba "Matriz de lotes" da planilha de inventário lista os lotes, um por linha, com nº do lote, site, descrição, fornecedor, agrupamentos, prioridade e STATUS.',
           b: 'A planilha continua sendo mantida fora do sistema. Quando ela muda, basta importar de novo.',
           c: 'Colunas de preço e valor nunca são lidas.'
         }
@@ -590,28 +892,29 @@ export default {
         items: {
           a: 'Envie a planilha: o sistema mostra o que muda (lotes novos, alterados, retirados, mudanças de situação) e só grava quando você confirma.',
           b: 'Lote que sai da planilha não é apagado: fica como retirado e some do lado público.',
-          c: 'STATUS "Sold" marca o lote como vendido; "Collected by court officer" tira o lote da venda.'
+          c: 'STATUS "Sold" marca o lote como vendido; "Collected by court officer" tira o lote da venda.',
+          d: 'Lote que não está na planilha pode ser criado pela tela ("Novo lote").'
         },
         where: 'Lotes → Importar lotes'
       },
       packages: {
         title: 'Montar os pacotes',
-        intro: 'O pacote agrupa lotes, e um lote pode estar em vários pacotes.',
+        intro: 'O pacote agrupa lotes, e um lote pode estar em vários pacotes. É o pacote que se vende.',
         items: {
           a: 'A importação cria um pacote automático (rascunho) para cada valor das colunas Sistema vinculado, Família comercial e Subfamília, com os lotes desse valor. Depois de criado, o vendedor mexe nos lotes como num pacote manual.',
           b: 'O vendedor monta pacotes manuais com os lotes que quiser ("Novo pacote" e a aba Lotes do pacote).',
           c: 'Pacote de um lote só: "Criar pacote deste lote", na página do lote.',
           d: 'Confira nome, descrição e categoria de cada pacote antes de publicar. Pronto, marque "Aguardando liberação": ele continua fora do catálogo até alguém ativar, mas já pode ir para um comprador por link.',
-          e: 'Defina o responsável de cada pacote (Editar, ou vários de uma vez, marcando-os na lista): a página do pacote mostra o contato dele.'
+          e: 'Defina o responsável e a fase de venda de cada pacote (Editar, ou vários de uma vez, marcando-os na lista). A página do pacote mostra o contato do responsável; a fase só a equipe vê.'
         },
         where: 'Pacotes e Lotes'
       },
       files: {
         title: 'Fotos e arquivos',
         items: {
-          a: 'Fotos, ficha técnica, desenho, lista e proposta, no pacote ou no lote.',
-          b: 'Arquivo do lote acompanha o lote em todos os pacotes em que ele estiver.',
-          c: 'Cada arquivo tem uma visibilidade: Público (todos), Restrito (comprador com link) ou Interno (só vendedores). Proposta nunca é pública.',
+          a: 'Fotos, ficha técnica, desenho e lista, no pacote ou no lote.',
+          b: 'Arquivo do lote acompanha o lote em todos os pacotes em que ele estiver; a galeria do pacote mostra também as fotos dos lotes.',
+          c: 'Cada arquivo tem uma visibilidade: Público (todos), Restrito (comprador com link) ou Interno (só vendedores).',
           d: 'Dê tags às fotos e documentos do pacote (por exemplo, a família ou o site dos lotes): quando o comprador filtra os lotes, a galeria e os documentos mostram só os arquivos cujas tags ou título combinam.'
         },
         where: 'Pacote → aba Fotos e arquivos; Lote → Fotos e arquivos'
@@ -630,59 +933,65 @@ export default {
         items: {
           a: 'Busca por nome, descrição, nº do lote, descrição do lote ou fornecedor; filtra por agrupamento e site.',
           b: 'Abre cada lote para ver os dados e as fotos dele.',
-          c: 'Vê que há documentos restritos (sem ver quais) e pode pedir acesso.'
+          c: 'Vê o contato do responsável pelo pacote (e-mail e WhatsApp, ou os da equipe) e fala com ele fora do sistema.'
         },
         where: 'Catálogo (página inicial)'
       },
       link: {
         title: 'Link do comprador',
-        intro: 'Opcional, para comprador qualificado. Pode vir antes ou durante o atendimento.',
+        intro: 'Para o comprador qualificado: ele vê também os arquivos restritos.',
         items: {
-          a: 'Escolha os pacotes e a validade (até um ano). O comprador vê os arquivos restritos do pacote e dos lotes, e a proposta.',
-          b: 'Cada acesso fica registrado. O link pode ser revogado na hora.'
+          a: 'O jeito mais simples é gerar pela aba Compradores do pacote: marque as empresas e use "Gerar link para as selecionadas" (um link por empresa, só aquele pacote, 30 dias).',
+          b: 'Em Links de acesso, você escolhe os pacotes e a validade (até um ano) e liga o link a uma empresa. Link de empresa marca sozinho as etapas "Link enviado" e "Viu o material".',
+          c: 'Cada acesso fica registrado. O link pode ser revogado na hora.'
         },
-        where: 'Links de acesso'
+        where: 'Pacote → aba Compradores; Links de acesso'
       },
-      ask: {
-        title: 'Comprador pede informações',
+      companies: {
+        title: 'Empresas interessadas',
         items: {
-          a: 'Formulário na página do pacote: vira um pedido Novo na aba Pedidos, já com o responsável pelo pacote (se houver).',
-          b: 'E-mail ou WhatsApp do responsável pelo pacote (ou da equipe, quando não há responsável), com o pacote já no texto: a conversa acontece fora do sistema.',
-          c: 'Pacote vendido, ou com todos os lotes já vendidos, não recebe pedido.'
+          a: 'Cadastre cada empresa compradora uma vez, com contato e NDA (o NDA vale para todos os pacotes).',
+          b: 'Na aba Compradores do pacote, "Adicionar empresas" coloca as empresas que vão ser procuradas para aquele pacote.',
+          c: 'A carga inicial pode vir da planilha de acompanhamento do cliente (só administrador): o sistema mostra a prévia, você liga cada pacote da planilha a um do sistema e só depois grava.'
         },
-        where: 'Página do pacote → "Interessado neste pacote?"'
+        where: 'Compradores; Pacote → aba Compradores'
       },
-      direct: {
-        title: 'Registrar contato direto',
+      follow: {
+        title: 'Acompanhar cada empresa',
+        intro: 'Cada empresa tem uma etapa em cada pacote.',
         items: {
-          a: 'Contato por e-mail, WhatsApp ou telefone: o vendedor registra em "Novo pedido", escolhendo o pacote e o canal.',
-          b: 'Assim todo atendimento fica no mesmo lugar.'
+          a: 'Etapas: Mapeado → Contatado → Link enviado → Viu o material → Visitou o local → Proposta recebida. Encerra em Recusou, Desistiu, Não considerada ou Vencedora.',
+          b: '"Link enviado" e "Viu o material" o sistema marca sozinho; as outras, o vendedor muda na janela da empresa no pacote (clique na linha). Cada mudança entra no histórico.',
+          c: 'Na mesma janela: contato, visita, observação, próximo passo, NDA e a minuta de contrato (enviada, de acordo).'
         },
-        where: 'Pedidos → Novo pedido'
+        where: 'Pacote → aba Compradores; Compradores → Empresas nos pacotes'
       },
-      take: {
-        title: 'Assumir o pedido',
+      proposals: {
+        title: 'Registrar as propostas',
         items: {
-          a: '"Assumir" torna você o responsável e passa o pedido para Em atendimento. Pedido que já chegou com você (responsável pelo pacote) também mostra "Assumir" enquanto estiver Novo.',
-          b: 'O responsável é um usuário do sistema e pode ser trocado. A nota interna registra o que foi feito.'
+          a: 'Proposta da empresa: valor fechado ou preço por unidade (kg, t, peça), na moeda em que veio, com validade, escopo e condições.',
+          b: 'Proposta revista vira uma nova versão; a última é a que vale. Anexe o arquivo que a empresa mandou: fica sempre interno.',
+          c: 'Para comparar ofertas por unidade, preencha a quantidade de referência no plano de venda do pacote: aí elas ganham total.'
         },
-        where: 'Pedidos'
+        where: 'Janela da empresa no pacote → Propostas'
       },
-      negotiate: {
-        title: 'Pacote em negociação',
+      salesMap: {
+        title: 'Mapa de Vendas',
         items: {
-          a: 'Quando a conversa avança, mude a situação do pacote para Em negociação.',
-          b: 'Ele continua no catálogo, com a situação "Em negociação". Outros compradores ainda podem pedir informações.'
+          a: 'Plano de venda de cada pacote: estimativa, reposição, preço pedido, formas de venda, datas (plano original, previsto, aprovação), andamento e próximo passo.',
+          b: 'O Mapa de Vendas reúne os pacotes à venda: melhor oferta em dólar, oferta ÷ estimativa, atraso e o andamento, para a reunião semanal. Clique na linha para ver as empresas do pacote.',
+          c: 'Valores existem só para a equipe: nunca no catálogo, no link do comprador nem na exportação. O câmbio fica em Configuração.'
         },
-        where: 'Pacotes → Mudar situação'
+        where: 'Mapa de Vendas; Pacote → aba Plano de venda'
       },
-      outcome: {
-        title: 'Registrar o desfecho',
+      winner: {
+        title: 'Escolher a vencedora',
         items: {
-          a: 'Escolha o desfecho: vendido para este comprador, não avançou ou sem resposta. O pedido fica Concluído.',
-          b: 'Sem valor nem preço: só o desfecho e a nota.'
+          a: 'Mude a situação do pacote para Em negociação quando a conversa avança: ele continua no catálogo, com esse selo.',
+          b: 'Marque a empresa escolhida como Vencedora. Sem a minuta de contrato de acordo, o sistema pede confirmação.',
+          c: 'Encerre as outras empresas do pacote: Recusou, Desistiu ou Não considerada.'
         },
-        where: 'Pedidos → Desfecho'
+        where: 'Pacote → aba Compradores; Pacotes → Mudar situação'
       },
       package: {
         title: 'Vender o pacote',
@@ -690,23 +999,23 @@ export default {
           a: 'Quem é vendido é o pacote: ao marcar Vendido, todos os lotes dele passam a vendidos, em todos os pacotes em que aparecem.',
           b: 'Se algum lote já tinha sido vendido (por outro pacote ou pela planilha), o sistema avisa e pede confirmação.',
           c: 'Desfazer a venda (voltar para Ativo) libera só os lotes vendidos por este pacote.',
-          d: 'Pacote vendido sai do catálogo e deixa de receber pedidos; o comprador com link ainda o vê.'
+          d: 'Pacote vendido sai do catálogo; o comprador com link ainda o vê.'
         },
         where: 'Pacotes → Mudar situação'
       },
       others: {
         title: 'Fechar o resto',
         items: {
-          a: 'Responda e conclua os outros pedidos em aberto sobre o pacote vendido.',
-          b: 'Revise os pacotes que tinham os mesmos lotes: os lotes aparecem vendidos neles.',
+          a: 'Revise os pacotes que tinham os mesmos lotes: os lotes aparecem vendidos neles.',
+          b: 'Revogue os links que não fazem mais sentido.',
           c: 'Atualize a coluna STATUS da planilha, para a próxima importação concordar com o sistema.'
         },
-        where: 'Pedidos, Pacotes e a planilha'
+        where: 'Pacotes, Links de acesso e a planilha'
       }
     },
     states: {
       title: 'Situação do pacote: quem vê o quê',
-      intro: 'A situação decide se o pacote aparece no catálogo, para o comprador com link e se recebe pedidos.',
+      intro: 'A situação decide se o pacote aparece no catálogo e para o comprador com link.',
       status: 'Situação',
       catalog: 'Catálogo',
       link: 'Link do comprador',
@@ -788,7 +1097,7 @@ export default {
         intro:
           'Plataforma temporária que conecta vendedores e compradores dos ativos de um projeto de mineração paralisado. O comprador conhece os pacotes pelo catálogo ou por um link de acesso e negocia direto com a equipe de vendas.',
         items: {
-          a: 'Não há preço na plataforma: nem campo, nem tela, nem arquivo público com valor.',
+          a: 'Nenhum preço público: valores (plano de venda, propostas, câmbio) existem só na área do vendedor, nunca no catálogo, no link do comprador, na exportação ou em arquivo público.',
           b: 'O site é em inglês, com português como opção. Nomes, descrições e lotes cadastrados não são traduzidos.',
           c: 'Uma equipe só de vendedores: todos podem editar todos os pacotes e lotes, cada um com o seu login.'
         }
@@ -801,7 +1110,7 @@ export default {
           a: 'A planilha continua sendo mantida fora do sistema. Importar de novo atualiza os lotes; nada é gravado antes da confirmação.',
           b: 'Os dados vêm da planilha. O vendedor pode editar descrição, fornecedor, site, sistema e família de um lote (Editar, na página do lote), escolhendo um valor que já existe ou digitando um novo; a edição de cada campo vale até uma importação trazer outro valor para ele. A descrição do vendedor, as fotos e os arquivos a importação nunca apaga.',
           c: 'Exportar lotes (tela Lotes) gera a planilha de todos os lotes no mesmo formato da importação, com a situação no sistema, os pacotes, a descrição do vendedor e o nº de arquivos em colunas à parte. Serve de cópia e pode ser importada de volta.',
-          d: 'Para recomeçar a carga do zero, um administrador usa a Limpeza geral (Configuração): apaga todos os lotes, pacotes, fotos e arquivos, pedidos e links, e a numeração dos pacotes recomeça do 1. Usuários e contato comercial ficam. Pede a frase de confirmação e a senha, e não tem volta: exporte os lotes antes.'
+          d: 'Para recomeçar a carga do zero, um administrador usa a Limpeza geral (Configuração): apaga todos os lotes, pacotes, fotos e arquivos, pedidos, links, empresas compradoras e propostas, e a numeração dos pacotes recomeça do 1. Usuários e contato comercial ficam. Pede a frase de confirmação e a senha, e não tem volta: exporte os lotes antes.'
         }
       },
       lots: {
@@ -816,8 +1125,8 @@ export default {
           withdrawn: { term: 'Retirado', text: 'Saiu da planilha. Não é apagado (guarda arquivos e histórico) e volta se reaparecer numa importação.' }
         },
         items: {
-          a: 'A área do vendedor abre em Lotes. A página de cada lote tem as abas Dados (planilha e descrição do vendedor), Pacotes (onde o lote está, com "Criar pacote deste lote") e Fotos e arquivos.',
-          b: 'A descrição do vendedor é o único dado do lote editável na tela: botão Editar, na aba Dados.',
+          a: 'A página de cada lote tem as abas Dados (planilha e descrição do vendedor), Pacotes (onde o lote está, com "Criar pacote deste lote") e Fotos e arquivos.',
+          b: 'Editar, na aba Dados, muda a descrição do vendedor, o armazenamento, a prioridade e os dados da planilha (descrição, fornecedor, site, sistema e família). Lote que não está na planilha pode ser criado em "Novo lote".',
           c: 'A situação vem da planilha e da venda dos pacotes, mas pode ser ajustada à mão ("Ajustar situação", aba Dados), com nota opcional. O ajuste vale sobre a planilha até uma importação trazer outro STATUS para o lote. Lote vendido por pacote não aceita ajuste: desfaça a venda do pacote. Para vender um lote só, use "Criar pacote deste lote".'
         }
       },
@@ -834,7 +1143,11 @@ export default {
           name: { term: 'Nome e descrição', text: 'O que o comprador vê. Em inglês, como o resto do site.' },
           responsible: {
             term: 'Responsável',
-            text: 'Pessoa da equipe que cuida do pacote (opcional), definida em Editar, ou para vários pacotes de uma vez, marcando-os na lista de Pacotes. A página do pacote mostra o nome e o contato do responsável (e-mail e WhatsApp de Minha conta) e os pedidos do formulário chegam já com ele. Sem responsável, com um inativo ou sem contato, a página mostra o contato da equipe, de Configuração. A lista tem coluna e filtro de Responsável, com Meus pacotes.'
+            text: 'Pessoa da equipe que cuida do pacote (opcional), definida em Editar, ou para vários pacotes de uma vez, marcando-os na lista de Pacotes. A página do pacote mostra o nome e o contato do responsável (e-mail e WhatsApp de Minha conta). Sem responsável, com um inativo ou sem contato, a página mostra o contato da equipe, de Configuração. A lista tem coluna e filtro de Responsável, com Meus pacotes.'
+          },
+          phase: {
+            term: 'Fase',
+            text: 'Fase da venda do pacote (1 a 99), como a Category do resumo da planilha de acompanhamento, que a preenche na importação quando o pacote ainda não tem. Definida em Editar ou para vários pacotes de uma vez. Só a equipe vê.'
           }
         },
         items: {
@@ -861,7 +1174,7 @@ export default {
         },
         items: {
           a: 'Fotos ganham uma versão para a web e uma miniatura, sem metadados. O público nunca recebe o arquivo original de uma foto, que pode ter localização GPS.',
-          b: 'Proposta nunca é pública: fica restrita ou interna.',
+          b: 'Proposta nunca é pública: fica restrita ou interna. O documento da proposta que uma empresa mandou (anexado na proposta) é sempre interno.',
           c: 'Um arquivo pode ser do pacote (galeria e capa do catálogo) ou do lote. O do lote acompanha o lote em todos os pacotes; quem vê é decidido pelo melhor acesso entre esses pacotes.',
           d: 'Antes de enviar um PDF, confira se ele tem preço, valor ou nome de comprador. Se tiver, use Interno.',
           e: 'Para enviar: clique em Adicionar arquivos, ou arraste os arquivos para a página, ou cole uma imagem com Ctrl+V (um print, por exemplo); as três formas abrem a janela de envio. Confira a lista e clique em Enviar. Cancelar descarta a lista.',
@@ -880,53 +1193,78 @@ export default {
             text: 'Os pacotes do link, menos rascunho e inativo (aguardando liberação aparece, mesmo fora do catálogo; vendidos aparecem: podem ser dele), com os arquivos públicos e restritos do pacote e dos lotes. O link vale até a data definida (no máximo um ano) e pode ser revogado a qualquer momento.'
           },
           seller: { term: 'Vendedor', text: 'Tudo: todos os pacotes e situações, todos os lotes (inclusive retirados e fora da venda) e os arquivos internos.' },
-          admin: { term: 'Administrador', text: 'O mesmo que o vendedor, mais a gestão de usuários, o contato comercial e a Limpeza geral (Configuração). A Limpeza geral apaga todos os lotes, pacotes, arquivos, pedidos e links para recomeçar a carga do zero; pede a frase de confirmação e a senha, e não tem volta.' }
+          admin: { term: 'Administrador', text: 'O mesmo que o vendedor, mais a gestão de usuários, o contato comercial e a Limpeza geral (Configuração). A Limpeza geral apaga todos os lotes, pacotes, arquivos, pedidos, links, empresas e propostas para recomeçar a carga do zero; pede a frase de confirmação e a senha, e não tem volta.' }
         }
       },
-      inquiries: {
-        title: 'Pedidos dos compradores',
+      buyers: {
+        title: 'Compradores e propostas',
         intro:
-          'O comprador pede informações na página do pacote: pelo formulário de pedido, por e-mail ou por WhatsApp. O e-mail e o WhatsApp são os do responsável pelo pacote; sem responsável (ou com um sem contato), os da equipe, definidos em Configuração.',
+          'O vendedor prospecta: cada empresa interessada é acompanhada pacote a pacote, da primeira conversa até a vencedora.',
         rows: {
-          form: {
-            term: 'Formulário de pedido',
-            text: 'Nome, empresa, e-mail, telefone, país e "Mais informações". Nenhum campo é obrigatório sozinho, mas o comprador deixa um e-mail ou um telefone. Um pacote por pedido. Não há campo de preço nem de oferta.'
+          company: {
+            term: 'Empresa',
+            text: 'Cadastro único em Compradores, com contato e NDA (nenhum, enviado, assinado). O NDA é da empresa e vale para todos os pacotes. O nome não se repete.'
           },
-          where: {
-            term: 'Quem pode pedir',
-            text: 'Visitantes (catálogo) e compradores com link. Pacote vendido, ou com todos os lotes já vendidos, não recebe pedido. Pedido enviado por um link mostra o nome do link.'
+          row: {
+            term: 'Empresa no pacote',
+            text: 'Na aba Compradores do pacote, "Adicionar empresas". Cada linha tem a etapa, contato, visita, observação, próximo passo e a minuta de contrato; clique nela para abrir a janela da empresa no pacote.'
           },
-          panel: {
-            term: 'Aba Pedidos',
-            text: 'Todo pedido cai lá, com um contador de novos na aba. Pedido do formulário de um pacote com responsável já chega com ele, ainda Novo. Ainda não há aviso por e-mail: confira a aba todo dia.'
+          stages: {
+            term: 'Etapas',
+            text: 'Mapeado, Contatado, Link enviado, Viu o material, Visitou o local e Proposta recebida; encerra em Recusou, Desistiu, Não considerada ou Vencedora. O sistema marca "Link enviado" (link gerado para a empresa) e "Viu o material" (a empresa abriu o pacote pelo link) e nunca faz voltar.'
           },
-          take: {
-            term: 'Assumir',
-            text: 'Torna você o responsável e passa o pedido novo para Em atendimento. O responsável pode ser trocado para qualquer pessoa da equipe.'
+          contract: {
+            term: 'Minuta de contrato',
+            text: 'Não enviada, enviada ou de acordo, por empresa em cada pacote (o "CT" da planilha). Marcar Vencedora sem a minuta de acordo pede confirmação.'
           },
-          direct: {
-            term: 'Contato direto',
-            text: 'Pedido que chegou por e-mail, WhatsApp ou telefone é registrado à mão em "Novo pedido", com o canal. Ele começa Em atendimento, com você como responsável.'
+          proposal: {
+            term: 'Proposta',
+            text: 'Valor fechado ou preço por unidade (kg, t, peça), na moeda em que veio, com validade, escopo e condições. Proposta revista vira nova versão; a última é a que vale. Recebida, a linha vai para "Proposta recebida".'
           },
-          outcome: {
-            term: 'Desfecho',
-            text: 'Com o pedido Concluído, escolha o desfecho: vendido para este comprador, não avançou ou sem resposta. Escolher o desfecho conclui o pedido. Sem valor nem preço.'
+          link: {
+            term: 'Link para a empresa',
+            text: '"Gerar link para as selecionadas", na aba Compradores do pacote: um link por empresa, só o pacote, 30 dias. Link antigo pode ganhar a empresa em Links de acesso.'
           },
-          status: {
-            term: 'Situação',
-            text: 'Novo (ninguém assumiu ainda, mesmo que tenha chegado com o responsável pelo pacote), Em atendimento, Concluído (respondido) ou Descartado (spam ou sem sentido). A nota interna registra o que foi feito; a última alteração mostra quem e quando.'
+          import: {
+            term: 'Planilha de acompanhamento',
+            text: 'Carga inicial, só administrador (Compradores → Importar planilha de acompanhamento). Prévia sem gravar; você liga cada pacote da planilha a um do sistema (com até 3 recomendações). Só cria o que não existe: rodar de novo não duplica.'
           }
         },
         items: {
-          a: 'Responda no idioma em que o comprador usava o site (aparece no pedido).',
-          b: 'Pedidos têm dados pessoais: use só para responder e exclua o spam.',
-          c: 'E-mails e mensagens de WhatsApp enviados direto só aparecem na aba Pedidos depois que alguém os registra em Novo pedido.'
+          a: 'A etapa é sempre de uma empresa num pacote, nunca da empresa.',
+          b: 'Empresas e propostas têm dados pessoais e comerciais: use só para a venda.'
+        }
+      },
+      salesMap: {
+        title: 'Mapa de Vendas',
+        intro: 'A primeira aba do vendedor: os pacotes à venda, com as colunas do resumo da planilha do cliente, para a reunião semanal.',
+        rows: {
+          plan: {
+            term: 'Plano de venda',
+            text: 'Na aba Plano de venda do pacote: estimativa e reposição (com a moeda), preço pedido, quantidade de referência, formas de venda, plano original, previsto, aprovação, andamento e próximo passo.'
+          },
+          offer: {
+            term: 'Melhor oferta',
+            text: 'A maior proposta em dólar entre as empresas que não recusaram, desistiram ou não foram consideradas. O "i" mostra o valor proposto, a empresa e a oferta ÷ estimativa. Proposta por unidade só tem total com a quantidade de referência do plano.'
+          },
+          rates: {
+            term: 'Câmbio',
+            text: 'Configuração → Câmbio (1 USD em R$ e 1 EUR em USD). Qualquer vendedor altera. Converte estimativas e ofertas para dólar.'
+          },
+          drawer: {
+            term: 'Detalhes da venda',
+            text: 'Clique na linha: abre ao lado as empresas do pacote (com filtro de etapa), a melhor oferta e o plano. ← e → passam de pacote, Esc fecha. O nome do pacote abre a página dele.'
+          }
+        },
+        items: {
+          a: 'Filtros, ordem e o pacote aberto ficam no endereço: dá para mandar o link da visão para alguém da equipe.',
+          b: 'Os cards do topo seguem os filtros; "Atrasados" liga o filtro dos pacotes com previsto depois do plano.'
         }
       },
       rules: {
         title: 'Regras que valem sempre',
         items: {
-          a: 'Nenhum preço, valor ou nome de comprador entra no cadastro, nos lotes ou em arquivo público.',
+          a: 'Preço, valor e nome de comprador ficam só na área do vendedor (Compradores, propostas, plano de venda): nunca no cadastro do pacote, nos lotes ou em arquivo público.',
           b: 'Os dados do cliente são confidenciais. A planilha e os documentos entram só pelas telas do sistema.',
           c: 'A planilha manda nos dados dos lotes; o vendedor manda nos lotes dos pacotes; o sistema manda na venda dos pacotes.',
           d: 'Na dúvida sobre um lote ou um agrupamento, corrija a planilha e importe de novo, em vez de contornar no sistema.'
@@ -991,9 +1329,16 @@ export default {
     }
   },
   errors: {
+    COMPANY_NAME_TAKEN: 'Já existe uma empresa com este nome.',
+    COMPANY_IN_USE: 'Esta empresa participa de algum pacote ou tem links, por isso não pode ser excluída.',
+    COMPANY_NOT_FOUND: 'Empresa não encontrada.',
+    OPPORTUNITY_NOT_FOUND: 'Esta empresa não está mais neste pacote.',
+    PACKAGE_HAS_BUYERS: 'Este pacote tem empresas compradoras, por isso não pode ser excluído.',
+    SALES_MAP_EMPTY: 'Nenhuma linha de comprador encontrada: a planilha precisa de um cabeçalho com Package e Company.',
     RESET_CONFIRM_INVALID: 'Digite a frase de confirmação exatamente como aparece.',
     RESET_PASSWORD_INVALID: 'Senha incorreta.',
     PACKAGE_SALE_CONFIRM: 'Há lotes deste pacote já vendidos. Confirme para marcar o pacote como vendido.',
+    PACKAGE_PHASE_INVALID: 'A fase deve ser um número inteiro de 1 a 99.',
     PACKAGE_SOLD_LOCKED: 'Pacote vendido não muda de lotes nem pode ser excluído.',
     PACKAGE_EMPTY: 'Um pacote sem lotes não pode ser vendido.',
     IMPORT_STALE: 'Os lotes mudaram depois da prévia. Confira a importação de novo.',

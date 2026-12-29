@@ -21,6 +21,8 @@
     </form>
   </section>
 
+  <ExchangeRatesCard />
+
   <section v-if="SHOW_ORIGIN" class="mr-card p-3" style="max-width: 820px">
     <div class="d-flex align-items-start gap-2 mb-2">
       <div class="flex-grow-1">
@@ -79,6 +81,7 @@
       <li>{{ t('reset.attachments') }}: <strong>{{ f.num(reset.counts.attachments) }}</strong> ({{ f.bytes(reset.counts.attachmentBytes) }})</li>
       <li>{{ t('reset.inquiries') }}: <strong>{{ f.num(reset.counts.inquiries) }}</strong></li>
       <li>{{ t('reset.accessLinks') }}: <strong>{{ f.num(reset.counts.accessLinks) }}</strong></li>
+      <li>{{ t('reset.buyerCompanies') }}: <strong>{{ f.num(reset.counts.buyerCompanies ?? 0) }}</strong></li>
     </ul>
     <p class="small text-secondary">{{ t('reset.kept') }}</p>
     <div class="alert alert-light border small d-flex align-items-center gap-2 flex-wrap">
@@ -144,6 +147,7 @@ import { api } from '../../services/api.js'
 import DataTableCard from '../../components/table/DataTableCard.vue'
 import ModalDialog from '../../components/ModalDialog.vue'
 import { SHOW_ORIGIN } from '../../utils/features.js'
+import ExchangeRatesCard from '../../components/seller/ExchangeRatesCard.vue'
 
 // Configuração: contato comercial (e-mail e WhatsApp da equipe) e cadastro de origens dos pacotes (de onde vieram os ativos). Todos veem; só admin inclui e edita.
 // O catálogo não tem mais configuração: regra fixa (ativos; em negociação com a caixa marcada; vendidos nunca).

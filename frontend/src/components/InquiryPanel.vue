@@ -2,10 +2,10 @@
   <!-- Pedido de informação (decisão de 2026-11-17): formulário gravado no painel da equipe, mais e-mail e WhatsApp. -->
   <section class="mr-card p-3 mb-4">
     <h2 class="h6 mb-1"><i class="bi bi-chat-left-text"></i> {{ t('inquiry.title') }}</h2>
-    <p class="small text-secondary mb-3">{{ isSeller ? t('inquiry.sellerHint') : t('inquiry.intro') }}</p>
+    <p class="small text-secondary mb-3">{{ isSeller ? t(SHOW_INQUIRIES ? 'inquiry.sellerHint' : 'inquiry.sellerHintNoForm') : t('inquiry.intro') }}</p>
 
     <div class="d-flex flex-wrap gap-2">
-      <button v-if="canInquire" type="button" class="btn btn-accent btn-sm" @click="openForm">
+      <button v-if="canInquire && SHOW_INQUIRIES" type="button" class="btn btn-accent btn-sm" @click="openForm">
         <i class="bi bi-envelope-paper"></i> {{ t('inquiry.open') }}
       </button>
       <a v-if="emailUrl" class="btn btn-outline-secondary btn-sm" :href="emailUrl">
@@ -22,7 +22,7 @@
       <span v-if="contact.email" class="me-3"><i class="bi bi-envelope"></i> {{ contact.email }}</span>
       <span v-if="contact.whatsapp"><i class="bi bi-whatsapp"></i> {{ whatsappLabel(contact.whatsapp) }}</span>
     </p>
-    <RouterLink v-if="isSeller" class="small d-inline-block mt-2" :to="{ name: 'seller-inquiries' }">
+    <RouterLink v-if="isSeller && SHOW_INQUIRIES" class="small d-inline-block mt-2" :to="{ name: 'seller-inquiries' }">
       <i class="bi bi-inbox"></i> {{ t('inquiries.title') }}
     </RouterLink>
   </section>
@@ -87,6 +87,7 @@ import { useFormat } from '../composables/useFormat.js'
 import { api } from '../services/api.js'
 import { whatsappUrl, mailtoUrl, whatsappLabel } from '../utils/contact.js'
 import ModalDialog from './ModalDialog.vue'
+import { SHOW_INQUIRIES } from '../utils/features.js'
 
 const props = defineProps({
   pkg: { type: Object, required: true },

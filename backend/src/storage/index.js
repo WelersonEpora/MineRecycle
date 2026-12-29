@@ -18,8 +18,10 @@ function createStorage(config = env.storage) {
 
 const storage = createStorage();
 
-// Anexos guardados sob o dono: pacote (packages/<id>) ou lote (lots/<id>, desde 2026-11-19).
-const ownerPrefix = (owner) => (owner.lotId ? `lots/${owner.lotId}` : `packages/${owner.packageId}`);
+// Anexos guardados sob o dono: pacote (packages/<id>), lote (lots/<id>, desde 2026-11-19) ou proposta de uma empresa
+// (proposals/<id>, documento da proposta, desde 2026-12-22).
+const ownerPrefix = (owner) =>
+  owner.proposalId ? `proposals/${owner.proposalId}` : owner.lotId ? `lots/${owner.lotId}` : `packages/${owner.packageId}`;
 
 const keys = {
   attachmentPrefix: (owner, attachmentId) => `${ownerPrefix(owner)}/${attachmentId}`,
@@ -28,6 +30,7 @@ const keys = {
   attachmentThumb: (owner, attachmentId) => `${ownerPrefix(owner)}/${attachmentId}/thumb.webp`,
   packagePrefix: (packageId) => `packages/${packageId}`,
   lotPrefix: (lotId) => `lots/${lotId}`,
+  proposalPrefix: (proposalId) => `proposals/${proposalId}`,
   importFile: (importId) => `imports/${importId}.xlsx`
 };
 

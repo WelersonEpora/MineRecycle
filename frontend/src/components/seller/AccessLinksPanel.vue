@@ -23,6 +23,7 @@
             <td>
               <div class="fw-medium">{{ l.label }}</div>
               <div class="small text-secondary">
+                <RouterLink v-if="l.company && !company" :to="{ name: 'seller-buyer', params: { id: l.company.id } }" class="me-1"><i class="bi bi-building"></i> {{ l.company.name }}</RouterLink>
                 {{ l.buyerEmail }}<span v-if="l.createdBy"> · {{ t('links.createdBy', { name: l.createdBy.name }) }}</span>
               </div>
             </td>
@@ -48,6 +49,14 @@
     <!-- Criar / editar -->
     <ModalDialog v-model:show="form.show" :title="form.id ? t('links.edit') : t('links.new')" size="lg">
       <div class="row g-3">
+        <div v-if="!company" class="col-12">
+          <label class="form-label small" for="mr-link-company">{{ t('buyers.company') }} <span class="text-secondary">({{ t('common.optional') }})</span></label>
+          <select id="mr-link-company" v-model="form.companyId" class="form-select" @change="companyPicked">
+            <option value="">{{ t('links.noCompany') }}</option>
+            <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+          <div class="form-text">{{ t('links.companyHint') }}</div>
+        </div>
         <div class="col-md-6">
           <label class="form-label small">{{ t('links.label') }}</label>
           <input v-model="form.label" class="form-control" maxlength="200" />
@@ -134,8 +143,11 @@ import StatusBadge from '../StatusBadge.vue'
 
 const props = defineProps({
   packageId: { type: String, default: null },
-  packageStatus: { type: String, default: null }
+  packageStatus: { type: String, default: null },
+  // Página da empresa (2026-12-20): só os links dela, e o link novo já nasce dela.
+  company: { type: Object, default: null }
 })
+const emit = defineEmits(['changed'])
 const f = useFormat()
 const t = f.t
 
@@ -145,7 +157,8 @@ const links = ref([])
 const packages = ref([])
 const loading = ref(true)
 const error = ref('')
-const form = reactive({ show: false, id: null, label: '', buyerEmail: '', note: '', expiresDate: '', packageIds: [], error: '', busy: false })
+const form = reactive({ show: false, id: null, companyId: '', label: '', buyerEmail: '', note: '', expiresDate: '', packageIds: [], error: '', busy: false })
+const companies = ref([])
 const created = reactive({ show: false, url: '', copied: false })
 const logs = reactive({ show: false, label: '', items: [] })
 
@@ -157,7 +170,7 @@ const packageShareable = computed(() => !HIDDEN.includes(props.packageStatus))
 async function load() {
   loading.value = true
   try {
-    links.value = await api.accessLinks(props.packageId ? { packageId: props.packageId } : {})
+    links.value = await api.accessLinks(props.company ? { companyId: props.company.id } : props.packageId ? { packageId: props.packageId } : {})
     packages.value = await api.sellerPackages()
   } catch (err) {
     error.value = f.errorMessage(err)
@@ -166,12 +179,32 @@ async function load() {
   }
 }
 
+// Empresas para o campo do formulário (fora da página da empresa).
+async function loadCompanies() {
+  if (props.company) return
+  try {
+    companies.value = await api.buyers()
+  } catch {
+    companies.value = []
+  }
+}
+
+// Escolher a empresa preenche nome e e-mail vazios com os dela.
+function companyPicked() {
+  const c = companies.value.find((x) => x.id === form.companyId)
+  if (!c) return
+  if (!form.label) form.label = c.name
+  if (!form.buyerEmail && c.email) form.buyerEmail = c.email
+}
+
 function openCreate() {
+  loadCompanies()
   Object.assign(form, {
     show: true,
     id: null,
-    label: '',
-    buyerEmail: '',
+    companyId: props.company?.id || '',
+    label: props.company?.name || '',
+    buyerEmail: props.company?.email || '',
     note: '',
     expiresDate: dateInputValue(30),
     packageIds: props.packageId ? [props.packageId] : [],
@@ -180,11 +213,13 @@ function openCreate() {
 }
 
 function openEdit(l) {
+  loadCompanies()
   const d = new Date(l.expiresAt)
   const pad = (x) => String(x).padStart(2, '0')
   Object.assign(form, {
     show: true,
     id: l.id,
+    companyId: l.company?.id || '',
     label: l.label,
     buyerEmail: l.buyerEmail || '',
     note: l.note || '',
@@ -202,7 +237,8 @@ async function save() {
     buyerEmail: form.buyerEmail,
     note: form.note,
     expiresAt: endOfDayIso(form.expiresDate),
-    packageIds: form.packageIds
+    packageIds: form.packageIds,
+    companyId: form.companyId || null
   }
   try {
     if (form.id) {
@@ -213,6 +249,7 @@ async function save() {
     }
     form.show = false
     await load()
+    emit('changed')
   } catch (err) {
     form.error = f.errorMessage(err)
   } finally {

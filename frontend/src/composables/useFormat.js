@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { intlLocale } from '../i18n/locale.js'
-import { formatQuantity, formatDate, formatBytes, apiErrorMessage } from '../utils/format.js'
+import { formatQuantity, formatDate, formatDay, formatBytes, formatMoney, formatPrice, apiErrorMessage } from '../utils/format.js'
 
 // Formatação e rótulos no idioma atual, para usar nos componentes.
 export function useFormat() {
@@ -12,7 +12,13 @@ export function useFormat() {
     qty: (v) => formatQuantity(v, intl.value),
     date: (v) => formatDate(v, intl.value),
     dateTime: (v) => formatDate(v, intl.value, { withTime: true }),
+    // Data sem hora (yyyy-mm-dd).
+    day: (v) => formatDay(v, intl.value),
     bytes: (v) => formatBytes(v, intl.value),
+    // Valor com moeda (plano de venda): money(1000, 'BRL').
+    money: (amount, currency) => formatMoney(amount, currency, intl.value),
+    // Preço por unidade, com centavos (proposta): price(26.3, 'BRL').
+    price: (amount, currency) => formatPrice(amount, currency, intl.value),
     errorMessage: (err) => apiErrorMessage(err, t, te),
     // Número com até `max` casas decimais (ex.: peso em toneladas no cartão do catálogo).
     num: (v, max = 0) => new Intl.NumberFormat(intl.value, { maximumFractionDigits: max }).format(v),

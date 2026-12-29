@@ -19,6 +19,15 @@ export function formatDate(value, intlLocale, { withTime = false } = {}) {
   }).format(d)
 }
 
+// Data sem hora (yyyy-mm-dd, ex.: último contato no funil): lida como dia local, sem passar por UTC (senão no Brasil
+// "2026-12-10" viraria 9 de dezembro).
+export function formatDay(value, intlLocale) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''))
+  if (!m) return ''
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'short', day: 'numeric' }).format(d)
+}
+
 export function formatBytes(bytes, intlLocale) {
   if (bytes === null || bytes === undefined) return ''
   const units = ['B', 'KB', 'MB', 'GB']
@@ -60,6 +69,23 @@ export function apiErrorMessage(err, t, te) {
 // Mostra a coluna só se alguma linha da página tiver valor nela.
 export function usedColumns(lines, columns) {
   return columns.filter((c) => lines.some((l) => l[c] !== null && l[c] !== undefined && l[c] !== ''))
+}
+
+// Valor com moeda (plano de venda, só a equipe vê): sem centavos, com o símbolo da moeda ("R$ 8.500.000",
+// "US$ 1,517,857" ou "$1,517,857", conforme o idioma). Vazio quando não há valor.
+export function formatMoney(amount, currency, intlLocale) {
+  if (amount === null || amount === undefined || amount === '' || !currency) return ''
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return ''
+  return new Intl.NumberFormat(intlLocale, { style: 'currency', currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(n)
+}
+
+// Preço por unidade (proposta, só a equipe vê): com centavos, até 4 casas ("R$ 26,30", "R$ 0,055").
+export function formatPrice(amount, currency, intlLocale) {
+  if (amount === null || amount === undefined || amount === '' || !currency) return ''
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return ''
+  return new Intl.NumberFormat(intlLocale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n)
 }
 
 // Número digitado num campo, no formato do idioma da tela: inglês "1,234.5", português "1.234,5".

@@ -13,7 +13,7 @@
     @click.prevent="show"
     @keydown.esc.stop="hide"
   >
-    ?
+    {{ symbol }}
   </button>
   <!-- Fora do fluxo (body), para não ser cortado por modal ou tabela com rolagem. -->
   <Teleport to="body">
@@ -31,7 +31,9 @@ import { nextTick, onBeforeUnmount, ref } from 'vue'
 // (no toque, mouseenter e click chegam juntos; alternar fecharia na hora); fecha no blur, ao sair o mouse ou com Esc.
 defineProps({
   text: { type: String, required: true },
-  label: { type: String, default: '' }
+  label: { type: String, default: '' },
+  // "?" (ajuda de campo) ou "i" (detalhe de um valor, como a melhor oferta no Mapa de Vendas).
+  symbol: { type: String, default: '?' }
 })
 
 const id = `mr-helptip-${Math.random().toString(36).slice(2, 10)}`
@@ -127,6 +129,7 @@ onBeforeUnmount(hide)
   font-size: 0.8125rem;
   font-weight: 400;
   line-height: 1.45;
+  white-space: pre-line;
   box-shadow: 0 10px 30px rgba(15, 20, 25, 0.28);
   pointer-events: none;
   animation: mr-helptip-in 0.12s ease-out;
