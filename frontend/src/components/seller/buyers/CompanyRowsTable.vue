@@ -28,8 +28,8 @@
           <th>{{ t('buyers.nextStep') }}</th>
         </tr>
       </template>
-      <tr v-for="r in pageItems" :key="r.id" @click="Object.assign(opp, { show: true, id: r.id })">
-        <td class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></td>
+      <tr v-for="r in pageItems" :key="r.id" :class="{ 'mr-rec-row': r.recommendation }" @click="Object.assign(opp, { show: true, id: r.id })">
+        <td class="fw-medium"><div v-if="r.recommendation" class="mb-1"><RecommendedBadge :recommendation="r.recommendation" /></div>{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></td>
         <td>
           <span class="text-secondary mr-mono">#{{ r.package.number }}</span> {{ r.package.name }}
         </td>
@@ -69,6 +69,7 @@ import SortHeader from '../../table/SortHeader.vue'
 import ChipGroup from '../../ChipGroup.vue'
 import StageBadge from './StageBadge.vue'
 import DealBadges from './DealBadges.vue'
+import RecommendedBadge from './RecommendedBadge.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import ResponsibleSelect from './ResponsibleSelect.vue'
 import { OPEN_STAGES, CLOSED_STAGES, STAGE_ORDER } from './stages.js'

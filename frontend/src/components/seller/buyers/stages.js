@@ -14,6 +14,15 @@ export const ORIGIN_SUGGESTIONS = ['referral', 'direct', 'previousConsultancy']
 export const isClosed = (stage) => CLOSED_STAGES.includes(stage)
 
 // Linhas de um filtro de etapa: '' = todas, 'closed' = encerradas, ou uma etapa aberta.
+// Ordem das listas de empresas de um pacote (2026-12-30): as indicadas primeiro, na ordem da indicação (1ª, 2ª...);
+// as outras por nome. Para usar em sort: [...rows].sort(byRecommendation).
+export function byRecommendation(a, b) {
+  const ra = a.recommendation?.rank ?? Infinity
+  const rb = b.recommendation?.rank ?? Infinity
+  if (ra !== rb) return ra - rb
+  return a.company.name.localeCompare(b.company.name)
+}
+
 export function filterByStage(rows, filter) {
   if (!filter) return rows
   if (filter === 'closed') return rows.filter((r) => isClosed(r.stage))

@@ -13,6 +13,7 @@ const originService = require("../services/origin.service");
 const inquiryService = require("../services/inquiry.service");
 const contactService = require("../services/contact.service");
 const salePlanService = require("../services/sale-plan.service");
+const saleSummaryService = require("../services/sale-summary.service");
 const dataResetService = require("../services/data-reset.service");
 const userService = require("../services/user.service");
 const authService = require("../services/auth.service");
@@ -120,6 +121,9 @@ router.get("/exchange-rates", async (_req, res) => res.json(await salePlanServic
 router.put("/exchange-rates", async (req, res) => res.json(await salePlanService.setRates(req.body || {}, userId(req))));
 router.get("/packages/:id/sale-plan", async (req, res) => res.json(await salePlanService.get(req.params.id)));
 router.put("/packages/:id/sale-plan", async (req, res) => res.json(await salePlanService.update(req.params.id, req.body || {}, userId(req))));
+// Resumo da venda (2026-12-30): Markdown com tudo o que o sistema sabe da venda do pacote, para a equipe pedir a uma IA o
+// relatório à gestão do cliente. Tem valores: só aqui, na área do vendedor.
+router.get("/packages/:id/sale-summary", async (req, res) => res.json(await saleSummaryService.build(req.params.id, { lang: req.query.lang, userId: userId(req) })));
 router.get("/buyers", async (_req, res) => res.json(await buyerService.listCompanies()));
 router.post("/buyers", async (req, res) => res.status(201).json(await buyerService.createCompany(req.body || {}, userId(req))));
 router.get("/buyers/:companyId", async (req, res) => res.json(await buyerService.getCompany(req.params.companyId)));
@@ -154,6 +158,8 @@ router.post("/proposals/:proposalId/documents", upload.array("files", 30), async
 });
 router.delete("/proposals/:proposalId", async (req, res) => {
   const p = await proposalService.remove(req.params.proposalId);
+  // Sem nenhuma versão, a empresa deixa de ser indicada à gestão.
+  await buyerService.dropRecommendationWithoutProposal(p.opportunityId, userId(req));
   res.json(await buyerService.getOpportunity(p.opportunityId));
 });
 // Importação da planilha de acompanhamento (Sales Map), só admin: prévia com divergências, depois confirmação.

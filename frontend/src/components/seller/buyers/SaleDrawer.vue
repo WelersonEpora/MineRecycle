@@ -19,7 +19,8 @@
           <StatusBadge :status="pkg.status" />
           <span v-if="pkg.phase" class="text-secondary">{{ t('sales.phase') }} {{ pkg.phase }}</span>
           <span class="text-secondary">{{ t('seller.fields.responsible') }}: {{ pkg.responsible?.name || '—' }}</span>
-          <RouterLink class="ms-auto" :to="packageTo">{{ t('sales.drawer.openPackage') }} <i class="bi bi-box-arrow-up-right"></i></RouterLink>
+          <button type="button" class="btn btn-sm btn-outline-dark ms-auto py-0" :title="t('saleSummary.hint')" @click="summaryOpen = true"><i class="bi bi-file-earmark-text"></i> {{ t('saleSummary.button') }}</button>
+          <RouterLink class="btn btn-sm btn-outline-dark py-0" :to="packageTo"><i class="bi bi-box-arrow-up-right"></i> {{ t('sales.drawer.openPackage') }}</RouterLink>
         </div>
       </header>
 
@@ -57,18 +58,17 @@
 
         <h3 class="h6">{{ t('sales.drawer.companies', { n: companies.length }) }}</h3>
         <p v-if="!companies.length" class="small text-secondary">{{ t('sales.drawer.noCompanies') }}</p>
-        <ChipGroup
-          v-if="stageOptions.length > 1"
-          id="drawer-stage"
-          v-model="stageFilter"
-          small
-          class="mb-2"
-          :label="t('buyers.stage')"
-          :all-label="t('filters.all')"
-          :all-count="companies.length"
-          :options="stageOptions"
-        />
-        <div v-if="companies.length" class="table-responsive mb-3 mr-drawer-companies-frame">
+        <!-- Filtro de etapa (2026-12-30): como a situação do Mapa, cada chip liga e desliga; começa com todas. -->
+        <div v-if="stageOptions.length > 1" class="mr-chip-group mr-chip-group--small mb-2">
+          <span id="mr-chips-drawer-stage" class="mr-chip-label">{{ t('buyers.stage') }}</span>
+          <div class="mr-chips" role="group" aria-labelledby="mr-chips-drawer-stage">
+            <button v-for="s in stageOptions" :key="s.value" type="button" class="mr-chip-toggle" :aria-pressed="String(!hiddenStages.includes(s.value))" @click="toggleStage(s.value)">
+              {{ s.label }}<span class="mr-chip-count">{{ s.count }}</span>
+            </button>
+          </div>
+        </div>
+        <p v-if="companies.length && !shownCompanies.length" class="small text-secondary">{{ t('sales.drawer.noStage') }}</p>
+        <div v-if="shownCompanies.length" class="table-responsive mb-3 mr-drawer-companies-frame">
           <table class="table table-sm small align-middle mb-0 mr-drawer-companies">
             <thead>
               <tr>
@@ -80,9 +80,9 @@
               </tr>
             </thead>
             <tbody v-for="r in shownCompanies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
-              <tr :class="{ 'mr-has-note': r.note }">
+              <tr :class="{ 'mr-has-note': r.note, 'mr-rec-row': r.recommendation }">
                 <td class="fw-medium">
-                  {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
+                  <div v-if="r.recommendation" class="mb-1"><RecommendedBadge :recommendation="r.recommendation" /></div>{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
                   <div v-if="r.nextStep" class="text-secondary fw-normal">{{ r.nextStep }}</div>
                 </td>
                 <td><StageBadge :stage="r.stage" /><div v-if="r.visited" class="text-secondary"><i class="bi bi-check2"></i> {{ t('buyers.visited') }}</div></td>
@@ -101,7 +101,7 @@
                 </td>
                 <td class="text-nowrap">{{ r.lastContactOn ? f.day(r.lastContactOn) : '' }}</td>
               </tr>
-              <tr v-if="r.note" class="mr-note-row">
+              <tr v-if="r.note" class="mr-note-row" :class="{ 'mr-rec-row': r.recommendation }">
                 <td colspan="5">
                   <div class="mr-note-box">
                     <div class="mr-note-clamp" :title="r.note">{{ r.note }}</div>
@@ -118,6 +118,7 @@
     </aside>
   </Teleport>
   <OpportunityModal v-model:show="opp.show" :opportunity-id="opp.id" @changed="emit('changed')" />
+  <SaleSummaryModal v-if="summaryOpen && pkg" v-model:show="summaryOpen" :package-id="pkg.id" />
 </template>
 
 <script setup>
@@ -126,10 +127,11 @@ import { useFormat } from '../../../composables/useFormat.js'
 import StatusBadge from '../../StatusBadge.vue'
 import StageBadge from './StageBadge.vue'
 import DealBadges from './DealBadges.vue'
+import RecommendedBadge from './RecommendedBadge.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import SalePlanPanel from '../SalePlanPanel.vue'
-import ChipGroup from '../../ChipGroup.vue'
-import { STAGE_ORDER } from './stages.js'
+import SaleSummaryModal from '../SaleSummaryModal.vue'
+import { STAGE_ORDER, byRecommendation } from './stages.js'
 import { priceText } from './proposal.js'
 
 const props = defineProps({
@@ -148,23 +150,26 @@ const t = f.t
 const titleId = 'mr-sale-drawer-title'
 const panel = ref(null)
 const opp = reactive({ show: false, id: null })
+const summaryOpen = ref(false)
 
 const fmt = { money: f.money, price: f.price, unit: (u) => t(`enums.unit.${u}`) }
 const usdText = (m) => (m.usd === null ? f.money(m.amount, m.currency) : f.money(m.usd, 'USD'))
-const companies = computed(() => [...props.rows].sort((a, b) => a.company.name.localeCompare(b.company.name)))
-// Filtro por etapa (só as etapas que o pacote tem; chips só com mais de uma). Volta a "Todas" ao trocar de pacote.
-const stageFilter = ref('')
+// Indicadas primeiro, na ordem da indicação (2026-12-30); as outras por nome.
+const companies = computed(() => [...props.rows].sort(byRecommendation))
+// Filtro por etapa (só as etapas que o pacote tem; chips só com mais de uma): guarda as etapas desligadas, assim etapa
+// que aparece depois já vem ligada. Volta a mostrar todas ao trocar de pacote.
+const hiddenStages = ref([])
+function toggleStage(s) {
+  hiddenStages.value = hiddenStages.value.includes(s) ? hiddenStages.value.filter((x) => x !== s) : [...hiddenStages.value, s]
+}
 const stageOptions = computed(() =>
   STAGE_ORDER.map((s) => ({ value: s, label: t(`enums.stage.${s}`), count: props.rows.filter((r) => r.stage === s).length })).filter((o) => o.count)
 )
-const shownCompanies = computed(() => (stageFilter.value ? companies.value.filter((r) => r.stage === stageFilter.value) : companies.value))
+const shownCompanies = computed(() => companies.value.filter((r) => !hiddenStages.value.includes(r.stage)))
 watch(
   () => props.pkg?.id,
-  () => (stageFilter.value = '')
+  () => (hiddenStages.value = [])
 )
-watch(stageOptions, (opts) => {
-  if (stageFilter.value && !opts.some((o) => o.value === stageFilter.value)) stageFilter.value = ''
-})
 const counts = computed(() => [
   { key: 'companies', label: t('sales.cols.companies'), value: props.pkg.companies || 0 },
   { key: 'linked', label: t('sales.cols.linked'), value: props.pkg.linked || 0 },

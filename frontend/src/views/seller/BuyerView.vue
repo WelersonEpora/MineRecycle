@@ -47,8 +47,9 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="o in company.opportunities" :key="o.id" @click="Object.assign(opp, { show: true, id: o.id })">
+            <tr v-for="o in company.opportunities" :key="o.id" :class="{ 'mr-rec-row': o.recommendation }" @click="Object.assign(opp, { show: true, id: o.id })">
               <td>
+                <div v-if="o.recommendation" class="mb-1"><RecommendedBadge :recommendation="o.recommendation" /></div>
                 <span class="mr-number fw-normal me-2">{{ o.package.number }}</span>{{ o.package.name }}
                 <RouterLink class="small ms-2" :to="{ name: 'seller-package', params: { id: o.package.id }, query: { tab: 'buyers' } }" @click.stop>{{ t('buyers.openPackage') }}</RouterLink>
               </td>
@@ -79,6 +80,7 @@ import { api } from '../../services/api.js'
 import StageBadge from '../../components/seller/buyers/StageBadge.vue'
 import ProposalCell from '../../components/seller/buyers/ProposalCell.vue'
 import DealBadges from '../../components/seller/buyers/DealBadges.vue'
+import RecommendedBadge from '../../components/seller/buyers/RecommendedBadge.vue'
 import CompanyFormModal from '../../components/seller/buyers/CompanyFormModal.vue'
 import OpportunityModal from '../../components/seller/buyers/OpportunityModal.vue'
 import AccessLinksPanel from '../../components/seller/AccessLinksPanel.vue'
