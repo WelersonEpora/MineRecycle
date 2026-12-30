@@ -20,6 +20,9 @@
         <RouterLink class="btn btn-sm btn-outline-secondary" :to="{ name: 'package', params: { number: pkg.number } }" target="_blank">
           <i class="bi bi-box-arrow-up-right"></i> {{ t('seller.viewPublic') }}
         </RouterLink>
+        <!-- Resumo da venda (2026-12-30): da venda inteira do pacote, por isso aqui, ao lado da situação. -->
+        <button class="btn btn-sm btn-outline-dark" :title="t('saleSummary.hint')" @click="summaryOpen = true"><i class="bi bi-file-earmark-text"></i> {{ t('saleSummary.button') }}</button>
+        <SaleSummaryModal v-if="summaryOpen" v-model:show="summaryOpen" :package-id="pkg.id" />
         <div class="dropdown" @focusout="closeMenuLater">
           <button class="btn btn-sm btn-accent dropdown-toggle" @click="menuOpen = !menuOpen">{{ t('seller.statusActions.title') }}</button>
           <ul class="dropdown-menu dropdown-menu-end" :class="{ show: menuOpen }">
@@ -121,6 +124,7 @@ import AttachmentsPanel from '../../components/seller/AttachmentsPanel.vue'
 import AccessLinksPanel from '../../components/seller/AccessLinksPanel.vue'
 import BuyersPanel from '../../components/seller/buyers/BuyersPanel.vue'
 import SalePlanPanel from '../../components/seller/SalePlanPanel.vue'
+import SaleSummaryModal from '../../components/seller/SaleSummaryModal.vue'
 
 const f = useFormat()
 const t = f.t
@@ -132,6 +136,7 @@ const form = ref({})
 const error = ref('')
 const busy = ref(false)
 const editing = ref(false)
+const summaryOpen = ref(false)
 const editError = ref('')
 const menuOpen = ref(false)
 // Aberto a partir do Painel de vendas (2026-12-21): a volta leva ao Painel como estava (filtros e o pacote aberto no

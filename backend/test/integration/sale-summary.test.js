@@ -6,8 +6,8 @@ const h = require("./helpers");
 
 const skip = !h.ENABLED && "needs a test database (npm run test:integration)";
 
-// Indicação à gestão e resumo da venda (2026-12-30). Dados fictícios.
-test("recommendation to management and the sales summary", { skip }, async (t) => {
+// Indicação da proposta e resumo da venda (2026-12-30). Dados fictícios.
+test("proposal recommendation and the sales summary", { skip }, async (t) => {
   const server = await h.startServer();
   t.after(async () => {
     await server.close();
@@ -84,7 +84,7 @@ test("recommendation to management and the sales summary", { skip }, async (t) =
     const { fileName, markdown } = res.data;
     assert.match(fileName, /^Resumo da venda - #31 Rebar - \d{4}-\d{2}-\d{2}\.md$/);
     assert.match(markdown, /^# Resumo da venda – Pacote #31 · Rebar/);
-    assert.match(markdown, /## Indicação à gestão\n\n1\. \*\*Alpha\*\*/);
+    assert.match(markdown, /## Propostas indicadas\n\n1\. \*\*Alpha\*\*/);
     assert.match(markdown, /\| 1 \| Alpha \| Proposta recebida \| 1ª \| v1 \|/);
     assert.match(markdown, /Não contam \(a empresa saiu\)[\s\S]*\| Gamma \| Recusou \|/);
     assert.ok(markdown.includes("| R-1 |") && markdown.includes("| R-2 |"));

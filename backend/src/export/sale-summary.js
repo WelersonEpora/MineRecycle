@@ -6,11 +6,12 @@ const { compareLotNumbers } = require("../domain/auto-packages");
 
 // Resumo da venda de um pacote (2026-12-30). Regra pura: recebe os dados já lidos e devolve um texto em Markdown.
 //
-// O resumo junta tudo o que o sistema sabe da venda do pacote para o vendedor pedir a uma IA o relatório para a gestão
+// O resumo junta tudo o que o sistema sabe da venda do pacote para o vendedor pedir a uma IA o relatório para o cliente
 // do cliente (o relatório muda de venda para venda; o sistema não o faz). Por isso:
 // - Markdown (seções e tabelas), que a IA lê bem e que também se lê como texto.
 // - Os números já vêm calculados (totais, dólar, oferta ÷ estimativa, ordem das ofertas): a IA não deve fazer conta.
 // - Campo vazio aparece como "—" (e o cabeçalho diz o que isso significa), nunca some: a IA não deve supor.
+// - Do histórico da empresa no pacote, só os contatos registrados pela equipe (os outros eventos repetem os campos).
 // - Sem contatos pessoais dos compradores (nome do contato, e-mail, telefone) nem as notas gerais da empresa, que podem
 //   tê-los; o relatório não precisa deles (decisão do usuário).
 // - Só a equipe gera; tem valores, então nunca vai para o catálogo, o link do comprador ou log.
@@ -29,11 +30,11 @@ const LABELS = {
     confidential: "Internal and confidential: contains estimates, proposals and buyer data. Never send it to buyers.",
     about: "About this document",
     aboutText: [
-      "This is a summary of everything MineRecycle records about the sale of this package, written to serve as the basis for a report or memorandum to the client's management. It is not the report itself: use what is relevant to this sale.",
+      "This is a summary of everything MineRecycle records about the sale of this package, written to serve as the basis for a report or memorandum to the client. It is not the report itself: use what is relevant to this sale.",
       "Conventions: dates are YYYY-MM-DD; amounts carry their currency code (BRL, USD, EUR); USD amounts are converted with the exchange rate in this document; \"—\" means the information was not recorded in the system (do not assume a value).",
       "Totals, USD conversions, offer ÷ estimate and the ranking were calculated by the system: use them as they are.",
       "The stage of a company is how far it got in this package: Mapped → Contacted → Link sent → Viewed the material → Visited the site → Proposal received; it ends as Declined, Withdrew, Not considered or Winner. Companies that declined, withdrew or were not considered do not count for the best offer.",
-      "\"Recommended\" means the sales team recommends the proposal to the client's management, in order (1st, 2nd...). \"Winner\" is the company chosen after approval."
+      "\"Recommended\" means the sales team recommends the proposal to the client, in order (1st, 2nd...). \"Winner\" is the company chosen after approval."
     ],
     fields: {
       id: "ID",
@@ -73,8 +74,8 @@ const LABELS = {
     rates: "Exchange rate",
     ratesText: "1 USD = {usdBrl} BRL; 1 EUR = {eurUsd} USD. Set by {user} on {date}.",
     noRates: "No exchange rate recorded: amounts in BRL and EUR were not converted to USD.",
-    recommendation: "Recommendation to management",
-    noRecommendation: "No proposal has been recommended to management yet.",
+    recommendation: "Recommended proposals",
+    noRecommendation: "No proposal has been recommended yet.",
     ranking: "Offers ranking",
     rankingText: "Current version of each company's proposal, highest total in USD first. Companies that left are listed apart.",
     noOffers: "No proposal recorded.",
@@ -121,7 +122,7 @@ const LABELS = {
       kind: "Type",
       origin: "Origin",
       stage: "Stage",
-      recommended: "Recommended to management",
+      recommended: "Recommended",
       recommendationNote: "Justification",
       nda: "NDA (valid for all packages)",
       contract: "Contract draft",
@@ -159,18 +160,7 @@ const LABELS = {
       documents: "Documents received"
     },
     fromReference: "reference quantity of the sale plan",
-    history: "History",
-    events: {
-      entered: "Entered as {to}",
-      stage: "Stage: {from} → {to}",
-      imported: "Imported from the tracking spreadsheet as {to} ({text})",
-      proposal: "Proposal {text} recorded",
-      contract: "Contract draft: {status}",
-      indicate: "Recommended to management as {rank}",
-      unindicate: "No longer recommended to management",
-      contact: "Contact: {text}"
-    },
-    bySystem: "system",
+    contacts: "Recorded contacts",
     lotsTitle: "Lots in this package",
     noLots: "This package has no lots.",
     withdrawn: "withdrawn from the spreadsheet",
@@ -223,11 +213,11 @@ const LABELS = {
     confidential: "Interno e confidencial: tem estimativas, propostas e dados dos compradores. Nunca envie a compradores.",
     about: "Sobre este documento",
     aboutText: [
-      "Este é o resumo de tudo o que o MineRecycle registra sobre a venda deste pacote, feito para servir de base a um relatório ou memorando para a gestão do cliente. Não é o relatório: use o que for relevante para esta venda.",
+      "Este é o resumo de tudo o que o MineRecycle registra sobre a venda deste pacote, feito para servir de base a um relatório ou memorando para o cliente. Não é o relatório: use o que for relevante para esta venda.",
       "Convenções: datas em AAAA-MM-DD; valores com o código da moeda (BRL, USD, EUR); valores em USD convertidos pelo câmbio deste documento; \"—\" quer dizer que a informação não foi registrada no sistema (não suponha um valor).",
       "Totais, conversões para USD, oferta ÷ estimativa e a classificação foram calculados pelo sistema: use-os como estão.",
       "A etapa de uma empresa é até onde ela chegou neste pacote: Mapeado → Contatado → Link enviado → Viu o material → Visitou o local → Proposta recebida; termina em Recusou, Desistiu, Não considerada ou Vencedora. Empresas que recusaram, desistiram ou não foram consideradas não contam para a melhor oferta.",
-      "\"Indicada\" quer dizer que a equipe de vendas recomenda a proposta à gestão do cliente, em ordem (1ª, 2ª...). \"Vencedora\" é a empresa escolhida depois da aprovação."
+      "\"Indicada\" quer dizer que a equipe de vendas recomenda a proposta ao cliente, em ordem (1ª, 2ª...). \"Vencedora\" é a empresa escolhida depois da aprovação."
     ],
     fields: {
       id: "ID",
@@ -267,8 +257,8 @@ const LABELS = {
     rates: "Câmbio",
     ratesText: "1 USD = {usdBrl} BRL; 1 EUR = {eurUsd} USD. Definido por {user} em {date}.",
     noRates: "Nenhum câmbio registrado: valores em BRL e EUR não foram convertidos para USD.",
-    recommendation: "Indicação à gestão",
-    noRecommendation: "Nenhuma proposta foi indicada à gestão ainda.",
+    recommendation: "Propostas indicadas",
+    noRecommendation: "Nenhuma proposta foi indicada ainda.",
     ranking: "Classificação das ofertas",
     rankingText: "Versão que vale da proposta de cada empresa, do maior total em USD para o menor. Empresas que saíram aparecem à parte.",
     noOffers: "Nenhuma proposta registrada.",
@@ -315,7 +305,7 @@ const LABELS = {
       kind: "Tipo",
       origin: "Origem",
       stage: "Etapa",
-      recommended: "Indicada à gestão",
+      recommended: "Indicada",
       recommendationNote: "Justificativa",
       nda: "NDA (vale para todos os pacotes)",
       contract: "Minuta de contrato",
@@ -353,18 +343,7 @@ const LABELS = {
       documents: "Documentos recebidos"
     },
     fromReference: "quantidade de referência do plano de venda",
-    history: "Histórico",
-    events: {
-      entered: "Entrou como {to}",
-      stage: "Etapa: {from} → {to}",
-      imported: "Importada da planilha de acompanhamento como {to} ({text})",
-      proposal: "Proposta {text} registrada",
-      contract: "Minuta de contrato: {status}",
-      indicate: "Indicada à gestão como {rank}",
-      unindicate: "Deixou de ser indicada à gestão",
-      contact: "Contato: {text}"
-    },
-    bySystem: "sistema",
+    contacts: "Contatos registrados",
     lotsTitle: "Lotes deste pacote",
     noLots: "Este pacote não tem lotes.",
     withdrawn: "retirado da planilha",
@@ -463,16 +442,6 @@ function rankOffers(rows, rates) {
   const value = (e) => e.usd ?? e.proposal.total.amount;
   const ranked = inside.filter((e) => e.proposal.total).sort((a, b) => value(b) - value(a) || a.row.company.name.localeCompare(b.row.company.name));
   return { ranked, out, noTotal };
-}
-
-function eventText(e, t, fmt) {
-  const stage = (s) => fmt.enumOf("stage", s);
-  if (e.kind === "stage") return e.fromStage ? fill(t.events.stage, { from: stage(e.fromStage), to: stage(e.toStage) }) : fill(t.events.entered, { to: stage(e.toStage) });
-  if (e.kind === "import") return fill(t.events.imported, { to: stage(e.toStage), text: e.text });
-  if (e.kind === "proposal") return fill(t.events.proposal, { text: e.text });
-  if (e.kind === "contract") return fill(t.events.contract, { status: fmt.enumOf("contract", e.text) });
-  if (e.kind === "indicate") return e.text ? fill(t.events.indicate, { rank: t.ordinal(Number(e.text)) }) : t.events.unindicate;
-  return fill(t.events.contact, { text: e.text });
 }
 
 function packageSection(d, t, fmt) {
@@ -640,16 +609,16 @@ function companiesSection(d, t, fmt, estimateUsd) {
       [f.nextStep, r.nextStep],
       [f.note, r.note]
     ];
-    out.push(`### ${r.company.name}`, lines.map(([k, v]) => `- **${k}:** ${text(v).replace(/\n/g, "\n  ")}`).join("\n"));
-    if (r.proposals.length) out.push(`#### ${t.proposalsOf}`, r.proposals.map((p, i) => proposalBlock(p, i === 0, t, fmt, d.rates, estimateUsd)).join("\n\n"));
-    if (r.events.length) {
-      out.push(
-        `#### ${t.history}`,
-        r.events
-          .map((e) => `- ${isoDate(e.at)} · ${eventText(e, t, fmt).replace(/\n/g, " ")} (${e.bySystem ? t.bySystem : (e.user?.name ?? DASH)})`)
-          .join("\n")
-      );
+    // Propostas e contatos são itens da empresa, em lista recuada, para ficar claro de quem são (decisão do usuário,
+    // 2026-12-30). Do histórico, só os contatos que a equipe registrou (o texto já começa pela data): os outros
+    // eventos repetem o que os campos acima já dizem.
+    const items = lines.map(([k, v]) => item(0, k, v));
+    if (r.proposals.length) {
+      items.push(`- **${t.proposalsOf}:**`, ...r.proposals.map((p, i) => proposalBlock(p, i === 0, t, fmt, d.rates, estimateUsd)));
     }
+    const contacts = r.events.filter((e) => e.kind === "contact" && e.text);
+    if (contacts.length) items.push(`- **${t.contacts}:**`, ...contacts.map((e) => `  - ${e.text.replace(/\n/g, " ")}`));
+    out.push(`### ${r.company.name}`, items.join("\n"));
   }
   return out;
 }
@@ -673,7 +642,13 @@ function proposalBlock(p, current, t, fmt, rates, estimateUsd) {
     [f.terms, p.terms],
     [f.documents, (p.documents || []).map((doc) => doc.title || doc.originalName).join("; ")]
   ];
-  return [`**v${p.version}${current ? ` (${t.current})` : ""}**`, ...lines.map(([k, v]) => `- ${k}: ${text(v).replace(/\n/g, "\n  ")}`)].join("\n");
+  return [`  - **v${p.version}${current ? ` (${t.current})` : ""}**`, ...lines.map(([k, v]) => item(2, k, v))].join("\n");
+}
+
+// Item "rótulo: valor" de lista no nível `depth` (2 espaços por nível); a quebra de linha do valor continua no item.
+function item(depth, label, value) {
+  const pad = "  ".repeat(depth);
+  return `${pad}- **${label}:** ${text(value).replace(/\n/g, `\n${pad}  `)}`;
 }
 
 function lotsSection(d, t, fmt) {

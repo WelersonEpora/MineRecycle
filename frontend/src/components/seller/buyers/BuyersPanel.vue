@@ -28,12 +28,12 @@
           <th>{{ t('buyers.nextStep') }}</th>
         </tr>
       </template>
-      <tr v-for="r in visible" :key="r.id" :class="{ 'table-active': selected.includes(r.company.id) }" @click="openRow(r)">
+      <tr v-for="r in visible" :key="r.id" :class="{ 'table-active': selected.includes(r.company.id), 'mr-rec-row': r.recommendation }" @click="openRow(r)">
         <td @click.stop>
           <input class="form-check-input" type="checkbox" :checked="selected.includes(r.company.id)" :aria-label="r.company.name" @change="toggle(r.company.id)" />
         </td>
         <td>
-          <div class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" :recommendation="r.recommendation" class="ms-1" /></div>
+          <div v-if="r.recommendation" class="mb-1"><RecommendedBadge :recommendation="r.recommendation" /></div><div class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></div>
           <div class="small text-secondary">{{ [r.company.contactName, r.company.email].filter(Boolean).join(' · ') }}</div>
         </td>
         <td><StageBadge :stage="r.stage" /></td>
@@ -104,10 +104,11 @@ import ChipGroup from '../../ChipGroup.vue'
 import ModalDialog from '../../ModalDialog.vue'
 import StageBadge from './StageBadge.vue'
 import DealBadges from './DealBadges.vue'
+import RecommendedBadge from './RecommendedBadge.vue'
 import ProposalCell from './ProposalCell.vue'
 import OpportunityModal from './OpportunityModal.vue'
 import CompanyFormModal from './CompanyFormModal.vue'
-import { OPEN_STAGES, filterByStage } from './stages.js'
+import { OPEN_STAGES, filterByStage, byRecommendation } from './stages.js'
 
 const props = defineProps({ pkg: { type: Object, required: true } })
 const emit = defineEmits(['changed'])
@@ -132,7 +133,8 @@ const stageOptions = computed(() => [
   ...OPEN_STAGES.map((s) => ({ value: s, label: t(`enums.stage.${s}`), count: counts.value[s] || 0 })),
   { value: 'closed', label: t('buyers.closed'), count: counts.value.closed || 0 }
 ])
-const visible = computed(() => filterByStage(rows.value, stage.value))
+// Indicadas primeiro, na ordem da indicação (2026-12-30); as outras por nome.
+const visible = computed(() => [...filterByStage(rows.value, stage.value)].sort(byRecommendation))
 const allChecked = computed(() => visible.value.length > 0 && visible.value.every((r) => selected.value.includes(r.company.id)))
 const inFunnel = computed(() => new Set(rows.value.map((r) => r.company.id)))
 const addable = computed(() => {

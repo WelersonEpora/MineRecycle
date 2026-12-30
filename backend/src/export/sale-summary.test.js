@@ -74,7 +74,12 @@ function sample() {
       row("Alpha Scrap", "proposal", [proposal(1, 40000, "USD")]),
       row("Gamma", "declined", [proposal(1, 900000, "BRL")]),
       row("Delta", "proposal", [proposal(1, 2, "BRL", { priceType: "unit", unit: "kg", total: null })]),
-      row("Epsilon", "contacted", [], { events: [{ at: "2026-12-01T10:00:00Z", kind: "stage", fromStage: "mapped", toStage: "contacted", text: null, bySystem: false, user: { name: "Ana" } }] })
+      row("Epsilon", "contacted", [], {
+        events: [
+          { at: "2026-12-01T10:00:00Z", kind: "stage", fromStage: "mapped", toStage: "contacted", text: null, bySystem: false, user: { name: "Ana" } },
+          { at: "2026-12-02T10:00:00Z", kind: "contact", fromStage: null, toStage: null, text: "2026-12-02 · Only wants the bars", bySystem: false, user: { name: "Ana" } }
+        ]
+      })
     ],
     files: [
       { kind: "photo", visibility: "public", title: null, originalName: "p.jpg", tags: [] },
@@ -106,17 +111,20 @@ test("offers ranking: current version, highest USD first, companies that left ap
 test("summary in English: sections, computed numbers, gaps as a dash and safe table cells", () => {
   const md = buildSaleSummary(sample(), { lang: "en", now: new Date("2026-12-30T15:00:00Z") });
   assert.match(md, /^# Sales summary – Package #12 · Steel bars/);
-  for (const h of ["## About this document", "## Package", "## Sale plan", "## Exchange rate", "## Recommendation to management", "## Offers ranking", "## Companies in this package (5)", "## Lots in this package (2)", "## Files"]) {
+  for (const h of ["## About this document", "## Package", "## Sale plan", "## Exchange rate", "## Recommended proposals", "## Offers ranking", "## Companies in this package (5)", "## Lots in this package (2)", "## Files"]) {
     assert.ok(md.includes(h), h);
   }
   // Ordem e comparação calculadas pelo sistema.
   assert.match(md, /\| 1 \| Alpha Scrap \| Proposal received \| — \| v1 \| 2026-12-10 \| USD 40,000.00 \(lump sum\) \| — \| USD 40,000.00 \| USD 40,000.00 \| 4.00x \| 0.0% \|/);
   assert.match(md, /\| 2 \| Beta Metals \| Proposal received \| 1st \| v2 .* \| BRL 150,000.00 \| USD 30,000.00 \| 3.00x \| -25.0% \|/);
   assert.match(md, /1\. \*\*Beta Metals\*\* .*\n {3}Justification: Best terms/);
-  assert.match(md, /\*\*v2 \(current\)\*\*/);
+  // Propostas e contatos recuados como itens da empresa; rótulos sempre em negrito.
+  assert.match(md, /\n- \*\*Proposals:\*\*\n {2}- \*\*v2 \(current\)\*\*\n {4}- \*\*Received:\*\* /);
   assert.match(md, /Not counted \(the company left\)/);
   assert.match(md, /1 USD = 5\.0000 BRL; 1 EUR = 1\.1000 USD\. Set by Ana on 2026-12-20\./);
-  assert.match(md, /- 2026-12-01 · Stage: Mapped → Contacted \(Ana\)/);
+  // Do histórico, só os contatos registrados.
+  assert.match(md, /\n- \*\*Recorded contacts:\*\*\n {2}- 2026-12-02 · Only wants the bars/);
+  assert.ok(!md.includes("Stage: Mapped") && !md.includes("#### History"));
   // Descrição do pacote fora de tabela; a barra vertical dentro da tabela é escapada.
   assert.ok(md.includes("**Description:** Bars | in the yard\nsecond line"));
   // Lotes na ordem do pacote; retirado marcado.
@@ -134,7 +142,7 @@ test("summary in Portuguese, without plan, rates or companies", () => {
   assert.match(md, /^# Resumo da venda – Pacote #12/);
   assert.ok(md.includes("Nenhum plano de venda registrado."));
   assert.ok(md.includes("Nenhum câmbio registrado"));
-  assert.ok(md.includes("Nenhuma proposta foi indicada à gestão ainda."));
+  assert.ok(md.includes("Nenhuma proposta foi indicada ainda."));
   assert.ok(md.includes("Nenhuma proposta registrada."));
   assert.ok(md.includes("Nenhuma empresa foi incluída neste pacote."));
   assert.ok(md.includes("Nenhum documento no pacote."));
