@@ -52,7 +52,7 @@
                 <span class="mr-number fw-normal me-2">{{ o.package.number }}</span>{{ o.package.name }}
                 <RouterLink class="small ms-2" :to="{ name: 'seller-package', params: { id: o.package.id }, query: { tab: 'buyers' } }" @click.stop>{{ t('buyers.openPackage') }}</RouterLink>
               </td>
-              <td><StageBadge :stage="o.stage" /> <DealBadges :contract="o.contract" /></td>
+              <td><StageBadge :stage="o.stage" /> <DealBadges :contract="o.contract" :recommendation="o.recommendation" /></td>
               <td class="small"><ProposalCell :proposal="o.proposal" /></td>
               <td class="small text-nowrap">{{ o.lastContactOn ? f.day(o.lastContactOn) : '' }}</td>
               <td class="small">{{ o.nextStep }}</td>

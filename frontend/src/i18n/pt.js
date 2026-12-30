@@ -706,7 +706,9 @@ export default {
       imported: 'Importado da planilha de acompanhamento como {to} ({rows})',
       contact: 'Contato: {text}',
       proposal: 'Proposta {version} registrada',
-      contract: 'Minuta de contrato: {status}'
+      contract: 'Minuta de contrato: {status}',
+      indicate: 'Indicada à gestão: {rank}',
+      unindicate: 'Deixou de ser indicada à gestão'
     },
     removeFromFunnel: 'Tirar do pacote',
     removeConfirm: 'Tirar {company} de {pkg}? O histórico desta empresa no pacote se perde.',
@@ -720,6 +722,31 @@ export default {
     linkSelected: 'Gerar link para as selecionadas ({n})',
     linksCreated: 'Links gerados',
     linksCreatedInfo: 'Um link por empresa, só com este pacote, válido por 30 dias. Copie cada um e mande como já faz: o endereço só aparece agora.'
+  },
+  recommend: {
+    title: 'Indicação à gestão',
+    help: 'Indique as propostas que a equipe recomenda à gestão do cliente, em ordem (1ª, 2ª...). Só empresa com proposta e que não saiu. Ao pôr uma empresa numa posição, as outras indicadas do pacote andam uma para baixo. A vencedora continua sendo marcada depois da aprovação.',
+    rank: 'Posição na indicação',
+    none: 'Não indicada',
+    badge: '{rank}ª indicada',
+    short: '{rank}ª',
+    note: 'Justificativa',
+    notePlaceholder: 'Justificativa (opcional): por que esta proposta',
+    save: 'Salvar indicação',
+    blocked: {
+      no_proposal: 'Só empresa com proposta pode ser indicada à gestão.',
+      closed: 'Empresa que recusou, desistiu ou não foi considerada não pode ser indicada.'
+    }
+  },
+  saleSummary: {
+    button: 'Resumo da venda',
+    hint: 'Tudo o que o sistema sabe da venda deste pacote, para pedir a uma IA o relatório à gestão',
+    title: 'Resumo da venda',
+    intro: 'Tudo o que o sistema registra sobre a venda deste pacote (pacote, lotes, plano, câmbio, empresas, propostas, histórico e arquivos), em Markdown. Copie ou baixe e peça a uma IA o relatório para a gestão do cliente, com o que fizer sentido nesta venda.',
+    confidential: 'Tem valores e propostas: só para a equipe. Os contatos pessoais dos compradores (nome do contato, e-mail e telefone) ficam de fora.',
+    copy: 'Copiar',
+    copied: 'Copiado',
+    download: 'Baixar (.md)'
   },
   salesMap: {
     open: 'Importar planilha de acompanhamento',
@@ -1221,6 +1248,14 @@ export default {
             term: 'Proposta',
             text: 'Valor fechado ou preço por unidade (kg, t, peça), na moeda em que veio, com validade, escopo e condições. Proposta revista vira nova versão; a última é a que vale. Recebida, a linha vai para "Proposta recebida".'
           },
+          recommend: {
+            term: 'Indicação à gestão',
+            text: 'Na janela da empresa no pacote, a equipe indica à gestão do cliente as propostas que recomenda, em ordem (1ª, 2ª...), com uma justificativa. Só empresa com proposta e que não saiu; ao pôr uma empresa numa posição, as outras descem. A Vencedora é marcada depois da aprovação.'
+          },
+          summary: {
+            term: 'Resumo da venda',
+            text: 'No plano de venda (página do pacote ou painel lateral do Mapa de Vendas), "Resumo da venda" junta tudo o que o sistema sabe da venda do pacote em Markdown, com os números já calculados e sem os contatos pessoais dos compradores. Copie ou baixe e peça a uma IA o relatório para a gestão do cliente.'
+          },
           link: {
             term: 'Link para a empresa',
             text: '"Gerar link para as selecionadas", na aba Compradores do pacote: um link por empresa, só o pacote, 30 dias. Link antigo pode ganhar a empresa em Links de acesso.'
@@ -1330,6 +1365,8 @@ export default {
   },
   errors: {
     COMPANY_NAME_TAKEN: 'Já existe uma empresa com este nome.',
+    RECOMMENDATION_CLOSED: 'Empresa que recusou, desistiu ou não foi considerada não pode ser indicada à gestão.',
+    RECOMMENDATION_NO_PROPOSAL: 'Só empresa com proposta pode ser indicada à gestão.',
     COMPANY_IN_USE: 'Esta empresa participa de algum pacote ou tem links, por isso não pode ser excluída.',
     COMPANY_NOT_FOUND: 'Empresa não encontrada.',
     OPPORTUNITY_NOT_FOUND: 'Esta empresa não está mais neste pacote.',

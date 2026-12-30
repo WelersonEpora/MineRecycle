@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress, isClosed, planContract, CONTRACT_STATUSES } = require("./buyer-funnel");
+const { autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress, isClosed, planContract, CONTRACT_STATUSES, recommendBlock, planRecommendation } = require("./buyer-funnel");
 
 test("the system only moves a funnel row forward, never back, and never touches a closed row", () => {
   assert.equal(autoAdvance(null, "link_sent"), "link_sent");
@@ -68,4 +68,36 @@ test("contract draft: status with dates; none clears them, sent has no agreement
   assert.deepEqual(planContract(agreed, { status: "sent" }, today), { status: "sent", sentOn: "2026-12-01", agreedOn: null });
   assert.deepEqual(planContract(agreed, { status: "none" }, today), none);
   assert.ok(CONTRACT_STATUSES.includes("agreed"));
+});
+
+test("recommendation: only rows with a proposal that did not leave", () => {
+  assert.equal(recommendBlock("proposal", 1), null);
+  assert.equal(recommendBlock("winner", 2), null);
+  assert.equal(recommendBlock("visited", 0), "no_proposal");
+  assert.equal(recommendBlock("declined", 3), "closed");
+  assert.equal(recommendBlock("withdrew", 1), "closed");
+  assert.equal(recommendBlock("not_considered", 1), "closed");
+});
+
+test("recommendation order: insert at the rank, shift the others, close the gap", () => {
+  const rows = [
+    { id: "a", rank: 1 },
+    { id: "b", rank: 2 },
+    { id: "c", rank: null },
+    { id: "d", rank: null }
+  ];
+  const plain = (m) => Object.fromEntries(m);
+  // Entra em 1º: as outras descem.
+  assert.deepEqual(plain(planRecommendation(rows, "c", 1)), { c: 1, a: 2, b: 3 });
+  // Além do fim: vai para o fim.
+  assert.deepEqual(plain(planRecommendation(rows, "c", 9)), { c: 3 });
+  // Sai: fecha o buraco.
+  assert.deepEqual(plain(planRecommendation(rows, "a", null)), { a: null, b: 1 });
+  // Troca de lugar.
+  assert.deepEqual(plain(planRecommendation(rows, "b", 1)), { b: 1, a: 2 });
+  // Nada muda.
+  assert.deepEqual(plain(planRecommendation(rows, "a", 1)), {});
+  assert.deepEqual(plain(planRecommendation(rows, "c", null)), {});
+  // Ordem com buraco (dado antigo) fica contínua.
+  assert.deepEqual(plain(planRecommendation([{ id: "a", rank: 2 }, { id: "b", rank: 5 }, { id: "c", rank: null }], "c", 2)), { a: 1, c: 2, b: 3 });
 });

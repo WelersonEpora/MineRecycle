@@ -280,6 +280,9 @@ const BuyerOpportunity = sequelize.define(
     contractStatus: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "none" },
     contractSentOn: { type: DataTypes.DATEONLY },
     contractAgreedOn: { type: DataTypes.DATEONLY },
+    // Indicação à gestão (2026-12-30): ordem (1, 2, 3... no pacote) e justificativa; sem ordem, não indicada.
+    recommendedRank: { type: DataTypes.SMALLINT },
+    recommendationNote: { type: DataTypes.STRING(500) },
     createdBy: { type: DataTypes.UUID },
     updatedBy: { type: DataTypes.UUID }
   },

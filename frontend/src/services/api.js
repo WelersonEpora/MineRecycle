@@ -104,6 +104,8 @@ export const api = {
   salesDashboard: () => data(http.get('/seller/sales-dashboard')),
   salePlan: (packageId) => data(http.get(`/seller/packages/${packageId}/sale-plan`)),
   updateSalePlan: (packageId, body) => data(http.put(`/seller/packages/${packageId}/sale-plan`, body)),
+  // Resumo da venda (2026-12-30): { fileName, markdown }, para a equipe pedir a uma IA o relatório à gestão.
+  saleSummary: (packageId, lang) => data(http.get(`/seller/packages/${packageId}/sale-summary`, { params: { lang } })),
   exchangeRates: () => data(http.get('/seller/exchange-rates')),
   setExchangeRates: (body) => data(http.put('/seller/exchange-rates', body)),
   buyers: () => data(http.get('/seller/buyers')),

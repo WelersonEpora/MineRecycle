@@ -706,7 +706,9 @@ export default {
       imported: 'Imported from the sales map as {to} ({rows})',
       contact: 'Contact: {text}',
       proposal: 'Proposal {version} recorded',
-      contract: 'Contract draft: {status}'
+      contract: 'Contract draft: {status}',
+      indicate: 'Recommended to management: {rank}',
+      unindicate: 'No longer recommended to management'
     },
     removeFromFunnel: 'Remove from package',
     removeConfirm: 'Remove {company} from {pkg}? The history of this company in the package is lost.',
@@ -720,6 +722,31 @@ export default {
     linkSelected: 'Generate link for selected ({n})',
     linksCreated: 'Links generated',
     linksCreatedInfo: 'One link per company, with this package only, valid for 30 days. Copy each one and send it as you usually do: the address is shown only now.'
+  },
+  recommend: {
+    title: 'Recommendation to management',
+    help: "Recommend to the client's management the proposals the team supports, in order (1st, 2nd...). Only a company with a proposal that has not left. Putting a company in a position moves the other recommended ones of the package one down. The winner is still marked after approval.",
+    rank: 'Position in the recommendation',
+    none: 'Not recommended',
+    badge: 'Recommended #{rank}',
+    short: '#{rank}',
+    note: 'Justification',
+    notePlaceholder: 'Justification (optional): why this proposal',
+    save: 'Save recommendation',
+    blocked: {
+      no_proposal: 'Only a company with a proposal can be recommended to management.',
+      closed: 'A company that declined, withdrew or was not considered cannot be recommended.'
+    }
+  },
+  saleSummary: {
+    button: 'Sales summary',
+    hint: 'Everything the system knows about the sale of this package, to ask an AI for the report to management',
+    title: 'Sales summary',
+    intro: "Everything the system records about the sale of this package (package, lots, plan, exchange rate, companies, proposals, history and files), in Markdown. Copy or download it and ask an AI for the report to the client's management, with what makes sense for this sale.",
+    confidential: "It has amounts and proposals: for the team only. Buyers' personal contacts (contact name, e-mail and phone) are left out.",
+    copy: 'Copy',
+    copied: 'Copied',
+    download: 'Download (.md)'
   },
   salesMap: {
     open: 'Import sales map',
@@ -1221,6 +1248,14 @@ export default {
             term: 'Proposal',
             text: 'Lump sum or unit price (kg, t, piece), in the currency it came in, with validity, scope and terms. A revised proposal becomes a new version; the latest one counts. Once recorded, the row goes to "Proposal received".'
           },
+          recommend: {
+            term: 'Recommendation to management',
+            text: "In the company window of the package, the team recommends to the client's management the proposals it supports, in order (1st, 2nd...), with a justification. Only a company with a proposal that has not left; putting a company in a position moves the others down. The Winner is marked after approval."
+          },
+          summary: {
+            term: 'Sales summary',
+            text: "In the sale plan (package page or the Sales Map side panel), \"Sales summary\" gathers everything the system knows about the sale of the package in Markdown, with the numbers already calculated and without buyers' personal contacts. Copy or download it and ask an AI for the report to the client's management."
+          },
           link: {
             term: 'Link for the company',
             text: '"Generate link for the selected", in the package Buyers tab: one link per company, that package only, 30 days. An old link can get the company in Access links.'
@@ -1330,6 +1365,8 @@ export default {
   },
   errors: {
     COMPANY_NAME_TAKEN: 'There is already a company with this name.',
+    RECOMMENDATION_CLOSED: 'A company that declined, withdrew or was not considered cannot be recommended to management.',
+    RECOMMENDATION_NO_PROPOSAL: 'Only a company with a proposal can be recommended to management.',
     COMPANY_IN_USE: 'This company takes part in a package or has links, so it cannot be deleted.',
     COMPANY_NOT_FOUND: 'Company not found.',
     OPPORTUNITY_NOT_FOUND: 'This company is no longer in this package.',

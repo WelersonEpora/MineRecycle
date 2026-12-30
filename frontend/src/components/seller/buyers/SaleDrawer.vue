@@ -82,7 +82,7 @@
             <tbody v-for="r in shownCompanies" :key="r.id" class="mr-row-click" tabindex="0" @click="openRow(r)" @keydown.enter="openRow(r)">
               <tr :class="{ 'mr-has-note': r.note }">
                 <td class="fw-medium">
-                  {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" />
+                  {{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" :recommendation="r.recommendation" class="ms-1" />
                   <div v-if="r.nextStep" class="text-secondary fw-normal">{{ r.nextStep }}</div>
                 </td>
                 <td><StageBadge :stage="r.stage" /><div v-if="r.visited" class="text-secondary"><i class="bi bi-check2"></i> {{ t('buyers.visited') }}</div></td>

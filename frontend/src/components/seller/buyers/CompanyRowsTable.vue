@@ -29,7 +29,7 @@
         </tr>
       </template>
       <tr v-for="r in pageItems" :key="r.id" @click="Object.assign(opp, { show: true, id: r.id })">
-        <td class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" class="ms-1" /></td>
+        <td class="fw-medium">{{ r.company.name }} <DealBadges :nda="{ status: r.company.ndaStatus, date: r.company.ndaDate }" :contract="r.contract" :recommendation="r.recommendation" class="ms-1" /></td>
         <td>
           <span class="text-secondary mr-mono">#{{ r.package.number }}</span> {{ r.package.name }}
         </td>

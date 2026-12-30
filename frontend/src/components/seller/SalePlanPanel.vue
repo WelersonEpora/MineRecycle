@@ -57,8 +57,12 @@
           <p class="small text-secondary mt-1 mb-0"><i class="bi bi-lock"></i> {{ t('salePlan.teamOnly') }}</p>
         </template>
       </div>
-      <button class="btn btn-sm btn-outline-dark" :class="compact ? 'align-self-end' : 'align-self-sm-start'" :disabled="loading" @click="openEdit"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</button>
+      <div class="d-flex gap-2 flex-wrap" :class="compact ? 'align-self-end' : 'align-self-sm-start flex-sm-column align-items-sm-stretch'">
+        <button class="btn btn-sm btn-outline-dark" :disabled="loading" @click="openEdit"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</button>
+        <button class="btn btn-sm btn-outline-dark" :title="t('saleSummary.hint')" @click="summaryOpen = true"><i class="bi bi-file-earmark-text"></i> {{ t('saleSummary.button') }}</button>
+      </div>
     </section>
+    <SaleSummaryModal v-if="summaryOpen" v-model:show="summaryOpen" :package-id="packageId" />
 
     <ModalDialog v-model:show="editing" :title="t('salePlan.editTitle')" size="lg" persistent scrollable>
       <div class="row g-3">
@@ -149,6 +153,7 @@ import { api } from '../../services/api.js'
 import { intlLocale } from '../../i18n/locale.js'
 import { numberInputValue, parseLocaleNumber } from '../../utils/format.js'
 import ModalDialog from '../ModalDialog.vue'
+import SaleSummaryModal from './SaleSummaryModal.vue'
 
 const CURRENCIES = ['USD', 'BRL', 'EUR']
 const UNITS = ['kg', 't', 'piece']
@@ -167,6 +172,7 @@ const { locale } = useI18n()
 const intl = computed(() => intlLocale(locale.value))
 
 const plan = ref(null)
+const summaryOpen = ref(false)
 const loading = ref(true)
 const error = ref('')
 const editing = ref(false)

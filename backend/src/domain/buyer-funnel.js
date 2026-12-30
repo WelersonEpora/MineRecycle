@@ -86,4 +86,36 @@ function planContract(current, input, today) {
   return { status, sentOn: pick(input.sentOn, current.sentOn) || null, agreedOn };
 }
 
-module.exports = { CONTRACT_STATUSES, planContract, OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress };
+// Indicação à gestão (2026-12-30): a equipe indica à gestão do cliente as propostas que recomenda, em ordem. Só linha
+// com proposta e que não saiu (recusou, desistiu, não considerada); a vencedora continua podendo estar indicada.
+const MAX_RECOMMENDED_RANK = 99;
+const NOT_RECOMMENDABLE_STAGES = ["declined", "withdrew", "not_considered"];
+
+// Motivo para não poder indicar, ou null: "no_proposal" ou "closed".
+function recommendBlock(stage, proposalCount) {
+  if (NOT_RECOMMENDABLE_STAGES.includes(stage)) return "closed";
+  if (!proposalCount) return "no_proposal";
+  return null;
+}
+
+// Nova ordem das indicadas do pacote quando a linha `id` passa à posição `rank` (null = deixa de ser indicada). A linha
+// entra na posição pedida e as outras andam uma para baixo; tirar uma fecha o buraco. A ordem fica sempre 1, 2, 3...;
+// posição além do fim vai para o fim. rows: [{ id, rank }] (rank null = não indicada). Devolve Map(id → rank novo, ou
+// null) só das linhas que mudam.
+function planRecommendation(rows, id, rank) {
+  const ordered = rows
+    .filter((r) => r.rank !== null && r.rank !== undefined && r.id !== id)
+    .sort((a, b) => a.rank - b.rank)
+    .map((r) => r.id);
+  if (rank !== null && rank !== undefined) ordered.splice(Math.min(Math.max(rank, 1), ordered.length + 1) - 1, 0, id);
+  const next = new Map(ordered.map((rowId, i) => [rowId, i + 1]));
+  const changes = new Map();
+  for (const r of rows) {
+    const value = next.get(r.id) ?? null;
+    if (value !== (r.rank ?? null)) changes.set(r.id, value);
+  }
+  if (!rows.some((r) => r.id === id) && next.has(id)) changes.set(id, next.get(id));
+  return changes;
+}
+
+module.exports = { MAX_RECOMMENDED_RANK, NOT_RECOMMENDABLE_STAGES, recommendBlock, planRecommendation, CONTRACT_STATUSES, planContract, OPEN_STAGES, CLOSED_STAGES, STAGES, AUTO_STAGES, NDA_STATUSES, isClosed, rank, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress };

@@ -29,6 +29,21 @@
       </div>
       <p class="small text-secondary">{{ t('buyers.stageHint') }}</p>
 
+      <!-- Indicação à gestão (2026-12-30): a equipe recomenda a proposta à gestão do cliente, em ordem. Só com proposta
+           e se a empresa não saiu; a ordem das outras indicadas do pacote se ajusta sozinha. -->
+      <section class="border rounded p-2 mb-3" :class="o.recommendation ? 'border-primary' : ''">
+        <h3 class="h6 mb-1"><i class="bi bi-star" :class="{ 'bi-star-fill text-primary': o.recommendation }"></i> {{ t('recommend.title') }}<HelpTip :text="t('recommend.help')" :label="t('seller.fields.help', { field: t('recommend.title') })" /></h3>
+        <p v-if="recommendBlock" class="small text-secondary mb-0">{{ t(`recommend.blocked.${recommendBlock}`) }}</p>
+        <div v-else class="d-flex flex-wrap gap-2 align-items-start">
+          <select v-model="rec.rank" class="form-select form-select-sm" style="max-width: 12rem" :aria-label="t('recommend.rank')">
+            <option :value="null">{{ t('recommend.none') }}</option>
+            <option v-for="n in rankOptions" :key="n" :value="n">{{ t('recommend.badge', { rank: n }) }}</option>
+          </select>
+          <input v-if="rec.rank" v-model="rec.note" class="form-control form-control-sm flex-grow-1" style="min-width: 220px" maxlength="500" :placeholder="t('recommend.notePlaceholder')" :aria-label="t('recommend.note')" />
+          <button class="btn btn-sm btn-outline-primary" :disabled="busy || !recDirty" @click="saveRecommendation">{{ t('recommend.save') }}</button>
+        </div>
+      </section>
+
       <div class="row g-3 mb-3">
         <div class="col-sm-5">
           <label class="form-label small mb-1" for="mr-opp-nda">{{ t('buyers.fields.nda') }} <span class="text-secondary">· {{ t('buyers.ndaAllPackagesShort') }}</span></label>
@@ -135,6 +150,29 @@ const error = ref('')
 const busy = ref(false)
 const form = reactive({ visited: false, visitedOn: '', nextStep: '', note: '', ndaStatus: 'none', ndaDate: '', contractStatus: 'none', contractSentOn: '', contractAgreedOn: '' })
 const contact = reactive({ on: dateInputValue(0), text: '' })
+const rec = reactive({ rank: null, note: '' })
+
+// Indicação à gestão: igual à regra do backend (recommendBlock em domain/buyer-funnel.js).
+const recommendBlock = computed(() => {
+  if (!o.value) return null
+  if (['declined', 'withdrew', 'not_considered'].includes(o.value.stage)) return 'closed'
+  if (!o.value.proposals?.length) return 'no_proposal'
+  return null
+})
+// Posições possíveis: as já ocupadas e, para quem ainda não é indicada, mais uma no fim.
+const rankOptions = computed(() => {
+  const n = (o.value?.recommendedCount || 0) + (o.value?.recommendation ? 0 : 1)
+  return Array.from({ length: Math.max(n, 1) }, (_, i) => i + 1)
+})
+const recDirty = computed(() => {
+  const r = o.value?.recommendation
+  if (!r) return rec.rank !== null
+  return rec.rank !== r.rank || (rec.rank !== null && (rec.note || null) !== (r.note || null))
+})
+function fillRecommendation(data) {
+  Object.assign(rec, { rank: data.recommendation?.rank ?? null, note: data.recommendation?.note || '' })
+}
+const saveRecommendation = () => run(() => api.updateOpportunity(o.value.id, { recommendation: rec.rank ? { rank: rec.rank, note: rec.note || null } : null }))
 
 const passed = (s) => o.value && OPEN_STAGES.indexOf(s) < OPEN_STAGES.indexOf(o.value.stage)
 const ndaDirty = computed(() => o.value && (form.ndaStatus !== o.value.company.ndaStatus || (form.ndaStatus !== 'none' && (form.ndaDate || null) !== (o.value.company.ndaDate || null))))
@@ -158,6 +196,7 @@ const dirty = computed(
 
 function fill(data) {
   o.value = data
+  fillRecommendation(data)
   Object.assign(form, {
     visited: data.visited,
     visitedOn: data.visitedOn || '',
@@ -210,6 +249,7 @@ async function run(call) {
 // formulário da linha não é refeito, para não perder o que estiver sendo digitado nele.
 function onProposals(data) {
   o.value = data
+  fillRecommendation(data)
   emit('changed')
 }
 
@@ -268,6 +308,7 @@ function eventText(e) {
   if (e.kind === 'stage') return e.fromStage ? t('buyers.events.stageChange', { from: stage(e.fromStage), to: stage(e.toStage) }) : t('buyers.events.entered', { to: stage(e.toStage) })
   if (e.kind === 'import') return t('buyers.events.imported', { to: stage(e.toStage), rows: e.text || '' })
   if (e.kind === 'proposal') return t('buyers.events.proposal', { version: e.text || '' })
+  if (e.kind === 'indicate') return e.text ? t('buyers.events.indicate', { rank: t('recommend.badge', { rank: Number(e.text) }) }) : t('buyers.events.unindicate')
   if (e.kind === 'contract') return t('buyers.events.contract', { status: t(`enums.contract.${e.text}`) })
   return t('buyers.events.contact', { text: e.text })
 }

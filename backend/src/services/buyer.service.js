@@ -1,10 +1,10 @@
 "use strict";
 
-const { QueryTypes } = require("sequelize");
+const { QueryTypes, Op } = require("sequelize");
 const { sequelize, BuyerCompany, BuyerOpportunity, BuyerOpportunityEvent, AccessLink, Package, PackageSalePlan, BuyerProposal } = require("../models");
 const { NotFoundError, ConflictError } = require("../shared/errors");
-const { requiredString, optionalString, oneOf, uuid, fail } = require("../shared/validate");
-const { STAGES, NDA_STATUSES, CONTRACT_STATUSES, planContract, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
+const { requiredString, optionalString, oneOf, uuid, fail, positiveInt } = require("../shared/validate");
+const { MAX_RECOMMENDED_RANK, NOT_RECOMMENDABLE_STAGES, recommendBlock, planRecommendation, STAGES, NDA_STATUSES, CONTRACT_STATUSES, planContract, autoAdvance, stageAfterContact, normalizeName, stageCounts, packageProgress } = require("../domain/buyer-funnel");
 const { linkState } = require("../domain/access-policy");
 const { bestOffer, offerRatio } = require("../domain/proposal");
 const logger = require("../shared/logger");
@@ -115,6 +115,7 @@ async function getCompany(id) {
       nextStep: o.nextStep,
       updatedAt: o.updatedAt,
       contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
+      recommendation: recommendationDto(o),
       proposal: latest.get(o.id) || null,
       package: { id: o.package.id, number: o.package.number, name: o.package.name, status: o.package.status }
     })),
@@ -185,6 +186,11 @@ async function linkFacts(packageId, companyIds) {
   return { links: byCompany, views: new Map(views.map((v) => [v.companyId, { count: v.count, downloads: v.downloads, first: v.first, last: v.last }])) };
 }
 
+// Indicação à gestão (2026-12-30): { rank, note } ou null.
+function recommendationDto(o) {
+  return o.recommendedRank ? { rank: o.recommendedRank, note: o.recommendationNote || null } : null;
+}
+
 function oppDto(o, facts, latest = new Map()) {
   return {
     id: o.id,
@@ -195,6 +201,7 @@ function oppDto(o, facts, latest = new Map()) {
     nextStep: o.nextStep,
     note: o.note,
     contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
+    recommendation: recommendationDto(o),
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     updatedBy: o.updater ? { id: o.updater.id, name: o.updater.name } : null,
@@ -260,9 +267,11 @@ async function getOpportunity(id) {
   });
   const rates = await salePlans().getRates();
   const { reference, proposals: list } = await proposals().listFor(o, rates);
+  const recommendedCount = await BuyerOpportunity.count({ where: { packageId: o.packageId, recommendedRank: { [Op.ne]: null } } });
   return {
     ...oppDto(o, facts, new Map(list.length ? [[o.id, { ...list[0], count: list.length }]] : [])),
     package: { id: o.package.id, number: o.package.number, name: o.package.name, status: o.package.status },
+    recommendedCount,
     reference,
     proposals: list,
     events: events.map((e) => ({
@@ -299,6 +308,7 @@ async function updateOpportunity(id, body, userId) {
       patch.stage = stage;
       await event(o.id, { kind: "stage", fromStage: o.stage, toStage: stage, userId }, transaction);
     }
+    await recommendationInput(o, body.recommendation, stage, userId, transaction);
     // Minuta de contrato: { status, sentOn?, agreedOn? }; mudança de situação entra no histórico.
     if (body.contract !== undefined) {
       const c = body.contract || {};
@@ -317,6 +327,55 @@ async function updateOpportunity(id, body, userId) {
     await o.update(patch, { transaction });
   });
   return getOpportunity(id);
+}
+
+// Indicação à gestão de uma linha: a linha vai à posição pedida (null = deixa de ser indicada) e as outras indicadas do
+// pacote se renumeram (domain/buyer-funnel.js, planRecommendation), sob trava das linhas do pacote. Toda linha cuja
+// posição muda entra no histórico (senão o histórico de quem desceu continuaria dizendo a posição antiga). Grava a linha
+// na hora (o update da linha, depois, não mexe nestas colunas).
+async function setRecommendation(o, rank, note, userId, transaction) {
+  const rows = await sequelize.query(`SELECT id, recommended_rank AS rank FROM buyer_opportunity WHERE package_id = :packageId ORDER BY id FOR UPDATE`, {
+    replacements: { packageId: o.packageId },
+    type: QueryTypes.SELECT,
+    transaction
+  });
+  const changes = planRecommendation(rows, o.id, rank);
+  for (const [id, value] of changes) {
+    if (id === o.id) continue;
+    await BuyerOpportunity.update(value === null ? { recommendedRank: null, recommendationNote: null } : { recommendedRank: value }, { where: { id }, transaction });
+    await event(id, { kind: "indicate", text: value === null ? "" : String(value), userId }, transaction);
+  }
+  const newRank = changes.has(o.id) ? changes.get(o.id) : (rows.find((r) => r.id === o.id)?.rank ?? null);
+  if (changes.has(o.id)) await event(o.id, { kind: "indicate", text: newRank === null ? "" : String(newRank), userId }, transaction);
+  await BuyerOpportunity.update({ recommendedRank: newRank, recommendationNote: newRank === null ? null : note }, { where: { id: o.id }, transaction });
+  o.recommendedRank = newRank;
+}
+
+// Indicação vinda da tela: { rank, note } ou null (ausente = não muda). `stage` é a etapa depois da alteração: a linha
+// que sai (recusou, desistiu, não considerada) deixa de ser indicada sozinha.
+async function recommendationInput(o, input, stage, userId, transaction) {
+  if (input === undefined) {
+    if (o.recommendedRank && NOT_RECOMMENDABLE_STAGES.includes(stage)) await setRecommendation(o, null, null, userId, transaction);
+    return;
+  }
+  if (input === null) return setRecommendation(o, null, null, userId, transaction);
+  if (typeof input !== "object") fail("recommendation", "invalid");
+  const rank = positiveInt(input.rank, "recommendation.rank", { max: MAX_RECOMMENDED_RANK });
+  const note = optionalString(input.note ?? null, "recommendation.note", { max: 500 });
+  const block = recommendBlock(stage, await BuyerProposal.count({ where: { opportunityId: o.id }, transaction }));
+  if (block === "closed") throw new ConflictError("A company that left cannot be recommended.", null, "RECOMMENDATION_CLOSED");
+  if (block === "no_proposal") throw new ConflictError("Only a company with a proposal can be recommended.", null, "RECOMMENDATION_NO_PROPOSAL");
+  return setRecommendation(o, rank, note, userId, transaction);
+}
+
+// Linha que ficou sem proposta (a última versão excluída) deixa de ser indicada.
+async function dropRecommendationWithoutProposal(opportunityId, userId) {
+  await sequelize.transaction(async (transaction) => {
+    const o = await BuyerOpportunity.findByPk(opportunityId, { transaction });
+    if (!o?.recommendedRank) return;
+    if (await BuyerProposal.count({ where: { opportunityId: o.id }, transaction })) return;
+    await setRecommendation(o, null, null, userId, transaction);
+  });
 }
 
 // Contato registrado (telefone, e-mail, reunião...): vai para o histórico, atualiza o último contato e tira a empresa
@@ -367,6 +426,7 @@ async function salesDashboard() {
     `SELECT o.id, o.company_id AS "companyId", c.name AS "companyName", o.package_id AS "packageId", o.stage, o.visited,
             o.visited_on AS "visitedOn", o.last_contact_on AS "lastContactOn", o.next_step AS "nextStep", o.note, o.updated_at AS "updatedAt",
             o.contract_status AS "contractStatus", o.contract_sent_on AS "contractSentOn", o.contract_agreed_on AS "contractAgreedOn",
+            o.recommended_rank AS "recommendedRank", o.recommendation_note AS "recommendationNote",
             c.nda_status AS "ndaStatus", c.nda_date AS "ndaDate"
        FROM buyer_opportunity o JOIN buyer_company c ON c.id = o.company_id`,
     { type: QueryTypes.SELECT }
@@ -415,6 +475,7 @@ async function salesDashboard() {
     views: viewMap.get(key(o.companyId, o.packageId)) || null,
     proposal: latest.get(o.id) || null,
     contract: { status: o.contractStatus, sentOn: o.contractSentOn || null, agreedOn: o.contractAgreedOn || null },
+    recommendation: recommendationDto(o),
     company: { id: o.companyId, name: o.companyName, ndaStatus: o.ndaStatus, ndaDate: o.ndaDate || null },
     package: pkgBrief.get(o.packageId)
   }));
@@ -513,6 +574,9 @@ module.exports = {
   updateOpportunity,
   addContact,
   removeOpportunity,
+  dropRecommendationWithoutProposal,
+  recommendationDto,
+  linkFacts,
   linkSent,
   viewedThroughLink,
   markViewed
